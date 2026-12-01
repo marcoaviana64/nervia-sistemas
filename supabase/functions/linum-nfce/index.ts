@@ -4,6 +4,9 @@
 //   {acao:"cancelar", id, motivo}  evento 110111 com a justificativa (15+ caracteres).
 //   {acao:"consultar", id}         consulta a chave na SEFAZ (para tentativa que ficou sem resposta).
 //   {acao:"status"}                status do serviço da SVRS no ambiente configurado.
+//   {acao:"inutilizar", id, motivo}              (2.75) inutiliza o número de uma nota recusada/sem resposta (consulta a chave antes).
+//   {acao:"inutilizar", serie, ini, fim, motivo}  (2.75) inutiliza uma faixa de números sem nota no sistema.
+// 2.75: tributos aproximados (Lei 12.741/2012) pela tabela do IBPT importada (vTotTrib por peça e no total + texto na nota).
 // Ambiente (homologação/produção) e dados do emitente vêm de lin_nfce_config. O certificado é o A1 da empresa guardado no
 // Vault pelo Buscador de NF (mesmo CNPJ/raiz). A SVRS pede o certificado no handshake e é assinada pela raiz ICP-Brasil v10:
 // a chamada é direta (sem a ponte do Google), com a raiz em caCerts.
@@ -117,7 +120,9 @@ servir(async (req, quem) => {
         emit: emitente(cfg), fiscal: { cfop: cfg.cfop, cfop_revenda: cfg.cfop_revenda, csosn: cfg.csosn, origem: cfg.origem },
         url_qrcode: cfg.url_qrcode, url_chave: cfg.url_chave, dest_cpf: nf.dest_cpf ?? "",
         itens: (p.itens as J[]).map((i) => ({ codigo: i.codigo, descricao: i.descricao, ncm: i.ncm, cest: i.cest,
-          quantidade: Number(i.quantidade), preco_tabela: Number(i.preco_tabela), valor_total: Number(i.valor_total), revenda: !!i.revenda })),
+          quantidade: Number(i.quantidade), preco_tabela: Number(i.preco_tabela), valor_total: Number(i.valor_total), revenda: !!i.revenda,
+          ibpt: i.ibpt ? { federal: Number(i.ibpt.federal), estadual: Number(i.ibpt.estadual), municipal: Number(i.ibpt.municipal) } : null })),
+        ibpt: p.ibpt ? { fonte: String(p.ibpt.fonte ?? ""), chave: String(p.ibpt.chave ?? ""), versao: String(p.ibpt.versao ?? "") } : null,
         desconto_geral: Number(v.desconto ?? 0),
         pagamentos: ((v.pagamentos ?? []) as J[]).map((x) => ({ forma: String(x.forma), valor: Number(x.valor) })),
         resp_tec: null,   // responsável técnico (infRespTec): só se o RJ exigir (rejeição 972) — aí entra com o telefone real da Nervia
@@ -187,6 +192,71 @@ servir(async (req, quem) => {
     await rpc("_lin_nfce_gravar", { p_user: quem.userId, p_id: id, p: { situacao: "cancelada", protocolo: ret.protocolo,
       motivo: String(c.motivo).trim(), xml: env.evento } });
     return json({ ok: true, mensagem: `NFC-e nº ${nf.numero} cancelada (protocolo ${ret.protocolo}).` });
+  }
+
+  if (acao === "inutilizar") {
+    const motivo = String(c.motivo ?? "");
+    const id = c.id == null || c.id === "" ? null : Number(c.id);
+    let g: CertGuardado | null = null;
+    // nota recusada ou sem resposta: antes de inutilizar, confere na SEFAZ se a chave não chegou a ser autorizada
+    if (id != null) {
+      if (!Number.isInteger(id) || id <= 0) return erro("Nota inválida.");
+      let l: J;
+      try {
+        l = await rpc("_lin_nfce_ler", { p_user: quem.userId, p_id: id });
+      } catch (e) {
+        return erro((e as Error).message);
+      }
+      g = await certificado(l.config.cnpj);
+      if (l.nfce.chave) {
+        let ret: N.Retorno | null;
+        try {
+          const { data: linha } = await sb.from("lin_nfce").select("xml").eq("id", id).single();
+          ret = await consultarEGravar(quem.userId, g, Number(l.nfce.ambiente) as N.Ambiente, l.nfce,
+            String(linha?.xml ?? "").startsWith("<NFe") ? String(linha?.xml) : "");
+        } catch (e) {
+          return erro(`Não deu para conferir a nota na SEFAZ antes de inutilizar (${mensagemDeRede(e)}). Tente de novo mais tarde.`, 502);
+        }
+        if (ret && N.AUTORIZADA.has(ret.cStat)) return json({ ok: false, cStat: ret.cStat, mensagem: "A nota estava autorizada na SEFAZ: não foi inutilizada (já aparece como autorizada)." });
+        if (ret && ["110", "301", "302", "303"].includes(ret.cStat)) {
+          return json({ ok: false, cStat: ret.cStat, mensagem: `A SEFAZ tem esta nota como denegada (${ret.cStat} ${ret.xMotivo}): número usado, não se inutiliza.` });
+        }
+      }
+    }
+    let pr: J;
+    try {
+      pr = await rpc("_lin_nfce_inut_preparar", { p_user: quem.userId, p_nfce: id, p_serie: c.serie == null || c.serie === "" ? null : Number(c.serie),
+        p_ini: c.ini == null ? null : Number(c.ini), p_fim: c.fim == null ? null : Number(c.fim), p_motivo: motivo });
+    } catch (e) {
+      return erro((e as Error).message);
+    }
+    const iu = pr.inut, amb = Number(iu.ambiente) as N.Ambiente;
+    g = g ?? await certificado(pr.config.cnpj);
+    let env;
+    try {
+      env = await N.envelopeInutilizacao(g, amb, pr.config.cnpj, Number(iu.serie), Number(iu.ini), Number(iu.fim), iu.motivo);
+    } catch (e) {
+      await rpc("_lin_nfce_inut_gravar", { p_user: quem.userId, p_id: iu.id, p: { situacao: "rejeitada", xmotivo: `Não enviada: ${(e as Error).message}` } });
+      return erro((e as Error).message);
+    }
+    await rpc("_lin_nfce_inut_gravar", { p_user: quem.userId, p_id: iu.id, p: { situacao: "enviando", xml: env.inut } });
+    let resp: string, ret: N.Retorno;
+    try {
+      resp = await chamar(g, N.SVRS[amb].inutilizacao, env);
+      ret = N.lerRetorno(resp);
+    } catch (e) {
+      const msg = mensagemDeRede(e);
+      await rpc("_lin_nfce_inut_gravar", { p_user: quem.userId, p_id: iu.id, p: { situacao: "erro", xmotivo: `Sem resposta da SEFAZ: ${msg}` } });
+      return erro(`A SEFAZ não respondeu (${msg}). Tente de novo.`, 502);
+    }
+    const faixa = iu.ini === iu.fim ? `nº ${iu.ini}` : `nº ${iu.ini} a ${iu.fim}`;
+    if (N.INUTILIZADA.has(ret.cStat)) {
+      await rpc("_lin_nfce_inut_gravar", { p_user: quem.userId, p_id: iu.id, p: { situacao: "homologada", cstat: ret.cStat, xmotivo: ret.xMotivo,
+        protocolo: ret.protocolo, xml: N.procInut(env.inut, resp) } });
+      return json({ ok: true, protocolo: ret.protocolo, mensagem: `Número ${faixa} (série ${iu.serie}) inutilizado na SEFAZ (protocolo ${ret.protocolo}).` });
+    }
+    await rpc("_lin_nfce_inut_gravar", { p_user: quem.userId, p_id: iu.id, p: { situacao: "rejeitada", cstat: ret.cStat, xmotivo: ret.xMotivo } });
+    return json({ ok: false, cStat: ret.cStat, mensagem: `SEFAZ recusou a inutilização: ${ret.cStat} ${ret.xMotivo}` });
   }
 
   return erro("Ação inválida.");

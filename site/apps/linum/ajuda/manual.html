@@ -433,7 +433,17 @@
     <li>Na venda, informe o <b>CPF</b> só se a cliente pedir (a nota pode sair sem nenhum dado da cliente; venda de R$ 10.000 ou mais sem CPF pede confirmação, porque a regra geral exige o CPF). Se quiser, escreva a <b>Observação na nota</b> (sai impressa) e a <b>Observação interna</b> (só a Linum vê; dá para editar depois em "editar"). Clique em <b>Emitir NFC-e</b>. Autorizada, aparecem o número, o protocolo e os botões <b>Imprimir na térmica</b> (a nota com o QR Code na impressora térmica por Bluetooth, na mesma janela do extrato: escolha “YY0808” na primeira vez; também tem “Imprimir pelo navegador (80 mm)”), <b>DANFE (página)</b> e <b>XML</b>.</li>
     <li>Recusada: a mensagem da SEFAZ aparece com o código; corrija (cadastro, configuração) e clique em <b>Tentar de novo</b>, que usa o mesmo número. Sem resposta da SEFAZ: clique em <b>Consultar na SEFAZ</b> ou tente de novo; o sistema confere antes se a nota já tinha sido autorizada.</li>
     <li><b>Cancelar</b>: só nota autorizada, com motivo de 15 letras ou mais; a SEFAZ só aceita logo depois da emissão. Cancelada, a venda pode ter outra nota.</li>
+    <li><b>Inutilizar número</b>: quando uma nota recusada ou sem resposta NÃO vai mais sair com aquele número, clique em <b>Inutilizar número</b> na própria nota (ou em Configurar NFC-e → Inutilizar números) e escreva o motivo (15 letras ou mais). O sistema confere antes na SEFAZ se a nota não chegou a ser autorizada. Depois, a venda pode emitir de novo com outro número. Número pulado sem nota no sistema: Configurar NFC-e → <b>Inutilizar faixa na SEFAZ</b> (do nº, até o nº, série e motivo). Regra geral: inutilizar até o dia 10 do mês seguinte. Não se desfaz.</li>
   </ol>
+  <h3>Tributos aproximados (tabela do IBPT)</h3>
+  <p>A Lei 12.741/2012 manda a nota mostrar o valor aproximado dos impostos. O sistema calcula com a tabela do IBPT e imprime na nota "Trib aprox R$ … Federal, R$ … Estadual e R$ … Municipal" e a linha "Tributos totais incidentes".</p>
+  <ol>
+    <li>Entre no site do IBPT (<b>deolhonoimposto.ibpt.org.br</b>), faça o cadastro, inclua a empresa pelo <b>CNPJ da Linum</b> e peça a tabela. O link chega por e-mail e aparece no site.</li>
+    <li>Descompacte e guarde o arquivo do RJ (<b>TabelaIBPTaxRJ…csv</b>).</li>
+    <li>No Linum: venda → <b>Configurar NFC-e</b> → <b>Tributos aproximados</b> → escolha o arquivo → <b>Importar tabela do IBPT</b>. Aparecem a versão, a validade e quantos NCMs vieram.</li>
+    <li>A tabela vale um semestre: quando aparecer "vence em … dias" ou "vencida", baixe a nova e importe de novo.</li>
+  </ol>
+  <p>Em produção a nota não sai sem a tabela. Em homologação (testes), sem tabela a nota sai sem os tributos.</p>
   <p>O crédito da cliente usado na venda entra na nota como pagamento "Crédito em loja". Devolução com nota ainda é feita à mão. Tudo fica no registro de auditoria.</p>
 
   <h2 id="horarios">7a2. Horário de trabalho (Dono)</h2>
@@ -509,6 +519,11 @@
     <tr><td>Peças sem NCM (classifique em Produtos → Editar peça → Classificação tributária)</td><td>NFC-e: abra cada peça listada e escolha a classificação; depois emita de novo.</td></tr>
     <tr><td>Configuração da NFC-e incompleta: falta …</td><td>NFC-e: Configurar NFC-e e preencha o campo indicado.</td></tr>
     <tr><td>SEFAZ recusou: (código) …</td><td>NFC-e: a mensagem diz o que está errado (cadastro ou configuração). Corrija e clique em Tentar de novo. Se não entender, mande o código à Nervia.</td></tr>
+    <tr><td>Para emitir em produção, importe a tabela do IBPT</td><td>NFC-e: Configurar NFC-e → Tributos aproximados → importe o arquivo do RJ baixado no site do IBPT.</td></tr>
+    <tr><td>A tabela do IBPT importada não tem o NCM …</td><td>NFC-e: a classificação da peça tem um NCM que a tabela não tem. Confira a classificação (Produtos → Editar peça) ou importe a tabela nova.</td></tr>
+    <tr><td>Este arquivo é a tabela do SP; escolha a do RJ</td><td>Tributos aproximados: o arquivo é de outro estado. Escolha o TabelaIBPTaxRJ….</td></tr>
+    <tr><td>A nota estava autorizada na SEFAZ: não foi inutilizada</td><td>Inutilizar número: a nota tinha sido autorizada; ela passa a aparecer como autorizada. Nada a fazer.</td></tr>
+    <tr><td>SEFAZ recusou a inutilização: (código) …</td><td>Inutilizar: confira série e números (não podem ter nota autorizada). Se não entender, mande o código à Nervia.</td></tr>
     <tr><td>A SEFAZ não respondeu</td><td>NFC-e: espere um pouco e clique em Tentar de novo (ou Consultar na SEFAZ). Aos domingos de 7h às 9h a SEFAZ pode estar em manutenção.</td></tr>
     <tr><td>Entre na Área do Cliente para ver o estoque</td><td>A sessão expirou: entre de novo em nervia.com.br/cliente.</td></tr>
     <tr><td>Não foi possível gerar o PDF: não foi possível carregar o gerador de PDF</td><td>Etiquetas: o gerador vem da internet. Confira a conexão e clique de novo em Gerar PDF.</td></tr>

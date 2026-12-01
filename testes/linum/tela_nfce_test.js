@@ -30,7 +30,7 @@ const XML = '<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.po
   '<emit><CNPJ>46469501000112</CNPJ><xNome>LINUM ROUPAS DE LINHO LTDA</xNome><xFant>LINUM</xFant><enderEmit><xLgr>Rua Teste</xLgr><nro>10</nro><xBairro>Ipanema</xBairro><xMun>Rio de Janeiro</xMun><UF>RJ</UF></enderEmit><IE>12345678</IE></emit>' +
   '<dest><CPF>12345678909</CPF></dest>' +
   '<det nItem="1"><prod><cProd>A25</cProd><xProd>NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xProd><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>849.0000000000</vUnCom><vProd>849.00</vProd></prod></det>' +
-  '<total><ICMSTot><vProd>849.00</vProd><vDesc>0.00</vDesc><vNF>849.00</vNF></ICMSTot></total>' +
+  '<total><ICMSTot><vProd>849.00</vProd><vDesc>0.00</vDesc><vNF>849.00</vNF><vTotTrib>286.40</vTotTrib></ICMSTot></total>' +
   '<pag><detPag><tPag>17</tPag><vPag>49.00</vPag></detPag><detPag><tPag>03</tPag><vPag>800.00</vPag></detPag></pag><infAdic><infCpl>Venda nº 5 - Loja Ipanema</infCpl></infAdic></infNFe>' +
   '<infNFeSupl><qrCode>https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode?p=' + CHAVE + '|3|2</qrCode><urlChave>www.fazenda.rj.gov.br/nfce/consulta</urlChave></infNFeSupl></NFe>' +
   '<protNFe versao="4.00"><infProt><chNFe>' + CHAVE + '</chNFe><dhRecbto>2026-12-01T15:30:05-03:00</dhRecbto><nProt>333260000000001</nProt><cStat>100</cStat></infProt></protNFe></nfeProc>';
@@ -43,9 +43,9 @@ const FALSO = `(() => {
       preco_tabela: 849, desconto_pct: 0, valor_unitario: 849, valor_total: 849 })),
     cli: [{ id: 'c1', nome: 'Ana Teste', cpf: '12345678909', telefone: '21999990000' }],
     nfce: [], cfg: { id: 1, ambiente: 2, cnpj: '46469501000112', ie: '', razao: '', fantasia: 'LINUM', logradouro: '', numero: '', complemento: '', bairro: '',
-      cep: '', fone: '', municipio: 'Rio de Janeiro', cod_municipio: '3304557', crt: '1', cfop: '5101', cfop_revenda: '5102', csosn: '102', origem: '0', serie: 2,
+      cep: '', fone: '', municipio: 'Rio de Janeiro', cod_municipio: '3304557', uf: 'RJ', crt: '1', cfop: '5101', cfop_revenda: '5102', csosn: '102', origem: '0', serie: 2,
       proximo_homolog: 1, proximo_producao: 1, url_qrcode: 'https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode', url_chave: 'www.fazenda.rj.gov.br/nfce/consulta',
-      info_adicional: '', atualizado_em: new Date().toISOString(), atualizado_nome: 'Dona' }, fn: [] };
+      info_adicional: '', atualizado_em: new Date().toISOString(), atualizado_nome: 'Dona' }, fn: [], ibpt: [], inut: [] };
   S.vendas[0].cliente_id = 'c1';
   S.vendas.push(Object.assign({}, S.vendas[1], { id: 7, valor_total: 12000, valor_bruto: 12000, valor_itens: 12000, valor_nf: 12000 }));
   S.itens.push(Object.assign({}, S.itens[1], { id: 70, venda_id: 7 }));
@@ -54,15 +54,16 @@ const FALSO = `(() => {
   const ok = data => Promise.resolve({ data, error: null }), erro = m => Promise.resolve({ data: null, error: { message: m } });
   const pode = v => S.D.papel === 'dono' || v.vendedora_id === eu;
   const tabela = t => ({ lin_clientes: S.cli, lin_vendas: S.vendas.filter(pode), lin_venda_itens: S.itens.filter(i => pode(S.vendas.find(v => v.id === i.venda_id))),
-    lin_nfce: S.D.papel === 'dono' ? S.nfce : [], lin_nfce_config: S.D.papel === 'dono' ? [S.cfg] : [] }[t] || []);
-  const consulta = tab => { const f = []; let head = false, um = false;
-    const q = { select: (c, o) => { head = !!(o && o.head); return q; }, order: () => q, limit: () => q, not: () => q,
+    lin_nfce: S.D.papel === 'dono' ? S.nfce : [], lin_nfce_config: S.D.papel === 'dono' ? [S.cfg] : [],
+    lin_ibpt: S.D.papel === 'dono' ? S.ibpt : [], lin_nfce_inut: S.D.papel === 'dono' ? S.inut : [] }[t] || []);
+  const consulta = tab => { const f = []; let head = false, um = false, conta = false;
+    const q = { select: (c, o) => { head = !!(o && o.head); conta = !!(o && o.count); return q; }, order: () => q, limit: () => q, not: () => q,
       eq: (c, v) => { f.push(x => x[c] === v); return q; }, in: (c, v) => { f.push(x => v.includes(x[c])); return q; }, is: (c, v) => { f.push(x => (x[c] ?? null) === v); return q; },
       gte: (c, v) => { f.push(x => x[c] >= v); return q; }, lte: (c, v) => { f.push(x => x[c] <= v); return q; },
       or: () => q, maybeSingle: () => { if (tab === 'perfis') return ok({ admin: false }); um = true; return q; }, single: () => { um = true; return q; },
       range: (a, b) => ok(tabela(tab).filter(x => f.every(g => g(x))).slice(a, b + 1)),
       then: (r, j) => { const l = tabela(tab).filter(x => f.every(g => g(x)));
-        return Promise.resolve(head ? { data: null, count: l.length, error: null } : { data: um ? (l[0] || null) : l, error: null }).then(r, j); } };
+        return Promise.resolve(head ? { data: null, count: l.length, error: null } : { data: um ? (l[0] || null) : l, count: conta ? l.length : null, error: null }).then(r, j); } };
     return q; };
   const fns = {
     lin_estoque_ler: () => ok(JSON.parse(JSON.stringify(S.D))),
@@ -72,6 +73,9 @@ const FALSO = `(() => {
     lin_venda_registrar: ({ p }) => { const id = 10 + S.vendas.length; S.vendas.push(Object.assign(${JSON.stringify(venda(0, 'x', []))}, { id, vendedora_id: p.vendedora_id || eu, data: p.data, pagamentos: p.pagamentos })); return ok(id); },
     lin_venda_comprovante: ({ p_venda, p_cvs }) => { const v = S.vendas.find(x => x.id === p_venda);
       v.pagamentos = v.pagamentos.map((p, i) => (p.forma === 'credito' || p.forma === 'debito') && p_cvs[i] ? { ...p, cv: p_cvs[i].replace(/^0+/, '') } : p); return ok(null); },
+    lin_ibpt_importar: ({ p }) => { if (p.uf !== 'RJ') return erro('A tabela tem de ser a do RJ');
+      S.ibpt = p.linhas.map(l => ({ codigo: l[0], versao: p.versao, chave: p.chave, vigencia_inicio: p.vigencia_inicio, vigencia_fim: p.vigencia_fim,
+        importado_em: new Date().toISOString(), importado_nome: 'Dona' })); return ok({ linhas: p.linhas.length, ncm_sem_aliquota: [] }); },
     lin_nfce_obs_salvar: ({ p_id, p_texto }) => { S.nfce.find(n => n.id === p_id).obs_interna = p_texto; return ok(null); },
     lin_nfce_config_salvar: ({ p }) => { if (p.ambiente === 1 && !p.ie) return erro('Para emitir em produção, preencha IE, razão social e endereço'); Object.assign(S.cfg, p); return ok(null); },
   };
@@ -85,9 +89,16 @@ const FALSO = `(() => {
         const tentativa = S.nfce.find(n => n.venda_id === body.venda && n.situacao === 'rejeitada');
         if (S.rejeitar) { S.rejeitar = false; S.nfce.push({ id: 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: 1, chave: '', situacao: 'rejeitada', cstat: '778', xmotivo: 'Rejeição: Informado NCM inexistente', protocolo: '' });
           return { data: { ok: false, situacao: 'rejeitada', mensagem: 'SEFAZ recusou: 778 Rejeição: Informado NCM inexistente' }, error: null }; }
-        const n = tentativa || { id: 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: 1 }; if (!tentativa) S.nfce.push(n);
+        const n = tentativa || { id: S.nfce.length + 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: S.nfce.length + 1 }; if (!tentativa) S.nfce.push(n);
         Object.assign(n, { situacao: 'autorizada', cstat: '100', xmotivo: 'Autorizado', protocolo: '333260000000001', chave: CHAVE, obs_nota: body.obs_nota || '', obs_interna: body.obs_interna || '', dest_cpf: body.cpf.replace(/\\D/g, ''), xml: XML });
         return { data: { ok: true, situacao: 'autorizada', mensagem: 'NFC-e nº 1 autorizada (homologação, sem valor fiscal).' }, error: null }; }
+      if (body.acao === 'inutilizar') {
+        if (String(body.motivo || '').trim().length < 15) return { data: null, error: { message: 'x', context: { json: async () => ({ mensagem: 'A justificativa precisa de pelo menos 15 caracteres' }) } } };
+        const n = body.id ? S.nfce.find(x => x.id === body.id) : null; if (n) n.situacao = 'inutilizada';
+        const fx = n ? { serie: n.serie, ini: n.numero, fim: n.numero } : { serie: body.serie, ini: body.ini, fim: body.fim };
+        S.inut.unshift(Object.assign({ id: S.inut.length + 1, ambiente: 2, situacao: 'homologada', protocolo: '333260000000009', motivo: body.motivo.trim(), xml: '<procInutNFe/>',
+          criado_nome: 'Dona', criado_em: new Date().toISOString(), cstat: '102', xmotivo: '' }, fx));
+        return { data: { ok: true, mensagem: 'Número nº ' + fx.ini + ' (série ' + fx.serie + ') inutilizado na SEFAZ (protocolo 333260000000009).' }, error: null }; }
       if (body.acao === 'cancelar') { const n = S.nfce.find(x => x.id === body.id); Object.assign(n, { situacao: 'cancelada', cancel_motivo: body.motivo });
         return { data: { ok: true, mensagem: 'NFC-e nº 1 cancelada (protocolo 333260000000002).' }, error: null }; }
       return { data: { ok: false, mensagem: '?' }, error: null }; } },
@@ -180,6 +191,34 @@ async function abrirBoleta(pg, id) {
     await pg.click('#nfcstatus'); await pg.waitForTimeout(300);
     ok((await pg.locator('#nfcerr').innerText()).includes('107'), 'Testar conexão com a SEFAZ mostra o status');
     await print(pg, 'nfce_config');
+    // 2.75: tabela do IBPT
+    await pg.waitForSelector('#nfcibptimp');
+    ok((await pg.locator('#nfcibpt').innerText()).includes('nenhuma tabela importada'), '2.75 IBPT: avisa que não há tabela');
+    const csv = ['codigo;ex;tipo;descricao;nacionalfederal;importadosfederal;estadual;municipal;vigenciainicio;vigenciafim;chave;versao;fonte']
+      .concat(Array.from({ length: 120 }, (_, i) => `${62000000 + i};;0;"Vestuário; linho ${i}";13,45;15,45;20,00;0,00;01/11/2026;30/04/2027;A1B2C3;26.2.A;IBPT/empresometro.com.br`))
+      .concat(['0101;;1;Serviço;13,45;15,45;0;5;01/11/2026;30/04/2027;A1B2C3;26.2.A;IBPT/empresometro.com.br']).join('\r\n');
+    await pg.setInputFiles('#nfcibptarq', { name: 'TabelaIBPTaxRJ26.2.A.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'latin1') });
+    pg.once('dialog', d => d.accept());
+    await pg.click('#nfcibptimp'); await pg.waitForTimeout(500);
+    const ib = await ultimaRpc(pg, 'lin_ibpt_importar');
+    ok(ib && ib.p.uf === 'RJ' && ib.p.linhas.length === 120 && ib.p.chave === 'A1B2C3' && ib.p.versao === '26.2.A' && ib.p.vigencia_inicio === '2026-11-01'
+      && ib.p.vigencia_fim === '2027-04-30' && ib.p.linhas[0][3] === 13.45 && ib.p.linhas[0][5] === 20 && ib.p.linhas[0][2] === 'Vestuário; linho 0', '2.75 IBPT: lê o CSV do IBPT (Latin-1, só NCM, vírgula decimal, aspas)');
+    const qb = await pg.locator('#nfcibpt').innerText();
+    ok(qb.includes('Tabela 26.2.A') && qb.includes('30/04/2027') && qb.includes('120 NCMs') && (await pg.locator('#nfcibptmsg').innerText()).includes('120 NCMs'), '2.75 IBPT: mostra a tabela importada e a validade');
+    await pg.setInputFiles('#nfcibptarq', { name: 'TabelaIBPTaxSP26.2.A.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'latin1') });
+    await pg.click('#nfcibptimp'); await pg.waitForTimeout(300);
+    ok((await pg.locator('#nfcibptmsg').innerText()).includes('tabela do SP'), '2.75 IBPT: recusa a tabela de outro estado');
+    // 2.75: inutilizar faixa
+    await pg.fill('#inuini', '10'); await pg.fill('#inufim', '12'); await pg.fill('#inumot', 'curta');
+    await pg.click('#inufaixa'); await pg.waitForTimeout(200);
+    ok((await pg.locator('#inumsg').innerText()).includes('15 caracteres'), '2.75 inutilização: justificativa curta recusada na tela');
+    await pg.fill('#inumot', 'Números pulados por engano no teste');
+    pg.once('dialog', d => d.accept());
+    await pg.click('#inufaixa'); await pg.waitForTimeout(500);
+    const fx = await pg.evaluate(() => window.__S.fn.filter(x => x[1].acao === 'inutilizar').pop()[1]);
+    ok(fx.serie === 2 && fx.ini === 10 && fx.fim === 12 && !fx.id, '2.75 inutilização: manda a faixa e a série');
+    const qi = await pg.locator('#nfcinut').innerText();
+    ok(qi.includes('inutilizado') && qi.includes('333260000000009') && qi.includes('nº 10 a 12'), '2.75 inutilização: histórico com o protocolo');
     await pg.fill('#nfc_ie', '12.345.678'); await pg.fill('#nfc_razao', 'LINUM ROUPAS DE LINHO LTDA'); await pg.fill('#nfc_logradouro', 'Rua Teste');
     await pg.fill('#nfc_numero', '10'); await pg.fill('#nfc_bairro', 'Ipanema'); await pg.fill('#nfc_cep', '22410-000');
     await pg.click('#nfcsalvar'); await pg.waitForTimeout(400);
@@ -191,6 +230,13 @@ async function abrirBoleta(pg, id) {
     await pg.click('#nfemitir'); await pg.waitForTimeout(400);
     ok((await pg.locator('#nferr').innerText()).includes('778') && (await pg.locator('#vnfce').innerText()).includes('recusada'), 'recusa da SEFAZ aparece com o código');
     ok((await pg.locator('#nfemitir').innerText()) === 'Tentar de novo', 'botão vira "Tentar de novo"');
+    // 2.75: inutilizar o número da nota recusada
+    pg.once('dialog', d => d.accept('Nota recusada, vai sair com outro número'));
+    await pg.click('[data-nfinut]'); await pg.waitForTimeout(400);
+    const iu = await pg.evaluate(() => window.__S.fn.filter(x => x[1].acao === 'inutilizar').pop()[1]);
+    ok(iu.id === 1 && iu.motivo === 'Nota recusada, vai sair com outro número', '2.75 inutilização: manda o número da nota recusada');
+    ok((await pg.locator('#vnfce').innerText()).includes('número inutilizado') && (await pg.locator('#nfemitir').innerText()) === 'Emitir NFC-e',
+      '2.75 inutilização: nota fica com o número inutilizado e a venda pode emitir de novo');
     await pg.fill('#nfcpf', '');
     await pg.fill('#nfobsn', 'Troca em até 30 dias'); await pg.fill('#nfobsi', 'cliente pediu por WhatsApp');
     await pg.click('#nfemitir'); await pg.waitForTimeout(400);
@@ -213,6 +259,7 @@ async function abrirBoleta(pg, id) {
     ok(t.includes('DANFE NFC-e') && t.includes('HOMOLOGAÇÃO - SEM VALOR FISCAL') && t.includes('3326 1246 4695'), 'DANFE com tarja de homologação e chave em grupos de 4');
     ok(t.includes('Pix') && t.includes('Cartão de crédito') && t.includes('849,00') && t.includes('123.456.789-09') && t.includes('333260000000001'), 'DANFE: pagamentos, total, CPF e protocolo');
     ok((await pop.locator('img').getAttribute('src')).startsWith('data:image'), 'DANFE com a imagem do QR Code');
+    ok(t.includes('Tributos totais incidentes (Lei Federal 12.741/2012)') && t.includes('286,40'), '2.75 DANFE: tributos aproximados (Lei 12.741)');
     ok((await pg.evaluate(() => window.__qr)).endsWith(CHAVE + '|3|2'), 'QR Code com a URL da SEFAZ e a chave (versão 3)');
     if (SAIDA) await pop.screenshot({ path: path.join(SAIDA, 'nfce_danfe.png'), fullPage: true });
     await pop.close();
@@ -223,6 +270,7 @@ async function abrirBoleta(pg, id) {
     ok(pv.includes('DANFE NFC-e') && pv.includes('HOMOLOGAÇÃO - SEM VALOR') && pv.includes('3326 1246 4695 0100 0112 6500'), '2.74 térmica: prévia com DANFE, tarja de homologação e chave');
     ok(pv.includes('Pix') && pv.includes('Cartão de crédito') && pv.includes('849,00') && pv.includes('123.456.789-09') && pv.includes('333260000000001'), '2.74 térmica: pagamentos, total, CPF e protocolo');
     ok(await pg.locator('#tmprev img').count() === 1, '2.74 térmica: prévia com o QR Code');
+    ok(pv.includes('12.741/2012') && pv.includes('286,40'), '2.75 térmica: tributos aproximados');
     ok(!(await pg.locator('#tmprev').innerText()).split('\n').some(l => l.length > 48), '2.74 térmica: nenhuma linha passa de 48 colunas');
     await print(pg, 'nfce_termica');
     await pg.click('#tmimp'); await pg.waitForFunction(() => /Impresso/.test(document.getElementById('tmimp').textContent), null, { timeout: 5000 }).catch(() => {});

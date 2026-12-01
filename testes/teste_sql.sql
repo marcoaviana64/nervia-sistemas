@@ -4754,6 +4754,78 @@ select pg_temp.erro2($$select lin_nfce_config_salvar('{"cfop_revenda":"6102"}')$
 select lin_nfce_config_salvar('{"cfop_revenda":"5405"}');
 select pg_temp.ok((select cfop_revenda = '5405' from lin_nfce_config), 'nfce cfop: Dono troca o CFOP de revenda');
 reset role;
+-- ======================================================== Linum 2.75: tributos aproximados (IBPT) e inutilização
+select pg_temp.ok((select j -> 'ibpt' = 'null'::jsonb and j #> '{itens,0,ibpt}' = 'null'::jsonb
+  from (select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') j) x), 'nfce ibpt: homologação sem tabela sai sem os tributos');
+update lin_nfce_config set ambiente = 1;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '')$$, 'importe a tabela do IBPT', 'nfce ibpt: produção exige a tabela');
+select pg_temp.ok((select proximo_producao = 1 from lin_nfce_config), 'nfce ibpt: recusa não gasta número de produção');
+update lin_nfce_config set ambiente = 2;
+create temp table ibpt_linhas as select jsonb_agg(jsonb_build_array(g::text, '', 'Produto ' || g, 13.45, 15.45, 20, 0)) as l from generate_series(10000000, 10000149) g;
+grant select on ibpt_linhas to authenticated;
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.erro2($$select lin_ibpt_importar(jsonb_build_object('uf','SP','chave','A1','vigencia_inicio','2026-11-01','vigencia_fim','2027-04-30','linhas',(select l from ibpt_linhas)))$$, 'tem de ser a do RJ', 'nfce ibpt: só a tabela do RJ');
+select pg_temp.erro2($$select lin_ibpt_importar('{"uf":"RJ","chave":"A1","vigencia_inicio":"2026-11-01","vigencia_fim":"2027-04-30","linhas":[["62063000","","x",1,1,1,0]]}')$$, 'poucas linhas', 'nfce ibpt: arquivo com poucas linhas recusado');
+select pg_temp.erro2($$select lin_ibpt_importar(jsonb_build_object('uf','RJ','chave','','vigencia_inicio','2026-11-01','vigencia_fim','2027-04-30','linhas',(select l from ibpt_linhas)))$$, 'sem a chave', 'nfce ibpt: exige a chave do IBPT');
+select pg_temp.ok((select jsonb_array_length(lin_ibpt_importar(jsonb_build_object('uf','RJ','versao','26.2.A','chave','A1B2C3','fonte','IBPT/empresometro.com.br',
+  'vigencia_inicio','2026-11-01','vigencia_fim','2027-04-30','linhas',(select l from ibpt_linhas))) -> 'ncm_sem_aliquota') > 0), 'nfce ibpt: importa e avisa os NCMs das peças que a tabela não tem');
+select pg_temp.ok((select count(*) = 150 from lin_ibpt), 'nfce ibpt: Dono vê a tabela importada');
+reset role;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '')$$, 'não tem o NCM', 'nfce ibpt: NCM fora da tabela recusado antes de enviar');
+insert into ibpt_linhas select jsonb_agg(jsonb_build_array(regexp_replace(ncm, '\D', '', 'g'), '', 'Roupa', 13.45, 15.45, 20, 0))
+  from (select distinct ncm from lin_classificacoes where length(regexp_replace(ncm, '\D', '', 'g')) = 8) n;
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select lin_ibpt_importar(jsonb_build_object('uf','RJ','versao','26.2.B','chave','A1B2C3','fonte','IBPT/empresometro.com.br','vigencia_inicio','2026-11-01',
+  'vigencia_fim','2027-04-30','linhas',(select jsonb_agg(e) from ibpt_linhas, jsonb_array_elements(l) e)));
+reset role;
+select pg_temp.ok((select j #>> '{ibpt,chave}' = 'A1B2C3' and j #>> '{ibpt,versao}' = '26.2.B' and (j #>> '{itens,0,ibpt,federal}')::numeric = 13.45
+  and (j #>> '{itens,0,ibpt,estadual}')::numeric = 20
+  from (select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') j) x), 'nfce ibpt: peças levam as alíquotas e a chave da tabela');
+update lin_nfce_config set origem = '1';
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{itens,0,ibpt,federal}')::numeric = 15.45),
+  'nfce ibpt: mercadoria importada usa a alíquota federal de importados');
+update lin_nfce_config set origem = '0';
+select pg_temp.ok((select count(*) = 2 from auditoria where acao = 'linum_ibpt_importado'), 'nfce ibpt: auditoria da importação');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c'); set role authenticated;
+select pg_temp.ok((select count(*) = 0 from lin_ibpt), 'nfce ibpt: vendedora não vê a tabela');
+select pg_temp.erro2($$select lin_ibpt_importar('{}')$$, 'Somente o Dono', 'nfce ibpt: vendedora não importa');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, 50, 50, 'motivo comprido o bastante')$$, 'permission', 'nfce inut: tela não chama a reserva da inutilização');
+reset role;
+-- inutilização da nota recusada
+create temp table inut_n as select id, numero from lin_nfce where venda_id = (select venda from nfce_ids) and situacao = 'enviando';
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), null, null, null, 'Nota recusada pela SEFAZ no teste')$$, 'sendo enviada', 'nfce inut: nota ainda enviando não inutiliza');
+select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), '{"situacao":"rejeitada","cstat":"778","xmotivo":"teste"}');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000c', (select id from inut_n), null, null, null, 'Nota recusada pela SEFAZ no teste')$$, 'Somente o Dono', 'nfce inut: vendedora não inutiliza');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), null, null, null, 'curta')$$, '15 caracteres', 'nfce inut: justificativa com 15 caracteres');
+create temp table inut_p as select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), null, null, null, '  Nota   recusada pela SEFAZ no teste') j;
+select pg_temp.ok((select (j #>> '{inut,ini}')::int = (select numero from inut_n) and (j #>> '{inut,fim}')::int = (select numero from inut_n)
+  and j #>> '{inut,motivo}' = 'Nota recusada pela SEFAZ no teste' from inut_p), 'nfce inut: pedido com o número da nota recusada');
+select _lin_nfce_inut_gravar('00000000-0000-0000-0000-00000000000b', (select (j #>> '{inut,id}')::bigint from inut_p), '{"situacao":"homologada","cstat":"102","protocolo":"333260000000009","xml":"<procInutNFe/>"}');
+select pg_temp.ok((select situacao = 'inutilizada' and inut_id is not null from lin_nfce where id = (select id from inut_n)), 'nfce inut: nota fica inutilizada');
+select pg_temp.erro2($$select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), '{"situacao":"autorizada"}')$$, 'inutilizado', 'nfce inut: número inutilizado não vira nota');
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{nfce,numero}')::int > (select numero from inut_n)),
+  'nfce inut: a venda emite de novo com outro número');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), null, null, null, 'Nota recusada pela SEFAZ de novo')$$, 'recusada ou sem resposta', 'nfce inut: inutilizada não inutiliza de novo');
+-- faixa sem nota no sistema
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, 1, 3, 'Faixa com notas do sistema dentro')$$, 'Há nota do sistema', 'nfce inut: faixa com nota do sistema recusada');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, 500, 501, 'Faixa longe do próximo número')$$, 'passa muito', 'nfce inut: faixa longe do próximo número recusada');
+create temp table inut_prox as select proximo_homolog as p from lin_nfce_config;
+create temp table inut_f as select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, (select p from inut_prox), (select p + 2 from inut_prox), 'Números pulados por engano no teste') j;
+select pg_temp.ok((select proximo_homolog = (select p + 3 from inut_prox) from lin_nfce_config), 'nfce inut: faixa que alcança o próximo número reserva os números');
+select _lin_nfce_inut_gravar('00000000-0000-0000-0000-00000000000b', (select (j #>> '{inut,id}')::bigint from inut_f), '{"situacao":"rejeitada","cstat":"241","xmotivo":"teste"}');
+create temp table inut_f2 as select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, (select p from inut_prox), (select p + 2 from inut_prox), 'Números pulados por engano no teste') j;
+select pg_temp.ok((select count(*) = 1 from inut_f2), 'nfce inut: recusada pode pedir de novo');
+select _lin_nfce_inut_gravar('00000000-0000-0000-0000-00000000000b', (select (j #>> '{inut,id}')::bigint from inut_f2), '{"situacao":"homologada","cstat":"102","protocolo":"333260000000010"}');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, (select p + 1 from inut_prox), (select p + 1 from inut_prox), 'Número já inutilizado antes')$$, 'já foi inutilizada', 'nfce inut: não inutiliza duas vezes');
+select pg_temp.erro2($$select _lin_nfce_inut_gravar('00000000-0000-0000-0000-00000000000b', (select (j #>> '{inut,id}')::bigint from inut_f2), '{"situacao":"rejeitada"}')$$, 'já homologada', 'nfce inut: homologada não muda');
+select pg_temp.erro2('delete from lin_nfce_inut', 'não se apaga', 'nfce inut: pedido de inutilização não se apaga');
+select pg_temp.ok((select count(*) = 2 from auditoria where acao = 'linum_nfce_inutilizada') and (select count(*) = 1 from auditoria where acao = 'linum_nfce_inutilizacao_recusada'),
+  'nfce inut: auditoria das inutilizações e da recusa');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.ok((select count(*) = 3 from lin_nfce_inut), 'nfce inut: Dono vê os pedidos');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select count(*) = 0 from lin_nfce_inut), 'nfce inut: vendedora não vê os pedidos');
+reset role;
 reset role;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'

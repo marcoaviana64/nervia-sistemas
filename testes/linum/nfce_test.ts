@@ -109,7 +109,10 @@ Deno.test("assinatura da NFC-e e do cancelamento conferidas pelo C14N do Python"
   // schema oficial (pacote de liberação do Portal NF-e): XSD_NFE=<pasta>/NFe/nfe_v4.00.xsd
   const xsd = Deno.env.get("XSD_NFE");
   if (xsd) {
-    for (const [nome, d] of [["homolog", base()], ["producao", { ...base(), ambiente: 1 as N.Ambiente, dest_cpf: "12345678909" }]] as const) {
+    const comIbpt = base();
+    comIbpt.ibpt = { fonte: "IBPT/empresometro.com.br", chave: "A1B2C3", versao: "26.2.A" };
+    comIbpt.itens.forEach((i) => i.ibpt = { federal: 13.45, estadual: 20, municipal: 0 });
+    for (const [nome, d] of [["homolog", base()], ["producao", { ...base(), ambiente: 1 as N.Ambiente, dest_cpf: "12345678909" }], ["ibpt", comIbpt]] as const) {
       await Deno.writeTextFile(`${tmp}/${nome}.xml`, await N.assinarNFe(cert, N.montarInfNFe(d)));
       const r = await new Deno.Command("xmllint", { args: ["--noout", "--schema", xsd, `${tmp}/${nome}.xml`] }).output();
       assert(r.success, new TextDecoder().decode(r.stderr));
@@ -153,4 +156,61 @@ Deno.test("respostas da SEFAZ: autorizada, rejeitada, cancelamento e nfeProc", (
     `</infEvento></retEvento></retEnvEvento>`);
   assert(N.CANCELADA.has(can.cStat));
   assertThrows(() => N.lerRetorno("<html><body>erro</body></html>"), Error, "Resposta inesperada");
+});
+
+Deno.test("tributos aproximados (IBPT, Lei 12.741): vTotTrib por peça e no total, texto na nota", () => {
+  const d = base();
+  d.ibpt = { fonte: "IBPT/empresometro.com.br", chave: "A1B2C3", versao: "26.2.A" };
+  d.itens[0].ibpt = { federal: 13.45, estadual: 20, municipal: 0 };
+  d.itens[1].ibpt = { federal: 13.45, estadual: 20, municipal: 0 };
+  const t = N.tributos(d)!;
+  const r = N.ratear(d.itens, d.desconto_geral);
+  // líquido das peças: 799 − parte do desconto geral e 1080 − parte; soma = 1799,99
+  const liq = r.map((x) => Math.round((x.vProd - x.vDesc) * 100));
+  assertEquals(t.itens[0].federal, Math.round(liq[0] * 13.45 / 100) / 100);
+  assertEquals(Math.round(t.total * 100), t.itens.reduce((a, i) => a + Math.round(i.total * 100), 0));
+  assertEquals(Math.round(t.total * 100), Math.round((t.federal + t.estadual + t.municipal) * 100));
+  const m = N.montarInfNFe(d);
+  const doc = X.parseXml(m.infNFe);
+  assertEquals(X.todos(doc, "imposto").map((i: X.El) => (i.firstChild as X.El).nodeName), ["vTotTrib", "vTotTrib"]);   // 1º filho do imposto
+  assertEquals(X.txt(doc, "ICMSTot/vTotTrib"), t.total.toFixed(2));
+  assertEquals(m.vTotTrib, t.total);
+  const cpl = X.txt(doc, "infCpl");
+  assert(cpl.startsWith("Venda nº 123"), cpl);
+  assert(cpl.includes(`Trib aprox R$ ${t.federal.toFixed(2).replace(".", ",")} Federal`) && cpl.endsWith("Fonte: IBPT/empresometro.com.br A1B2C3"), cpl);
+  // NCM fora da tabela: recusa com o motivo
+  const d2 = base(); d2.ibpt = d.ibpt; d2.itens[0].ibpt = { federal: 1, estadual: 1, municipal: 0 };
+  assertThrows(() => N.montarInfNFe(d2), Error, "não tem o NCM 62063000");
+  // sem tabela: sem vTotTrib (homologação)
+  assertEquals(N.montarInfNFe(base()).infNFe.includes("vTotTrib"), false);
+});
+
+Deno.test("inutilização: Id, campos, assinatura conferida e resposta homologada", async () => {
+  const cert = g();
+  const agora = Date.parse("2026-12-02T15:00:00Z");
+  const e = await N.envelopeInutilizacao(cert, 2, "46.469.501/0001-12", 2, 3, 5, "Numeros reservados e nao usados no teste", agora);
+  assertEquals(e.id, "ID332646469501000112650020000000030000000" + "05");
+  assertEquals(e.id.length, 43);
+  const doc = X.parseXml(e.inut);
+  assertEquals(["tpAmb", "xServ", "ano", "serie", "nNFIni", "nNFFin"].map((t) => X.txt(doc, `infInut/${t}`)), ["2", "INUTILIZAR", "26", "2", "3", "5"]);
+  assert(e.corpo.includes("NFeInutilizacao4") && e.headers["Content-Type"].includes("nfeInutilizacaoNF"));
+  const tmp = await Deno.makeTempDir();
+  await Deno.writeTextFile(`${tmp}/inut.xml`, e.inut);
+  const r = await new Deno.Command("python3", { args: ["-I", new URL("./conferir_nfce.py", import.meta.url).pathname, `${tmp}/inut.xml`,
+    new URL("a1_cert.pem", FIX).pathname] }).output();
+  assert(r.success, new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr));
+  await assertThrowsAsync(() => N.envelopeInutilizacao(cert, 2, "46469501000112", 2, 5, 3, "Faixa invertida de propósito"));
+  await assertThrowsAsync(() => N.envelopeInutilizacao(cert, 2, "46469501000112", 2, 3, 3, "curta"));
+  const resp = `<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"><soap:Body><nfeResultMsg>` +
+    `<retInutNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><infInut><tpAmb>2</tpAmb><verAplic>RS</verAplic><cStat>102</cStat>` +
+    `<xMotivo>Inutilizacao de numero homologado</xMotivo><cUF>33</cUF><ano>26</ano><CNPJ>46469501000112</CNPJ><mod>65</mod><serie>2</serie>` +
+    `<nNFIni>3</nNFIni><nNFFin>5</nNFFin><dhRecbto>2026-12-02T12:00:01-03:00</dhRecbto><nProt>333260000000009</nProt></infInut></retInutNFe>` +
+    `</nfeResultMsg></soap:Body></soap:Envelope>`;
+  const ret = N.lerRetorno(resp);
+  assertEquals([ret.cStat, ret.protocolo], ["102", "333260000000009"]);
+  assert(N.INUTILIZADA.has(ret.cStat));
+  const proc = N.procInut(e.inut, resp);
+  const pd = X.parseXml(proc);
+  assertEquals(X.todos(pd, "infInut").length, 2);
+  assert(proc.startsWith('<?xml version="1.0" encoding="UTF-8"?><procInutNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><inutNFe versao="4.00">'));
 });

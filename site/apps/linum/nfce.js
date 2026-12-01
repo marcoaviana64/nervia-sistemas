@@ -7,7 +7,9 @@
 // A emissão é feita pela função linum-nfce (assina com o A1 da Linum guardado no Buscador e envia à SEFAZ Virtual do RS,
 // que autoriza a NFC-e do RJ). Usa do index: sb, $, esc, brl, dataBR, dono, msg, TZ.
 
-const NFCE_SIT = { enviando: "enviando", autorizada: "autorizada", rejeitada: "recusada", erro: "sem resposta", cancelada: "cancelada" };
+// 2.75: tributos aproximados (tabela do IBPT importada em Configurar NFC-e; Lei 12.741/2012) e inutilização de números
+// (nota recusada/sem resposta, na boleta; faixa de números sem nota, em Configurar NFC-e).
+const NFCE_SIT = { enviando: "enviando", autorizada: "autorizada", rejeitada: "recusada", erro: "sem resposta", cancelada: "cancelada", inutilizada: "número inutilizado" };
 
 async function nfceFuncao(body) {
   const { data, error } = await sb.functions.invoke("linum-nfce", { body });
@@ -35,7 +37,8 @@ async function nfcePainel(v, c, el, reabrir) {
       ${x.obs_nota ? `<br><span class="mut">Na nota: ${esc(x.obs_nota)}</span>` : ""}
       <br><span class="mut">Interna: ${x.obs_interna ? esc(x.obs_interna) : "—"}</span> <button type="button" class="lnk" data-nfobs="${x.id}">editar</button></span>
       <span>${x.situacao === "autorizada" ? `<button type="button" class="lnk" data-nfterm="${x.id}">Imprimir na térmica</button> · <button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE (página)</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button> · <button type="button" class="lnk" data-nfcanc="${x.id}" style="color:var(--crit)">Cancelar</button>` : ""}
-      ${x.situacao === "erro" || x.situacao === "enviando" ? `<button type="button" class="lnk" data-nfcons="${x.id}">Consultar na SEFAZ</button>` : ""}</span></div>`).join("")}
+      ${x.situacao === "erro" || x.situacao === "enviando" ? `<button type="button" class="lnk" data-nfcons="${x.id}">Consultar na SEFAZ</button>` : ""}
+      ${["rejeitada", "erro", "enviando"].includes(x.situacao) ? `${x.situacao !== "rejeitada" ? " · " : ""}<button type="button" class="lnk" data-nfinut="${x.id}" title="Para a nota que não vai mais ser emitida com este número">Inutilizar número</button>` : ""}</span></div>`).join("")}
     ${!v.cancelada_em && !autorizada ? `<div class="duas"><div><label for="nfcpf">CPF na nota (opcional)</label><input id="nfcpf" inputmode="numeric" maxlength="14" value="${esc(cpfCli)}" placeholder="só se a cliente pedir"></div>
       <div></div></div>
       <div class="duas"><div><label for="nfobsn">Observação na nota <span class="mut">(sai impressa)</span></label><textarea id="nfobsn" rows="2" maxlength="500" placeholder="ex.: troca em até 30 dias com a etiqueta"></textarea></div>
@@ -68,6 +71,15 @@ async function nfcePainel(v, c, el, reabrir) {
     if (motivo.trim().length < 15) return erroEm("O motivo precisa de pelo menos 15 caracteres.");
     try { const r = await nfceFuncao({ acao: "cancelar", id: +b.dataset.nfcanc, motivo }); await nfcePainel(v, c, el, reabrir); (r.ok ? okEm : erroEm)(r.mensagem); }
     catch (e) { erroEm(e.message); }
+  });
+  el.querySelectorAll("[data-nfinut]").forEach(b => b.onclick = async () => {
+    const n = (notas || []).find(x => x.id === +b.dataset.nfinut);
+    const motivo = prompt(`Inutilizar o nº ${n.numero} (série ${n.serie}) na SEFAZ? Use quando a nota NÃO vai mais sair com este número; a venda pode emitir de novo com outro.\n\nJustificativa (pelo menos 15 letras):`, "Nota recusada pela SEFAZ, emitida com outro número");
+    if (motivo === null) return;
+    if (motivo.trim().length < 15) return erroEm("A justificativa precisa de pelo menos 15 caracteres.");
+    b.disabled = true; b.textContent = "Inutilizando…";
+    try { const r = await nfceFuncao({ acao: "inutilizar", id: n.id, motivo }); await nfcePainel(v, c, el, reabrir); (r.ok ? okEm : erroEm)(r.mensagem); }
+    catch (e) { await nfcePainel(v, c, el, reabrir); erroEm(e.message); }
   });
   el.querySelectorAll("[data-nfobs]").forEach(b => b.onclick = async () => {
     const n = (notas || []).find(x => x.id === +b.dataset.nfobs);
@@ -116,10 +128,13 @@ async function nfceConfig(depois) {
     <div class="campo"><b>Consulta pelo consumidor</b> <span class="mut">(endereços do RJ; conferir no 1º teste)</span>
       ${campo("url_qrcode", "Endereço do QR Code")}${campo("url_chave", "Endereço da consulta pela chave")}</div>
     <div class="campo">${campo("info_adicional", "Informação adicional impressa na nota (opcional)", 'maxlength="300"')}</div>
+    <div class="campo" id="nfcibpt"></div>
+    <div class="campo" id="nfcinut"></div>
     <div class="mut">Última alteração: ${c.atualizado_nome ? esc(c.atualizado_nome) + " em " : ""}${new Date(c.atualizado_em).toLocaleString("pt-BR", { timeZone: TZ })}</div>
     <div id="nfcerr"></div>
     <div class="acoes"><button type="button" class="bt" id="nfcstatus">Testar conexão com a SEFAZ</button><button type="button" class="bt" id="nfcvoltar">Voltar</button><button type="button" class="bt pri" id="nfcsalvar">Salvar</button></div>`;
   d.showModal();
+  nfceIbptQuadro(c); nfceInutQuadro(c);
   $("nfcvoltar").onclick = () => d.close();
   $("nfcstatus").onclick = async () => {
     $("nfcerr").innerHTML = '<div class="msg">Consultando a SEFAZ…</div>';
@@ -138,6 +153,123 @@ async function nfceConfig(depois) {
     d.close();
     if (depois) depois();
   };
+}
+
+// ---------------------------------------------------------------- tributos aproximados (IBPT)
+// Lê o CSV do IBPT ("De Olho no Imposto", padrão AFRAC): codigo;ex;tipo;descricao;nacionalfederal;importadosfederal;estadual;
+// municipal;vigenciainicio;vigenciafim;chave;versao;fonte. Só as linhas de NCM (tipo 0). Estado pelo nome do arquivo (TabelaIBPTaxRJ…).
+function nfceIbptLer(texto, nomeArquivo, ufPadrao) {
+  const semAc = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z]/g, "");
+  const linhas = String(texto).replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim());
+  if (linhas.length < 2) throw new Error("Arquivo vazio");
+  const sep = (linhas[0].match(/;/g) || []).length >= (linhas[0].match(/,/g) || []).length ? ";" : ",";
+  const partes = l => { const out = []; let cur = "", q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur); cur = ""; } else cur += ch; } out.push(cur); return out.map(x => x.trim()); };
+  const cab = partes(linhas[0]).map(semAc);
+  const col = n => cab.indexOf(n);
+  const precisa = ["codigo", "tipo", "nacionalfederal", "importadosfederal", "estadual", "municipal", "vigenciainicio", "vigenciafim", "chave"];
+  const falta = precisa.filter(n => col(n) < 0);
+  if (falta.length) throw new Error("Não parece a tabela do IBPT (faltam as colunas: " + falta.join(", ") + ")");
+  const num = x => { const t = String(x || "0").replace(/\s/g, ""); const n = Number(t.includes(",") && !t.includes(".") ? t.replace(",", ".") : t.replace(/,/g, "")); if (!isFinite(n) || n < 0 || n > 100) throw new Error("Alíquota estranha no arquivo: " + x); return n; };
+  const data = x => { const m = String(x || "").match(/^(\d{2})\/(\d{2})\/(\d{4})/) || []; if (m.length) return `${m[3]}-${m[2]}-${m[1]}`; const i = String(x || "").match(/^\d{4}-\d{2}-\d{2}/); return i ? i[0] : ""; };
+  const out = []; let um = null;
+  for (const l of linhas.slice(1)) {
+    const p = partes(l);
+    if (String(p[col("tipo")]).trim() !== "0") continue;
+    const cod = String(p[col("codigo")] || "").replace(/\D/g, "");
+    if (cod.length !== 8) continue;
+    out.push([cod, col("ex") >= 0 ? (p[col("ex")] || "") : "", col("descricao") >= 0 ? (p[col("descricao")] || "").slice(0, 120) : "",
+      num(p[col("nacionalfederal")]), num(p[col("importadosfederal")]), num(p[col("estadual")]), num(p[col("municipal")])]);
+    if (!um) um = p;
+  }
+  if (!um) throw new Error("O arquivo não tem linhas de NCM");
+  const uf = ((String(nomeArquivo || "").match(/IBPTax([A-Za-z]{2})/) || [])[1] || ufPadrao || "").toUpperCase();
+  return { uf, linhas: out, chave: um[col("chave")] || "", versao: col("versao") >= 0 ? um[col("versao")] || "" : "", fonte: col("fonte") >= 0 ? um[col("fonte")] || "" : "",
+    vigencia_inicio: data(um[col("vigenciainicio")]), vigencia_fim: data(um[col("vigenciafim")]) };
+}
+async function nfceArquivoTexto(f) {
+  const buf = await f.arrayBuffer();
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch (e) { return new TextDecoder("windows-1252").decode(buf); }
+}
+const nfceDataBR = d => d ? String(d).slice(0, 10).split("-").reverse().join("/") : "";
+async function nfceIbptQuadro(c) {
+  const el = $("nfcibpt"); if (!el) return;
+  const { data: t, count } = await sb.from("lin_ibpt").select("versao, chave, vigencia_inicio, vigencia_fim, importado_em, importado_nome", { count: "exact" }).limit(1);
+  const x = (t || [])[0];
+  const hoje = new Date().toLocaleDateString("en-CA", { timeZone: TZ });
+  const dias = x && x.vigencia_fim ? Math.round((Date.parse(x.vigencia_fim) - Date.parse(hoje)) / 86400000) : null;
+  el.innerHTML = `<b>Tributos aproximados (tabela do IBPT)</b> <span class="mut">(Lei 12.741/2012: valor aproximado dos impostos impresso na nota)</span>
+    <div>${x ? `Tabela ${esc(x.versao)} · vale de ${nfceDataBR(x.vigencia_inicio)} a ${nfceDataBR(x.vigencia_fim)} · ${count} NCMs · importada por ${esc(x.importado_nome || "—")} em ${new Date(x.importado_em).toLocaleString("pt-BR", { timeZone: TZ })}
+      ${dias < 0 ? ' <span class="tag fora">vencida: baixe a nova no site do IBPT</span>' : dias <= 15 ? ` <span class="tag fora">vence em ${dias} dia${dias === 1 ? "" : "s"}</span>` : ""}`
+      : `<span class="tag fora">nenhuma tabela importada</span> <span class="mut">Em produção a nota não sai sem ela; em homologação sai sem os tributos.</span>`}</div>
+    <div class="mut">Baixe no site do IBPT (deolhonoimposto.ibpt.org.br) com o CNPJ da Linum e escolha aqui o arquivo do ${esc(c.uf)} (TabelaIBPTax${esc(c.uf)}…csv). A tabela troca a cada semestre.</div>
+    <div class="duas"><div><input type="file" id="nfcibptarq" accept=".csv,text/csv"></div><div style="align-self:end"><button type="button" class="bt" id="nfcibptimp">Importar tabela do IBPT</button></div></div>
+    <div id="nfcibptmsg"></div>`;
+  const aviso = (cls, t) => { $("nfcibptmsg").innerHTML = `<div class="msg ${cls}">${esc(t)}</div>`; };
+  $("nfcibptimp").onclick = async () => {
+    const f = $("nfcibptarq").files[0];
+    if (!f) return aviso("err", "Escolha o arquivo CSV do IBPT.");
+    let t;
+    try { t = nfceIbptLer(await nfceArquivoTexto(f), f.name, c.uf); } catch (e) { return aviso("err", e.message); }
+    if (t.uf !== c.uf) return aviso("err", `Este arquivo é a tabela do ${t.uf || "?"}; escolha a do ${c.uf}.`);
+    if (!confirm(`Importar a tabela ${t.versao} do ${t.uf} (${t.linhas.length} NCMs, vale de ${nfceDataBR(t.vigencia_inicio)} a ${nfceDataBR(t.vigencia_fim)})? A tabela atual é trocada.`)) return;
+    const b = $("nfcibptimp"); b.disabled = true; b.textContent = "Importando…";
+    const { data: r, error: e } = await sb.rpc("lin_ibpt_importar", { p: t });
+    b.disabled = false; b.textContent = "Importar tabela do IBPT";
+    if (e) return aviso("err", e.message);
+    await nfceIbptQuadro(c);
+    const sem = r.ncm_sem_aliquota || [];
+    aviso(sem.length ? "err" : "ok", `Tabela importada: ${r.linhas} NCMs.` + (sem.length ? ` Atenção: a tabela não tem os NCMs ${sem.join(", ")}, usados nas peças; a nota dessas peças será recusada até corrigir a classificação.` : ""));
+  };
+}
+
+// ---------------------------------------------------------------- inutilização de números
+async function nfceInutQuadro(c) {
+  const el = $("nfcinut"); if (!el) return;
+  const [{ data: pend }, { data: hist }] = await Promise.all([
+    sb.from("lin_nfce").select("id, venda_id, serie, numero, situacao, cstat, xmotivo").eq("ambiente", c.ambiente).in("situacao", ["rejeitada", "erro"]).order("numero"),
+    sb.from("lin_nfce_inut").select("*").order("id", { ascending: false }).limit(8)]);
+  const amb = c.ambiente === 2 ? "homologação" : "produção";
+  el.innerHTML = `<b>Inutilizar números</b> <span class="mut">(número reservado que nunca virou nota autorizada; regra geral: até o dia 10 do mês seguinte)</span>
+    ${(pend || []).length ? `<div class="mut">Notas recusadas ou sem resposta em ${amb} (a venda ainda pode tentar de novo com o mesmo número):</div>` +
+      pend.map(x => `<div class="vlin"><span>nº ${x.numero} série ${x.serie} · venda ${x.venda_id} · ${NFCE_SIT[x.situacao]} <span class="mut">${esc([x.cstat, x.xmotivo].filter(Boolean).join(" "))}</span></span>
+        <button type="button" class="lnk" data-inutn="${x.id}">Inutilizar</button></div>`).join("") : `<div class="mut">Nenhuma nota recusada esperando em ${amb}.</div>`}
+    <div class="mut" style="margin-top:6px">Faixa de números sem nota no sistema (ex.: número pulado), em ${amb}:</div>
+    <div class="duas"><div class="duas"><div><label for="inuini">Do nº</label><input id="inuini" inputmode="numeric"></div><div><label for="inufim">Até o nº</label><input id="inufim" inputmode="numeric"></div></div>
+      <div><label for="inuser">Série</label><input id="inuser" inputmode="numeric" value="${c.serie}"></div></div>
+    <div class="campo"><label for="inumot">Justificativa (15 a 255 letras)</label><input id="inumot" maxlength="255" placeholder="ex.: números pulados por engano na configuração"></div>
+    <div class="acoes" style="justify-content:flex-start"><button type="button" class="bt" id="inufaixa">Inutilizar faixa na SEFAZ</button></div>
+    <div id="inumsg"></div>
+    ${(hist || []).length ? `<div class="mut">Últimos pedidos:</div>` + hist.map(h => `<div class="vlin"><span>${h.ambiente === 2 ? "Teste · " : ""}série ${h.serie} nº ${h.ini}${h.fim !== h.ini ? " a " + h.fim : ""} ·
+      <b>${{ homologada: "inutilizado", rejeitada: "recusado", erro: "sem resposta", enviando: "enviando" }[h.situacao]}</b>
+      ${h.protocolo ? `<span class="mut"> · protocolo ${esc(h.protocolo)}</span>` : ""}${h.situacao !== "homologada" && h.xmotivo ? `<br><span class="mut">${esc([h.cstat, h.xmotivo].filter(Boolean).join(" "))}</span>` : ""}
+      <br><span class="mut">${esc(h.motivo)} · ${esc(h.criado_nome)} em ${new Date(h.criado_em).toLocaleString("pt-BR", { timeZone: TZ })}</span></span>
+      ${h.situacao === "homologada" ? `<button type="button" class="lnk" data-inuxml="${h.id}">XML</button>` : ""}</div>`).join("") : ""}`;
+  const aviso = (cls, t) => { $("inumsg").innerHTML = `<div class="msg ${cls}">${esc(t)}</div>`; };
+  const pedir = async (body, b) => {
+    const txt = b.textContent; b.disabled = true; b.textContent = "Enviando à SEFAZ…";
+    try { const r = await nfceFuncao(Object.assign({ acao: "inutilizar" }, body)); await nfceInutQuadro(c); aviso(r.ok ? "ok" : "err", r.mensagem); }
+    catch (e) { b.disabled = false; b.textContent = txt; aviso("err", e.message); }
+  };
+  el.querySelectorAll("[data-inutn]").forEach(b => b.onclick = () => {
+    const x = pend.find(n => n.id === +b.dataset.inutn);
+    const motivo = prompt(`Inutilizar o nº ${x.numero} (série ${x.serie}) da venda ${x.venda_id}? O sistema confere antes na SEFAZ se a nota não foi autorizada.\n\nJustificativa (pelo menos 15 letras):`, "Nota recusada pela SEFAZ, emitida com outro número");
+    if (motivo === null) return;
+    if (motivo.trim().length < 15) return aviso("err", "A justificativa precisa de pelo menos 15 caracteres.");
+    pedir({ id: x.id, motivo }, b);
+  });
+  $("inufaixa").onclick = () => {
+    const ini = Number($("inuini").value), fim = Number($("inufim").value || $("inuini").value), serie = Number($("inuser").value), motivo = $("inumot").value;
+    if (!ini || !fim || fim < ini) return aviso("err", "Informe os números (do / até).");
+    if (motivo.trim().length < 15) return aviso("err", "A justificativa precisa de pelo menos 15 caracteres.");
+    if (!confirm(`Inutilizar na SEFAZ (${amb}) a série ${serie}, nº ${ini}${fim !== ini ? " a " + fim : ""}? Não dá para desfazer: esses números nunca mais poderão ser usados.`)) return;
+    pedir({ serie, ini, fim, motivo }, $("inufaixa"));
+  };
+  el.querySelectorAll("[data-inuxml]").forEach(b => b.onclick = () => {
+    const h = hist.find(x => x.id === +b.dataset.inuxml);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([h.xml], { type: "application/xml" }));
+    a.download = `inutilizacao-serie${h.serie}-${h.ini}-${h.fim}.xml`; a.click();
+  });
 }
 
 // DANFE NFC-e (80 mm) montado do XML autorizado guardado; QR Code pela biblioteca qrcode-generator (só ao imprimir)
@@ -162,6 +294,8 @@ async function nfceLer(id) {
   await nfceQrLib();
   return { r, doc, t, todos };
 }
+// vTotTrib do total (ICMSTot): só na nota emitida com a tabela do IBPT
+const nfceTotTrib = (t, todos) => { const tot = todos("ICMSTot")[0]; return tot ? Number(t(tot, "vTotTrib") || 0) : 0; };
 const NFCE_TPAG = { "01": "Dinheiro", "02": "Cheque", "03": "Cartão de crédito", "04": "Cartão de débito", "17": "Pix", "20": "Pix", "21": "Crédito em loja", "99": "Outros" };
 const nfceCnpj = x => String(x || "").replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
 const nfceCpf = x => String(x || "").replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
@@ -193,6 +327,7 @@ function termNfce(n, w) {
   par("FORMA DE PAGAMENTO", "VALOR PAGO R$", { b: 1 });
   todos("detPag").forEach(p => par(NFCE_TPAG[t(p, "tPag")] || t(p, "xPag") || t(p, "tPag"), num(t(p, "vPag"))));
   if (Number(t(null, "vTroco"))) par("Troco R$", num(t(null, "vTroco")));
+  if (nfceTotTrib(t, todos)) par("Tributos totais incidentes (Lei Federal 12.741/2012) R$", num(nfceTotTrib(t, todos)));
   sep();
   quebra("Consulte pela chave de acesso em", { c: 1 });
   quebra(t(null, "urlChave"), { c: 1, b: 1 });
@@ -248,7 +383,8 @@ async function nfceDanfe(id) {
       ${Number(t(null, "vDesc")) ? `<tr><td>Desconto R$</td><td class="n">${num(t(null, "vDesc"))}</td></tr>` : ""}
       <tr class="b"><td>Valor a pagar R$</td><td class="n">${num(t(null, "vNF"))}</td></tr>
       <tr class="b"><td>Forma de pagamento</td><td class="n">Valor pago R$</td></tr>${pags}
-      ${Number(t(null, "vTroco")) ? `<tr><td>Troco R$</td><td class="n">${num(t(null, "vTroco"))}</td></tr>` : ""}</table>
+      ${Number(t(null, "vTroco")) ? `<tr><td>Troco R$</td><td class="n">${num(t(null, "vTroco"))}</td></tr>` : ""}
+      ${nfceTotTrib(t, todos) ? `<tr><td>Tributos totais incidentes (Lei Federal 12.741/2012) R$</td><td class="n">${num(nfceTotTrib(t, todos))}</td></tr>` : ""}</table>
     <hr><div class="c">Consulte pela chave de acesso em<br><b>${esc(t(null, "urlChave"))}</b></div>
     <div class="c ch">${chave.replace(/(\d{4})/g, "$1 ").trim()}</div>
     <hr><div class="c">${cpf ? `CONSUMIDOR - CPF ${cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4")}` : "CONSUMIDOR NÃO IDENTIFICADO"}</div>
