@@ -23,6 +23,7 @@
 <script src="gerencial-pagar.js"></script>
 <script src="/moeda.js"></script>
 <script src="termica.js"></script>
+<script src="nfce.js"></script>
 <script src="promocoes.js"></script>
 <script src="inicio.js"></script>
 <style>
@@ -1125,6 +1126,7 @@ function verVenda(id, abrirCv) {
     </div>
     ${v.observacao ? `<div class="campo"><b>Observações:</b> ${esc(v.observacao)}</div>` : ""}
     <div id="vajustes"></div>
+    <div id="vnfce"></div>
     <div class="mut campo">Registrada por ${esc(v.criado_nome)} em ${new Date(v.criado_em).toLocaleString("pt-BR", { timeZone: TZ })}</div>
     ${v.cancelada_em ? `<div class="msg err">Cancelada por ${esc(v.cancelada_nome || "")} em ${new Date(v.cancelada_em).toLocaleString("pt-BR", { timeZone: TZ })}: ${esc(v.motivo_cancelamento)}</div>` : ""}
     <div id="verr"></div>
@@ -1142,6 +1144,7 @@ function verVenda(id, abrirCv) {
   $("vfechar").onclick = () => $("dlg").close();
   $("vimp").onclick = () => imprimirVenda(v, its, c);
   $("vterm").onclick = () => extratoVenda(v, its, c);
+  if (dono() && window.nfcePainel) nfcePainel(v, c, $("vnfce"), () => verVenda(id));   // NFC-e (2.72): só a Dona/admin
   f.querySelectorAll("[data-ajuste]").forEach(b => b.onclick = () => novoAjuste(v, its.find(i => i.id === +b.dataset.ajuste), () => verVenda(id)));
   sb.from("lin_ajustes").select("*").eq("venda_id", v.id).order("id").then(({ data }) => {
     if (!data || !data.length || !$("vajustes")) return;

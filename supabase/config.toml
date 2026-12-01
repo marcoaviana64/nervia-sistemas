@@ -51,3 +51,6 @@ verify_jwt = false
 # NVSintonia (laboratório): cria a conta de quem quer o próprio espelho (sem login; limite por IP)
 [functions.sintonia-conta]
 verify_jwt = false
+
+[functions.linum-nfce]
+verify_jwt = false

@@ -321,6 +321,17 @@
     <tr><td>Baixar CSV · Imprimir</td><td>Vendas do mês com a comissão de cada uma (planilha) ou a página impressa, já com o detalhe aberto.</td></tr>
   </table>
 
+  <h2>Nota fiscal (NFC-e) na venda <span class="eq">DONO</span></h2>
+  <table>
+    <tr><td>Nota fiscal (NFC-e)</td><td>Quadro dentro da venda. Etiqueta "homologação" = teste da SEFAZ, sem valor fiscal; "produção" = nota de verdade.</td></tr>
+    <tr><td>CPF na nota</td><td>Opcional: só se a cliente pedir. Vem o CPF do cadastro dela.</td></tr>
+    <tr><td>Emitir NFC-e · Tentar de novo</td><td>Envia à SEFAZ. Recusada ou sem resposta: corrija o motivo e tente de novo (usa o mesmo número).</td></tr>
+    <tr><td>DANFE · XML</td><td>Imprime a nota com o QR Code (80 mm) ou baixa o arquivo da nota.</td></tr>
+    <tr><td>Cancelar</td><td>Motivo com 15 letras ou mais. A SEFAZ só aceita logo depois da emissão. Depois de cancelada, pode emitir outra.</td></tr>
+    <tr><td>Consultar na SEFAZ</td><td>Para a tentativa que ficou "sem resposta": confere se a nota chegou a ser autorizada.</td></tr>
+    <tr><td>Configurar NFC-e</td><td>Dados da loja (IE, razão social, endereço), CFOP/CSOSN, série e números, ambiente; "Testar conexão com a SEFAZ".</td></tr>
+  </table>
+
   <h2>Lucro <span class="eq">DONO</span></h2>
   <table>
     <tr><td>De · Até · Loja · Quem vendeu</td><td>Período (vem o mês atual) e filtros.</td></tr>
