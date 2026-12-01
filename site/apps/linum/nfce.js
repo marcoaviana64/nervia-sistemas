@@ -1,0 +1,183 @@
+// Sistema Linum 2.72 — NFC-e da venda (pedido do Marco em 01/12/2026). Só a Dona e a equipe Nervia (fase de testes).
+// Na boleta da venda: emitir (com CPF opcional), imprimir o DANFE NFC-e (montado do XML autorizado, com o QR Code),
+// cancelar (justificativa de 15+ caracteres) e consultar uma tentativa que ficou sem resposta. "Configurar NFC-e" = dados
+// do emitente, regras fiscais, série/números, ambiente (homologação = testes, sem valor fiscal; produção = nota de verdade).
+// A emissão é feita pela função linum-nfce (assina com o A1 da Linum guardado no Buscador e envia à SEFAZ Virtual do RS,
+// que autoriza a NFC-e do RJ). Usa do index: sb, $, esc, brl, dataBR, dono, msg, TZ.
+
+const NFCE_SIT = { enviando: "enviando", autorizada: "autorizada", rejeitada: "recusada", erro: "sem resposta", cancelada: "cancelada" };
+
+async function nfceFuncao(body) {
+  const { data, error } = await sb.functions.invoke("linum-nfce", { body });
+  if (error) { let m = error.message; try { const j = await error.context.json(); m = j.mensagem || m; } catch (e) { /* sem corpo */ } throw new Error(m); }
+  return data;
+}
+
+// quadro "Nota fiscal (NFC-e)" dentro da boleta
+async function nfcePainel(v, c, el, reabrir) {
+  if (!el || !dono()) return;
+  const [{ data: notas, error }, { data: cfg }] = await Promise.all([
+    sb.from("lin_nfce").select("id, ambiente, serie, numero, chave, situacao, cstat, xmotivo, protocolo, autorizada_em, valor, dest_cpf, cancel_motivo, criado_em")
+      .eq("venda_id", v.id).order("id", { ascending: false }),
+    sb.from("lin_nfce_config").select("ambiente, ie, razao").maybeSingle(),
+  ]);
+  if (error) { el.innerHTML = ""; return; }   // sem a migração: o quadro só não aparece
+  const amb = cfg ? cfg.ambiente : 2;
+  const autorizada = (notas || []).find(x => x.situacao === "autorizada" && x.ambiente === amb);
+  const cpfCli = c && c.cpf ? String(c.cpf).replace(/\D/g, "") : "";
+  el.innerHTML = `<div class="campo"><b>Nota fiscal (NFC-e)</b> ${amb === 2 ? '<span class="tag fora" title="Ambiente de testes da SEFAZ: a nota não tem valor fiscal">homologação</span>' : '<span class="tag ok">produção</span>'}
+    ${(notas || []).map(x => `<div class="vlin"><span>${x.ambiente === 2 ? "Teste · " : ""}nº ${x.numero} série ${x.serie} · <b>${NFCE_SIT[x.situacao] || x.situacao}</b>
+      ${x.situacao === "autorizada" ? `<span class="mut"> · protocolo ${esc(x.protocolo)}</span>` : ""}
+      ${x.situacao === "rejeitada" || x.situacao === "erro" ? `<br><span class="mut">${esc([x.cstat, x.xmotivo].filter(Boolean).join(" "))}</span>` : ""}
+      ${x.situacao === "cancelada" ? `<br><span class="mut">${esc(x.cancel_motivo)}</span>` : ""}</span>
+      <span>${x.situacao === "autorizada" ? `<button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button> · <button type="button" class="lnk" data-nfcanc="${x.id}" style="color:var(--crit)">Cancelar</button>` : ""}
+      ${x.situacao === "erro" || x.situacao === "enviando" ? `<button type="button" class="lnk" data-nfcons="${x.id}">Consultar na SEFAZ</button>` : ""}</span></div>`).join("")}
+    ${!v.cancelada_em && !autorizada ? `<div class="duas"><div><label for="nfcpf">CPF na nota (opcional)</label><input id="nfcpf" inputmode="numeric" maxlength="14" value="${esc(cpfCli)}" placeholder="só se a cliente pedir"></div>
+      <div style="align-self:end"><button type="button" class="bt pri" id="nfemitir">${(notas || []).some(x => x.ambiente === amb && ["rejeitada", "erro", "enviando"].includes(x.situacao)) ? "Tentar de novo" : "Emitir NFC-e"}</button></div></div>` : ""}
+    ${!cfg || !cfg.ie || !cfg.razao ? '<div class="msg err">Antes de emitir, complete a configuração (inscrição estadual, razão social, endereço).</div>' : ""}
+    <div id="nferr"></div>
+    <div class="acoes" style="justify-content:flex-start"><button type="button" class="lnk" id="nfcfg">Configurar NFC-e</button></div></div>`;
+  const erroEm = m => { $("nferr").innerHTML = `<div class="msg err">${esc(m)}</div>`; };
+  const okEm = m => { $("nferr").innerHTML = `<div class="msg ok">${esc(m)}</div>`; };
+  $("nfcfg").onclick = () => nfceConfig(() => nfcePainel(v, c, el, reabrir));
+  if ($("nfemitir")) $("nfemitir").onclick = async () => {
+    const b = $("nfemitir"); b.disabled = true; b.textContent = "Enviando à SEFAZ…";
+    try {
+      const r = await nfceFuncao({ acao: "emitir", venda: v.id, cpf: $("nfcpf").value });
+      await nfcePainel(v, c, el, reabrir);
+      (r.ok ? okEm : erroEm)(r.mensagem);
+    } catch (e) { await nfcePainel(v, c, el, reabrir); erroEm(e.message); }
+  };
+  el.querySelectorAll("[data-nfcons]").forEach(b => b.onclick = async () => {
+    try { const r = await nfceFuncao({ acao: "consultar", id: +b.dataset.nfcons }); await nfcePainel(v, c, el, reabrir); okEm(`SEFAZ: ${r.mensagem}`); }
+    catch (e) { erroEm(e.message); }
+  });
+  el.querySelectorAll("[data-nfcanc]").forEach(b => b.onclick = async () => {
+    const motivo = prompt("Motivo do cancelamento (pelo menos 15 letras). A SEFAZ só aceita o cancelamento logo depois da emissão.");
+    if (motivo === null) return;
+    if (motivo.trim().length < 15) return erroEm("O motivo precisa de pelo menos 15 caracteres.");
+    try { const r = await nfceFuncao({ acao: "cancelar", id: +b.dataset.nfcanc, motivo }); await nfcePainel(v, c, el, reabrir); (r.ok ? okEm : erroEm)(r.mensagem); }
+    catch (e) { erroEm(e.message); }
+  });
+  el.querySelectorAll("[data-nfdanfe]").forEach(b => b.onclick = () => nfceDanfe(+b.dataset.nfdanfe).catch(e => erroEm(e.message)));
+  el.querySelectorAll("[data-nfxml]").forEach(b => b.onclick = async () => {
+    const { data, error: e } = await sb.from("lin_nfce").select("chave, xml").eq("id", +b.dataset.nfxml).single();
+    if (e) return erroEm(e.message);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([data.xml], { type: "application/xml" }));
+    a.download = `${data.chave}-nfce.xml`; a.click();
+  });
+}
+
+// configuração do emitente (só a Dona/admin)
+async function nfceConfig(depois) {
+  const { data: c, error } = await sb.from("lin_nfce_config").select("*").maybeSingle();
+  const d = $("dlg2"), f = $("dlg2f");
+  if (error || !c) { f.innerHTML = `<h3>NFC-e</h3><div class="msg err">${esc(error ? error.message : "Configuração não encontrada")}</div><div class="acoes"><button class="bt">Fechar</button></div>`; d.showModal(); return; }
+  const campo = (k, rot, extra = "") => `<div><label for="nfc_${k}">${rot}</label><input id="nfc_${k}" value="${esc(c[k] ?? "")}" ${extra}></div>`;
+  f.innerHTML = `<h3>Configurar NFC-e</h3>
+    <div class="campo"><label for="nfc_ambiente">Ambiente</label><select id="nfc_ambiente">
+      <option value="2"${c.ambiente === 2 ? " selected" : ""}>Homologação (testes, sem valor fiscal)</option>
+      <option value="1"${c.ambiente === 1 ? " selected" : ""}>Produção (nota fiscal de verdade)</option></select>
+      <div class="mut">Produção só depois de testar em homologação e de o contador conferir CFOP, CSOSN e a série.</div></div>
+    <div class="campo"><b>Emitente</b> <span class="mut">(por enquanto as duas lojas usam o CNPJ da Linum Ipanema)</span>
+      <div class="duas">${campo("cnpj", "CNPJ", 'inputmode="numeric"')}${campo("ie", "Inscrição estadual", 'inputmode="numeric"')}</div>
+      <div class="duas">${campo("razao", "Razão social", 'maxlength="60"')}${campo("fantasia", "Nome fantasia", 'maxlength="60"')}</div>
+      <div class="duas">${campo("logradouro", "Rua", 'maxlength="60"')}${campo("numero", "Número", 'maxlength="60"')}</div>
+      <div class="duas">${campo("complemento", "Complemento", 'maxlength="60"')}${campo("bairro", "Bairro", 'maxlength="60"')}</div>
+      <div class="duas">${campo("cep", "CEP", 'inputmode="numeric"')}${campo("fone", "Telefone", 'inputmode="numeric"')}</div>
+      <div class="duas">${campo("municipio", "Município")}${campo("cod_municipio", "Código IBGE do município", 'inputmode="numeric"')}</div></div>
+    <div class="campo"><b>Regras fiscais</b> <span class="mut">(conferir com o contador)</span>
+      <div class="duas">${campo("crt", "CRT (1 = Simples Nacional)")}${campo("cfop", "CFOP")}</div>
+      <div class="duas">${campo("csosn", "CSOSN")}${campo("origem", "Origem da mercadoria (0 = nacional)")}</div></div>
+    <div class="campo"><b>Numeração</b>
+      <div class="duas">${campo("serie", "Série (diferente da usada na Tiny)", 'type="number" min="0" max="889"')}${campo("proximo_homolog", "Próximo nº em homologação", 'type="number" min="1"')}</div>
+      <div class="duas">${campo("proximo_producao", "Próximo nº em produção", 'type="number" min="1"')}<div></div></div></div>
+    <div class="campo"><b>Consulta pelo consumidor</b> <span class="mut">(endereços do RJ; conferir no 1º teste)</span>
+      ${campo("url_qrcode", "Endereço do QR Code")}${campo("url_chave", "Endereço da consulta pela chave")}</div>
+    <div class="campo">${campo("info_adicional", "Informação adicional impressa na nota (opcional)", 'maxlength="300"')}</div>
+    <div class="mut">Última alteração: ${c.atualizado_nome ? esc(c.atualizado_nome) + " em " : ""}${new Date(c.atualizado_em).toLocaleString("pt-BR", { timeZone: TZ })}</div>
+    <div id="nfcerr"></div>
+    <div class="acoes"><button type="button" class="bt" id="nfcstatus">Testar conexão com a SEFAZ</button><button type="button" class="bt" id="nfcvoltar">Voltar</button><button type="button" class="bt pri" id="nfcsalvar">Salvar</button></div>`;
+  d.showModal();
+  $("nfcvoltar").onclick = () => d.close();
+  $("nfcstatus").onclick = async () => {
+    $("nfcerr").innerHTML = '<div class="msg">Consultando a SEFAZ…</div>';
+    try { const r = await nfceFuncao({ acao: "status" }); $("nfcerr").innerHTML = `<div class="msg ${r.ok ? "ok" : "err"}">${r.ambiente === 2 ? "Homologação" : "Produção"}: ${esc(r.mensagem)}</div>`; }
+    catch (e) { $("nfcerr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+  $("nfcsalvar").onclick = async () => {
+    const p = {};
+    for (const k of ["cnpj", "ie", "razao", "fantasia", "logradouro", "numero", "complemento", "bairro", "cep", "fone", "municipio", "cod_municipio",
+      "crt", "cfop", "csosn", "origem", "url_qrcode", "url_chave", "info_adicional"]) p[k] = $("nfc_" + k).value;
+    for (const k of ["serie", "proximo_homolog", "proximo_producao"]) p[k] = Number($("nfc_" + k).value);
+    p.ambiente = Number($("nfc_ambiente").value);
+    if (p.ambiente === 1 && c.ambiente === 2 && !confirm("Passar para PRODUÇÃO? Daqui em diante as notas emitidas valem como nota fiscal de verdade.")) return;
+    const { error: e } = await sb.rpc("lin_nfce_config_salvar", { p });
+    if (e) { $("nfcerr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+    d.close();
+    if (depois) depois();
+  };
+}
+
+// DANFE NFC-e (80 mm) montado do XML autorizado guardado; QR Code pela biblioteca qrcode-generator (só ao imprimir)
+function nfceQrLib() {
+  if (window.qrcode) return Promise.resolve();
+  return new Promise((ok, falha) => {
+    const s = document.createElement("script");
+    s.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js";
+    s.onload = ok; s.onerror = () => falha(new Error("Não carregou o gerador de QR Code (sem internet?)"));
+    document.head.appendChild(s);
+  });
+}
+
+async function nfceDanfe(id) {
+  const { data: r, error } = await sb.from("lin_nfce").select("*").eq("id", id).single();
+  if (error) throw new Error(error.message);
+  const doc = new DOMParser().parseFromString(r.xml, "application/xml");
+  const t = (el, tag) => { const x = (el || doc).getElementsByTagName(tag)[0]; return x ? x.textContent.trim() : ""; };
+  const todos = tag => [...doc.getElementsByTagName(tag)];
+  if (!todos("infNFe").length) throw new Error("XML da nota não encontrado");
+  await nfceQrLib();
+  const qr = qrcode(0, "M"); qr.addData(t(null, "qrCode")); qr.make();
+  const emit = todos("emit")[0], ender = todos("enderEmit")[0];
+  const homolog = t(null, "tpAmb") === "2";
+  const num = x => Number(x || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const tpag = { "01": "Dinheiro", "02": "Cheque", "03": "Cartão de crédito", "04": "Cartão de débito", "17": "Pix", "20": "Pix", "21": "Crédito em loja", "99": "Outros" };
+  const dh = s => s ? new Date(s).toLocaleString("pt-BR", { timeZone: TZ }) : "";
+  const chave = t(null, "chNFe") || r.chave;
+  const itens = todos("det").map(d => `<tr><td colspan="4">${esc(t(d, "cProd"))} ${esc(t(d, "xProd"))}</td></tr>
+    <tr><td></td><td class="n">${Number(t(d, "qCom")).toLocaleString("pt-BR")} ${esc(t(d, "uCom"))}</td><td class="n">x ${num(t(d, "vUnCom"))}</td><td class="n">${num(t(d, "vProd"))}</td></tr>`).join("");
+  const pags = todos("detPag").map(p => `<tr><td>${tpag[t(p, "tPag")] || t(p, "tPag")}</td><td class="n">${num(t(p, "vPag"))}</td></tr>`).join("");
+  const cpf = t(todos("dest")[0], "CPF");
+  const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>NFC-e ${r.numero}</title><style>
+    @page{size:80mm auto;margin:3mm} body{font:11px/1.35 Arial,sans-serif;width:74mm;margin:0 auto;color:#000}
+    .c{text-align:center} .n{text-align:right;white-space:nowrap} table{width:100%;border-collapse:collapse} td{vertical-align:top;padding:1px 0}
+    hr{border:0;border-top:1px dashed #000;margin:4px 0} .b{font-weight:700} .h{border:1px solid #000;padding:3px;margin:4px 0;font-weight:700;text-align:center}
+    .ch{word-break:break-all;font-family:monospace;font-size:10px} img{width:42mm;height:42mm;image-rendering:pixelated}
+    @media screen{body{margin:10px auto} .bt{display:block;margin:8px auto;padding:6px 14px}} @media print{.bt{display:none}}</style></head><body>
+    <div class="c b">${esc(t(emit, "xFant") || t(emit, "xNome"))}</div>
+    <div class="c">${esc(t(emit, "xNome"))}<br>CNPJ ${esc(t(emit, "CNPJ").replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"))} IE ${esc(t(emit, "IE"))}<br>
+      ${esc([t(ender, "xLgr"), t(ender, "nro"), t(ender, "xCpl"), t(ender, "xBairro"), t(ender, "xMun"), t(ender, "UF")].filter(Boolean).join(", "))}</div>
+    <hr><div class="c b">DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica</div>
+    ${homolog ? '<div class="h">EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL</div>' : ""}
+    ${r.situacao === "cancelada" ? '<div class="h">NFC-e CANCELADA</div>' : ""}
+    <hr><table><tr class="b"><td>Código / descrição</td><td class="n">Qtde</td><td class="n">Vl. unit.</td><td class="n">Vl. total</td></tr>${itens}</table><hr>
+    <table><tr><td>Qtde. total de itens</td><td class="n">${todos("det").length}</td></tr>
+      <tr><td>Valor total R$</td><td class="n">${num(t(null, "vProd"))}</td></tr>
+      ${Number(t(null, "vDesc")) ? `<tr><td>Desconto R$</td><td class="n">${num(t(null, "vDesc"))}</td></tr>` : ""}
+      <tr class="b"><td>Valor a pagar R$</td><td class="n">${num(t(null, "vNF"))}</td></tr>
+      <tr class="b"><td>Forma de pagamento</td><td class="n">Valor pago R$</td></tr>${pags}
+      ${Number(t(null, "vTroco")) ? `<tr><td>Troco R$</td><td class="n">${num(t(null, "vTroco"))}</td></tr>` : ""}</table>
+    <hr><div class="c">Consulte pela chave de acesso em<br><b>${esc(t(null, "urlChave"))}</b></div>
+    <div class="c ch">${chave.replace(/(\d{4})/g, "$1 ").trim()}</div>
+    <hr><div class="c">${cpf ? `CONSUMIDOR - CPF ${cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4")}` : "CONSUMIDOR NÃO IDENTIFICADO"}</div>
+    <hr><div class="c b">NFC-e nº ${t(null, "nNF")} Série ${t(null, "serie")} ${dh(t(null, "dhEmi"))}</div>
+    <div class="c">Protocolo de autorização: ${esc(t(null, "nProt"))}<br>Data de autorização: ${dh(t(null, "dhRecbto"))}</div>
+    <div class="c"><img alt="QR Code da NFC-e" src="${qr.createDataURL(4, 0)}"></div>
+    ${t(null, "infCpl") ? `<div class="c">${esc(t(null, "infCpl"))}</div>` : ""}
+    <button class="bt" onclick="print()">Imprimir</button></body></html>`;
+  const w = window.open("", "_blank");
+  if (!w) throw new Error("O navegador bloqueou a janela da nota: libere as janelas deste site.");
+  w.document.write(html); w.document.close();
+}
