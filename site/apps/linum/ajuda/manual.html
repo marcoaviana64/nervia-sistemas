@@ -425,6 +425,17 @@
   <p>Em <b>Lançamentos</b>, marque um ou vários e clique em <b>Classificar marcados</b>. Marque <b>Criar regra</b> para que os próximos extratos com o mesmo trecho (o CPF/CNPJ é o mais seguro) já venham classificados. As regras ficam em Importar extratos → Regras de classificação (editar, desativar, excluir). Um Pix do Itaú para a sócia é <b>Transferência Interna</b> só quando o mesmo valor chega no Nubank; sem retorno, é <b>Retirada</b>.</p>
   <p><b>+ Fora do banco</b>: para o que não passa pelo extrato (ex.: a sócia pagou uma conta da Linum com dinheiro dela = classe Aportes). <b>Excluir</b> (clique no lançamento) só com motivo, por exemplo uma transferência que falhou e foi estornada. Tudo fica no registro de auditoria.</p>
 
+  <h2 id="nfce">7a1b. Nota fiscal da venda (NFC-e) (Dono)</h2>
+  <p>A nota fiscal de consumidor sai da própria venda: abra a venda (aba Vendas) e use o quadro <b>Nota fiscal (NFC-e)</b>. Por enquanto só a Dona e a equipe Nervia emitem, e o sistema começa no ambiente de <b>homologação</b> (teste da SEFAZ, sem valor fiscal). A troca para <b>produção</b> é feita em Configurar NFC-e, depois dos testes e da conferência do contador.</p>
+  <ol>
+    <li>Antes da primeira nota: <b>Configurar NFC-e</b> → preencha inscrição estadual, razão social e endereço da loja, confira CFOP, CSOSN e a série (tem de ser diferente da série usada no outro sistema) e clique em <b>Testar conexão com a SEFAZ</b>.</li>
+    <li>Cada peça da venda precisa ter a <b>classificação tributária (NCM)</b> no cadastro (Produtos → Editar peça). Sem ela, o sistema avisa quais peças faltam e não gasta número.</li>
+    <li>Na venda, informe o <b>CPF</b> só se a cliente pedir e clique em <b>Emitir NFC-e</b>. Autorizada, aparecem o número, o protocolo e os botões <b>DANFE</b> (impressão de 80 mm com o QR Code) e <b>XML</b>.</li>
+    <li>Recusada: a mensagem da SEFAZ aparece com o código; corrija (cadastro, configuração) e clique em <b>Tentar de novo</b>, que usa o mesmo número. Sem resposta da SEFAZ: clique em <b>Consultar na SEFAZ</b> ou tente de novo; o sistema confere antes se a nota já tinha sido autorizada.</li>
+    <li><b>Cancelar</b>: só nota autorizada, com motivo de 15 letras ou mais; a SEFAZ só aceita logo depois da emissão. Cancelada, a venda pode ter outra nota.</li>
+  </ol>
+  <p>O crédito da cliente usado na venda entra na nota como pagamento "Crédito em loja". Devolução com nota ainda é feita à mão. Tudo fica no registro de auditoria.</p>
+
   <h2 id="horarios">7a2. Horário de trabalho (Dono)</h2>
   <p>Cada pessoa da equipe só consegue abrir o Sistema Linum no horário de trabalho dela, de qualquer aparelho. Fora dele nada abre: nem estoque, nem vendas, nem clientes, e a tentativa fica registrada na auditoria com o endereço (IP) de onde veio. O Dono não tem restrição.</p>
   <ol>
@@ -495,6 +506,10 @@
   <h2 id="problemas">8. Mensagens e o que fazer</h2>
   <table>
     <tr><th>Mensagem</th><th>O que fazer</th></tr>
+    <tr><td>Peças sem NCM (classifique em Produtos → Editar peça → Classificação tributária)</td><td>NFC-e: abra cada peça listada e escolha a classificação; depois emita de novo.</td></tr>
+    <tr><td>Configuração da NFC-e incompleta: falta …</td><td>NFC-e: Configurar NFC-e e preencha o campo indicado.</td></tr>
+    <tr><td>SEFAZ recusou: (código) …</td><td>NFC-e: a mensagem diz o que está errado (cadastro ou configuração). Corrija e clique em Tentar de novo. Se não entender, mande o código à Nervia.</td></tr>
+    <tr><td>A SEFAZ não respondeu</td><td>NFC-e: espere um pouco e clique em Tentar de novo (ou Consultar na SEFAZ). Aos domingos de 7h às 9h a SEFAZ pode estar em manutenção.</td></tr>
     <tr><td>Entre na Área do Cliente para ver o estoque</td><td>A sessão expirou: entre de novo em nervia.com.br/cliente.</td></tr>
     <tr><td>Não foi possível gerar o PDF: não foi possível carregar o gerador de PDF</td><td>Etiquetas: o gerador vem da internet. Confira a conexão e clique de novo em Gerar PDF.</td></tr>
     <tr><td>O código de barras só pode ter letras sem acento, números e símbolos simples</td><td>Etiqueta à mão: tire acentos e "ç" do código, ou deixe o código em branco.</td></tr>
