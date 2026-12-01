@@ -3,7 +3,7 @@
 // a montagem/assinatura do XML em testes/linum/nfce_test.ts (Deno).
 // Confere: só a Dona vê o quadro; aviso de configuração incompleta; erro da função aparece; configurar + testar conexão;
 // recusa da SEFAZ com código e "Tentar de novo"; autorizada com protocolo; DANFE NFC-e (homologação, chave, pagamentos,
-// CPF, QR Code v3); cancelar exige 15 caracteres e libera nova emissão; celular sem rolagem lateral.
+// CPF, QR Code v3); 2.74: DANFE na térmica (prévia, bytes ESC/POS, QR como imagem lido de volta); cancelar exige 15 caracteres e libera nova emissão; celular sem rolagem lateral.
 // Uso: node testes/linum/tela_nfce_test.js [pasta_prints]
 const path = require('path'), fs = require('fs'), http = require('http');
 const { chromium } = require('playwright');
@@ -129,7 +129,27 @@ async function vendas(pg) {
   await pg.click('#abaVendas'); await pg.waitForSelector('#vnova'); await pg.waitForTimeout(200);
 }
 
-const QR_FALSO = 'window.qrcode = () => ({ addData(t) { window.__qr = t; }, make() {}, createDataURL() { return "data:image/gif;base64,R0lGODlhAQABAAAAACw="; } });';
+// QR Code: com QRLIB=<qrcode.js do pacote qrcode-generator 1.4.4> usa a biblioteca de verdade (e confere a leitura do QR
+// impresso na térmica com o pyzbar); sem ela, uma imitação que só guarda o texto
+const QRLIB = process.env.QRLIB && fs.existsSync(process.env.QRLIB) ? fs.readFileSync(process.env.QRLIB, 'utf8') : null;
+const QR_FALSO = QRLIB ? QRLIB + ';(() => { const q = window.qrcode; window.qrcode = (a, b) => { const o = q(a, b), ad = o.addData; o.addData = t => { window.__qr = t; return ad.call(o, t); }; return o; }; })();'
+  : 'window.qrcode = () => ({ addData(t) { window.__qr = t; }, make() {}, getModuleCount() { return 21; }, isDark(r, c) { return (r + c) % 2 === 0; }, createDataURL() { return "data:image/gif;base64,R0lGODlhAQABAAAAACw="; } });';
+// impressora Bluetooth imitada: guarda os bytes ESC/POS recebidos em window.__bt
+const BT_FALSO = `window.__bt = []; Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => ({ name: 'YY0808', addEventListener() {},
+  gatt: { connected: true, connect: async () => ({ getPrimaryServices: async () => [{ getCharacteristics: async () => [{ properties: { write: true },
+    writeValueWithResponse: async b => { window.__bt.push(...b); } }] }] }), disconnect() {} } }) } });`;
+// lê as imagens (GS v 0) dos bytes: [{ largura em bytes, altura, dados }] juntadas numa só
+function rasterDe(bytes) {
+  const linhas = []; let larg = 0;
+  for (let i = 0; i < bytes.length - 7; i++) {
+    if (bytes[i] === 0x1d && bytes[i + 1] === 0x76 && bytes[i + 2] === 0x30) {
+      const x = bytes[i + 4] + 256 * bytes[i + 5], y = bytes[i + 6] + 256 * bytes[i + 7]; larg = x;
+      for (let r = 0; r < y; r++) linhas.push(bytes.slice(i + 8 + r * x, i + 8 + (r + 1) * x));
+      i += 7 + x * y;
+    }
+  }
+  return { larg, linhas };
+}
 async function abrirBoleta(pg, id) {
   await vendas(pg);
   await pg.click(`.vrow[data-v="${id}"]`); await pg.waitForSelector('#dlg[open] #vfechar'); await pg.waitForTimeout(300);
@@ -196,6 +216,29 @@ async function abrirBoleta(pg, id) {
     ok((await pg.evaluate(() => window.__qr)).endsWith(CHAVE + '|3|2'), 'QR Code com a URL da SEFAZ e a chave (versão 3)');
     if (SAIDA) await pop.screenshot({ path: path.join(SAIDA, 'nfce_danfe.png'), fullPage: true });
     await pop.close();
+    // 2.74: DANFE na impressora térmica (Bluetooth), como o extrato
+    await pg.evaluate(BT_FALSO);
+    await pg.click('[data-nfterm]'); await pg.waitForSelector('#dlg2[open] #tmprev');
+    const pv = await pg.locator('#tmprev').innerText();
+    ok(pv.includes('DANFE NFC-e') && pv.includes('HOMOLOGAÇÃO - SEM VALOR') && pv.includes('3326 1246 4695 0100 0112 6500'), '2.74 térmica: prévia com DANFE, tarja de homologação e chave');
+    ok(pv.includes('Pix') && pv.includes('Cartão de crédito') && pv.includes('849,00') && pv.includes('123.456.789-09') && pv.includes('333260000000001'), '2.74 térmica: pagamentos, total, CPF e protocolo');
+    ok(await pg.locator('#tmprev img').count() === 1, '2.74 térmica: prévia com o QR Code');
+    ok(!(await pg.locator('#tmprev').innerText()).split('\n').some(l => l.length > 48), '2.74 térmica: nenhuma linha passa de 48 colunas');
+    await print(pg, 'nfce_termica');
+    await pg.click('#tmimp'); await pg.waitForFunction(() => /Impresso/.test(document.getElementById('tmimp').textContent), null, { timeout: 5000 }).catch(() => {});
+    const bt = await pg.evaluate(() => window.__bt);
+    const txt = Buffer.from(bt).toString('latin1');
+    ok(bt.length > 1000 && Buffer.from(bt).toString('utf8').includes('DANFE NFC-e') && txt.includes('3326 1246 4695'), '2.74 térmica: texto da nota enviado à impressora');
+    const ras = rasterDe(bt);
+    ok(ras.linhas.length > 100 && ras.larg * 8 <= 576, `2.74 térmica: QR Code como imagem (GS v 0) dentro dos 576 pontos (${ras.larg * 8}×${ras.linhas.length})`);
+    if (QRLIB) {
+      const pgm = `P5 ${ras.larg * 8} ${ras.linhas.length} 255\n`, px = Buffer.alloc(ras.larg * 8 * ras.linhas.length);
+      ras.linhas.forEach((l, y) => { for (let x = 0; x < ras.larg * 8; x++) px[y * ras.larg * 8 + x] = (l[x >> 3] >> (7 - (x & 7))) & 1 ? 0 : 255; });
+      const arq = path.join(require('os').tmpdir(), 'nfce_qr_termica.pgm'); fs.writeFileSync(arq, Buffer.concat([Buffer.from(pgm), px]));
+      const lido = require('child_process').execFileSync('python3', ['-I', '-c', 'import sys; from PIL import Image; from pyzbar.pyzbar import decode; print(decode(Image.open(sys.argv[1]))[0].data.decode())', arq]).toString().trim();
+      ok(lido === await pg.evaluate(() => window.__qr) && lido.endsWith(CHAVE + '|3|2'), '2.74 térmica: QR Code impresso lido de volta (' + lido.slice(-30) + ')');
+    }
+    await pg.evaluate(() => document.getElementById('dlg2').close());
     // cancelar
     pg.once('dialog', d => d.accept('curto'));
     await pg.click('[data-nfcanc]'); await pg.waitForTimeout(300);
