@@ -52,10 +52,12 @@ export interface Emitente {
   cod_municipio: string; municipio: string; uf: string; cep: string; fone: string;
   crt: string;   // 1 = Simples Nacional
 }
-export interface Fiscal { cfop: string; csosn: string; origem: string }
+/** cfop = produção própria (roupas, 5101); cfop_revenda = mercadoria comprada para revender (bolsas, bijuteria, 5102). */
+export interface Fiscal { cfop: string; cfop_revenda?: string; csosn: string; origem: string }
 export interface ItemVenda {
   codigo: string; descricao: string; ncm: string; cest: string;
   quantidade: number; preco_tabela: number; valor_total: number;   // valor_total = depois do desconto do próprio item
+  revenda?: boolean;                                                  // classificação marcada como revenda → CFOP de revenda
 }
 export interface PagVenda { forma: string; valor: number }
 export interface DadosNFCe {
@@ -164,7 +166,7 @@ export function montarInfNFe(d: DadosNFCe): NFCeMontada {
     const prod =
       `<cProd>${txt(it.codigo || "SEM CODIGO", 60)}</cProd><cEAN>SEM GTIN</cEAN><xProd>${xProd}</xProd><NCM>${ncm}</NCM>` +
       (so(it.cest).length === 7 ? `<CEST>${so(it.cest)}</CEST>` : "") +
-      `<CFOP>${so(d.fiscal.cfop)}</CFOP><uCom>UN</uCom><qCom>${q.toFixed(4)}</qCom><vUnCom>${it.preco_tabela.toFixed(10)}</vUnCom>` +
+      `<CFOP>${so(it.revenda ? (d.fiscal.cfop_revenda || "5102") : d.fiscal.cfop)}</CFOP><uCom>UN</uCom><qCom>${q.toFixed(4)}</qCom><vUnCom>${it.preco_tabela.toFixed(10)}</vUnCom>` +
       `<vProd>${v2(rat[k].vProd)}</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>${q.toFixed(4)}</qTrib>` +
       `<vUnTrib>${it.preco_tabela.toFixed(10)}</vUnTrib>` + (rat[k].vDesc > 0 ? `<vDesc>${v2(rat[k].vDesc)}</vDesc>` : "") + `<indTot>1</indTot>`;
     const csosn = so(d.fiscal.csosn);

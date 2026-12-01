@@ -43,10 +43,12 @@ const FALSO = `(() => {
       preco_tabela: 849, desconto_pct: 0, valor_unitario: 849, valor_total: 849 })),
     cli: [{ id: 'c1', nome: 'Ana Teste', cpf: '12345678909', telefone: '21999990000' }],
     nfce: [], cfg: { id: 1, ambiente: 2, cnpj: '46469501000112', ie: '', razao: '', fantasia: 'LINUM', logradouro: '', numero: '', complemento: '', bairro: '',
-      cep: '', fone: '', municipio: 'Rio de Janeiro', cod_municipio: '3304557', crt: '1', cfop: '5102', csosn: '102', origem: '0', serie: 2,
+      cep: '', fone: '', municipio: 'Rio de Janeiro', cod_municipio: '3304557', crt: '1', cfop: '5101', cfop_revenda: '5102', csosn: '102', origem: '0', serie: 2,
       proximo_homolog: 1, proximo_producao: 1, url_qrcode: 'https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode', url_chave: 'www.fazenda.rj.gov.br/nfce/consulta',
       info_adicional: '', atualizado_em: new Date().toISOString(), atualizado_nome: 'Dona' }, fn: [] };
   S.vendas[0].cliente_id = 'c1';
+  S.vendas.push(Object.assign({}, S.vendas[1], { id: 7, valor_total: 12000, valor_bruto: 12000, valor_itens: 12000, valor_nf: 12000 }));
+  S.itens.push(Object.assign({}, S.itens[1], { id: 70, venda_id: 7 }));
   S.D.papel = '__PAPEL__';
   const eu = 'u-' + S.D.papel;
   const ok = data => Promise.resolve({ data, error: null }), erro = m => Promise.resolve({ data: null, error: { message: m } });
@@ -70,6 +72,7 @@ const FALSO = `(() => {
     lin_venda_registrar: ({ p }) => { const id = 10 + S.vendas.length; S.vendas.push(Object.assign(${JSON.stringify(venda(0, 'x', []))}, { id, vendedora_id: p.vendedora_id || eu, data: p.data, pagamentos: p.pagamentos })); return ok(id); },
     lin_venda_comprovante: ({ p_venda, p_cvs }) => { const v = S.vendas.find(x => x.id === p_venda);
       v.pagamentos = v.pagamentos.map((p, i) => (p.forma === 'credito' || p.forma === 'debito') && p_cvs[i] ? { ...p, cv: p_cvs[i].replace(/^0+/, '') } : p); return ok(null); },
+    lin_nfce_obs_salvar: ({ p_id, p_texto }) => { S.nfce.find(n => n.id === p_id).obs_interna = p_texto; return ok(null); },
     lin_nfce_config_salvar: ({ p }) => { if (p.ambiente === 1 && !p.ie) return erro('Para emitir em produção, preencha IE, razão social e endereço'); Object.assign(S.cfg, p); return ok(null); },
   };
   window.supabase = { createClient: () => ({
@@ -83,7 +86,7 @@ const FALSO = `(() => {
         if (S.rejeitar) { S.rejeitar = false; S.nfce.push({ id: 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: 1, chave: '', situacao: 'rejeitada', cstat: '778', xmotivo: 'Rejeição: Informado NCM inexistente', protocolo: '' });
           return { data: { ok: false, situacao: 'rejeitada', mensagem: 'SEFAZ recusou: 778 Rejeição: Informado NCM inexistente' }, error: null }; }
         const n = tentativa || { id: 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: 1 }; if (!tentativa) S.nfce.push(n);
-        Object.assign(n, { situacao: 'autorizada', cstat: '100', xmotivo: 'Autorizado', protocolo: '333260000000001', chave: CHAVE, dest_cpf: body.cpf.replace(/\\D/g, ''), xml: XML });
+        Object.assign(n, { situacao: 'autorizada', cstat: '100', xmotivo: 'Autorizado', protocolo: '333260000000001', chave: CHAVE, obs_nota: body.obs_nota || '', obs_interna: body.obs_interna || '', dest_cpf: body.cpf.replace(/\\D/g, ''), xml: XML });
         return { data: { ok: true, situacao: 'autorizada', mensagem: 'NFC-e nº 1 autorizada (homologação, sem valor fiscal).' }, error: null }; }
       if (body.acao === 'cancelar') { const n = S.nfce.find(x => x.id === body.id); Object.assign(n, { situacao: 'cancelada', cancel_motivo: body.motivo });
         return { data: { ok: true, mensagem: 'NFC-e nº 1 cancelada (protocolo 333260000000002).' }, error: null }; }
@@ -161,7 +164,7 @@ async function abrirBoleta(pg, id) {
     await pg.fill('#nfc_numero', '10'); await pg.fill('#nfc_bairro', 'Ipanema'); await pg.fill('#nfc_cep', '22410-000');
     await pg.click('#nfcsalvar'); await pg.waitForTimeout(400);
     const cfg = await ultimaRpc(pg, 'lin_nfce_config_salvar');
-    ok(cfg && cfg.p.ie === '12.345.678' && cfg.p.ambiente === 2 && cfg.p.serie === 2, 'salva a configuração (homologação, série 2)');
+    ok(cfg && cfg.p.ie === '12.345.678' && cfg.p.ambiente === 2 && cfg.p.serie === 2 && cfg.p.cfop === '5101' && cfg.p.cfop_revenda === '5102', 'salva a configuração (homologação, série 2, CFOP 5101 e revenda 5102)');
     ok(!(await pg.locator('#vnfce').innerText()).includes('complete a configuração'), 'aviso some depois de configurar');
     // rejeição e nova tentativa
     await pg.evaluate(() => { window.__S.rejeitar = true; });
@@ -169,9 +172,17 @@ async function abrirBoleta(pg, id) {
     ok((await pg.locator('#nferr').innerText()).includes('778') && (await pg.locator('#vnfce').innerText()).includes('recusada'), 'recusa da SEFAZ aparece com o código');
     ok((await pg.locator('#nfemitir').innerText()) === 'Tentar de novo', 'botão vira "Tentar de novo"');
     await pg.fill('#nfcpf', '');
+    await pg.fill('#nfobsn', 'Troca em até 30 dias'); await pg.fill('#nfobsi', 'cliente pediu por WhatsApp');
     await pg.click('#nfemitir'); await pg.waitForTimeout(400);
     const env = await pg.evaluate(() => window.__S.fn.filter(x => x[1].acao === 'emitir').pop()[1]);
     ok(env.venda === 5 && env.cpf === '', 'emitir manda a venda e o CPF (vazio = sem CPF)');
+    ok(env.obs_nota === 'Troca em até 30 dias' && env.obs_interna === 'cliente pediu por WhatsApp', '2.73: manda as duas observações');
+    const q3 = await pg.locator('#vnfce').innerText();
+    ok(q3.includes('Na nota: Troca em até 30 dias') && q3.includes('Interna: cliente pediu por WhatsApp'), '2.73: observações aparecem na nota');
+    pg.once('dialog', d => d.accept('levou a nota impressa'));
+    await pg.click('[data-nfobs]'); await pg.waitForTimeout(400);
+    const ro = await ultimaRpc(pg, 'lin_nfce_obs_salvar');
+    ok(ro && ro.p_texto === 'levou a nota impressa' && (await pg.locator('#vnfce').innerText()).includes('Interna: levou a nota impressa'), '2.73: edita a observação interna depois');
     const q2 = await pg.locator('#vnfce').innerText();
     ok(q2.includes('autorizada') && q2.includes('333260000000001') && await pg.locator('#nfemitir').count() === 0, 'autorizada: protocolo e sem botão de emitir');
     await print(pg, 'nfce_autorizada');
@@ -192,6 +203,18 @@ async function abrirBoleta(pg, id) {
     pg.once('dialog', d => d.accept('Cliente pediu a nota com outro CPF'));
     await pg.click('[data-nfcanc]'); await pg.waitForTimeout(400);
     ok((await pg.locator('#vnfce').innerText()).includes('cancelada') && await pg.locator('#nfemitir').count() === 1, 'cancelada: pode emitir de novo');
+    // 2.73: venda de R$ 10.000 ou mais sem CPF pede confirmação
+    await pg.evaluate(() => document.getElementById('dlg').close());
+    await abrirBoleta(pg, 7);
+    const antes = await pg.evaluate(() => window.__S.fn.length);
+    let msg = '';
+    pg.once('dialog', d => { msg = d.message(); d.dismiss(); });
+    await pg.click('#nfemitir'); await pg.waitForTimeout(300);
+    ok(msg.includes('R$ 10.000') && await pg.evaluate(() => window.__S.fn.length) === antes, '2.73: venda de R$ 12.000 sem CPF pede confirmação e não envia se cancelar');
+    await pg.fill('#nfcpf', '123.456.789-09'); msg = '';
+    pg.once('dialog', d => { msg = d.message(); d.dismiss(); });
+    await pg.click('#nfemitir'); await pg.waitForTimeout(400);
+    ok(msg === '' && await pg.evaluate(() => window.__S.fn.length) === antes + 1, '2.73: com CPF não pede confirmação');
     ok(erros.length === 0, 'sem erro de JavaScript (Dona) ' + erros.join(' | '));
 
     const cel = await b.newContext({ viewport: { width: 390, height: 844 } });

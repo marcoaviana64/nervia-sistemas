@@ -1,6 +1,8 @@
 // Sistema Linum 2.72 — NFC-e da venda (pedido do Marco em 01/12/2026). Só a Dona e a equipe Nervia (fase de testes).
 // Na boleta da venda: emitir (com CPF opcional), imprimir o DANFE NFC-e (montado do XML autorizado, com o QR Code),
 // cancelar (justificativa de 15+ caracteres) e consultar uma tentativa que ficou sem resposta. "Configurar NFC-e" = dados
+// 2.73: "Observação na nota" (sai no DANFE e no XML) e "Observação interna" (só a Linum vê, editável depois); venda de
+// R$ 10.000 ou mais sem CPF pede confirmação antes de enviar.
 // do emitente, regras fiscais, série/números, ambiente (homologação = testes, sem valor fiscal; produção = nota de verdade).
 // A emissão é feita pela função linum-nfce (assina com o A1 da Linum guardado no Buscador e envia à SEFAZ Virtual do RS,
 // que autoriza a NFC-e do RJ). Usa do index: sb, $, esc, brl, dataBR, dono, msg, TZ.
@@ -17,7 +19,7 @@ async function nfceFuncao(body) {
 async function nfcePainel(v, c, el, reabrir) {
   if (!el || !dono()) return;
   const [{ data: notas, error }, { data: cfg }] = await Promise.all([
-    sb.from("lin_nfce").select("id, ambiente, serie, numero, chave, situacao, cstat, xmotivo, protocolo, autorizada_em, valor, dest_cpf, cancel_motivo, criado_em")
+    sb.from("lin_nfce").select("id, ambiente, serie, numero, chave, situacao, cstat, xmotivo, protocolo, autorizada_em, valor, dest_cpf, cancel_motivo, obs_nota, obs_interna, criado_em")
       .eq("venda_id", v.id).order("id", { ascending: false }),
     sb.from("lin_nfce_config").select("ambiente, ie, razao").maybeSingle(),
   ]);
@@ -29,11 +31,16 @@ async function nfcePainel(v, c, el, reabrir) {
     ${(notas || []).map(x => `<div class="vlin"><span>${x.ambiente === 2 ? "Teste · " : ""}nº ${x.numero} série ${x.serie} · <b>${NFCE_SIT[x.situacao] || x.situacao}</b>
       ${x.situacao === "autorizada" ? `<span class="mut"> · protocolo ${esc(x.protocolo)}</span>` : ""}
       ${x.situacao === "rejeitada" || x.situacao === "erro" ? `<br><span class="mut">${esc([x.cstat, x.xmotivo].filter(Boolean).join(" "))}</span>` : ""}
-      ${x.situacao === "cancelada" ? `<br><span class="mut">${esc(x.cancel_motivo)}</span>` : ""}</span>
+      ${x.situacao === "cancelada" ? `<br><span class="mut">${esc(x.cancel_motivo)}</span>` : ""}
+      ${x.obs_nota ? `<br><span class="mut">Na nota: ${esc(x.obs_nota)}</span>` : ""}
+      <br><span class="mut">Interna: ${x.obs_interna ? esc(x.obs_interna) : "—"}</span> <button type="button" class="lnk" data-nfobs="${x.id}">editar</button></span>
       <span>${x.situacao === "autorizada" ? `<button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button> · <button type="button" class="lnk" data-nfcanc="${x.id}" style="color:var(--crit)">Cancelar</button>` : ""}
       ${x.situacao === "erro" || x.situacao === "enviando" ? `<button type="button" class="lnk" data-nfcons="${x.id}">Consultar na SEFAZ</button>` : ""}</span></div>`).join("")}
     ${!v.cancelada_em && !autorizada ? `<div class="duas"><div><label for="nfcpf">CPF na nota (opcional)</label><input id="nfcpf" inputmode="numeric" maxlength="14" value="${esc(cpfCli)}" placeholder="só se a cliente pedir"></div>
-      <div style="align-self:end"><button type="button" class="bt pri" id="nfemitir">${(notas || []).some(x => x.ambiente === amb && ["rejeitada", "erro", "enviando"].includes(x.situacao)) ? "Tentar de novo" : "Emitir NFC-e"}</button></div></div>` : ""}
+      <div></div></div>
+      <div class="duas"><div><label for="nfobsn">Observação na nota <span class="mut">(sai impressa)</span></label><textarea id="nfobsn" rows="2" maxlength="500" placeholder="ex.: troca em até 30 dias com a etiqueta"></textarea></div>
+      <div><label for="nfobsi">Observação interna <span class="mut">(só a Linum vê)</span></label><textarea id="nfobsi" rows="2" maxlength="500" placeholder="ex.: cliente pediu a nota por WhatsApp"></textarea></div></div>
+      <div class="duas"><div></div><div style="align-self:end"><button type="button" class="bt pri" id="nfemitir">${(notas || []).some(x => x.ambiente === amb && ["rejeitada", "erro", "enviando"].includes(x.situacao)) ? "Tentar de novo" : "Emitir NFC-e"}</button></div></div>` : ""}
     ${!cfg || !cfg.ie || !cfg.razao ? '<div class="msg err">Antes de emitir, complete a configuração (inscrição estadual, razão social, endereço).</div>' : ""}
     <div id="nferr"></div>
     <div class="acoes" style="justify-content:flex-start"><button type="button" class="lnk" id="nfcfg">Configurar NFC-e</button></div></div>`;
@@ -41,9 +48,12 @@ async function nfcePainel(v, c, el, reabrir) {
   const okEm = m => { $("nferr").innerHTML = `<div class="msg ok">${esc(m)}</div>`; };
   $("nfcfg").onclick = () => nfceConfig(() => nfcePainel(v, c, el, reabrir));
   if ($("nfemitir")) $("nfemitir").onclick = async () => {
+    const cpf = $("nfcpf").value.replace(/\D/g, "");
+    if (Number(v.valor_total) >= 10000 && !cpf &&
+        !confirm(`Esta venda é de ${brl(v.valor_total)}. Pela regra geral da NFC-e, venda de R$ 10.000 ou mais precisa do CPF da cliente.\n\nEmitir mesmo assim sem CPF?`)) return;
     const b = $("nfemitir"); b.disabled = true; b.textContent = "Enviando à SEFAZ…";
     try {
-      const r = await nfceFuncao({ acao: "emitir", venda: v.id, cpf: $("nfcpf").value });
+      const r = await nfceFuncao({ acao: "emitir", venda: v.id, cpf: $("nfcpf").value, obs_nota: $("nfobsn").value, obs_interna: $("nfobsi").value });
       await nfcePainel(v, c, el, reabrir);
       (r.ok ? okEm : erroEm)(r.mensagem);
     } catch (e) { await nfcePainel(v, c, el, reabrir); erroEm(e.message); }
@@ -58,6 +68,14 @@ async function nfcePainel(v, c, el, reabrir) {
     if (motivo.trim().length < 15) return erroEm("O motivo precisa de pelo menos 15 caracteres.");
     try { const r = await nfceFuncao({ acao: "cancelar", id: +b.dataset.nfcanc, motivo }); await nfcePainel(v, c, el, reabrir); (r.ok ? okEm : erroEm)(r.mensagem); }
     catch (e) { erroEm(e.message); }
+  });
+  el.querySelectorAll("[data-nfobs]").forEach(b => b.onclick = async () => {
+    const n = (notas || []).find(x => x.id === +b.dataset.nfobs);
+    const t = prompt("Observação interna da nota (só a Linum vê; não vai para a SEFAZ):", n.obs_interna || "");
+    if (t === null) return;
+    const { error: e } = await sb.rpc("lin_nfce_obs_salvar", { p_id: n.id, p_texto: t });
+    if (e) return erroEm(e.message);
+    await nfcePainel(v, c, el, reabrir); okEm("Observação interna salva.");
   });
   el.querySelectorAll("[data-nfdanfe]").forEach(b => b.onclick = () => nfceDanfe(+b.dataset.nfdanfe).catch(e => erroEm(e.message)));
   el.querySelectorAll("[data-nfxml]").forEach(b => b.onclick = async () => {
@@ -88,7 +106,8 @@ async function nfceConfig(depois) {
       <div class="duas">${campo("cep", "CEP", 'inputmode="numeric"')}${campo("fone", "Telefone", 'inputmode="numeric"')}</div>
       <div class="duas">${campo("municipio", "Município")}${campo("cod_municipio", "Código IBGE do município", 'inputmode="numeric"')}</div></div>
     <div class="campo"><b>Regras fiscais</b> <span class="mut">(conferir com o contador)</span>
-      <div class="duas">${campo("crt", "CRT (1 = Simples Nacional)")}${campo("cfop", "CFOP")}</div>
+      <div class="duas">${campo("crt", "CRT (1 = Simples Nacional)")}${campo("cfop", "CFOP produção própria (roupas)")}</div>
+      <div class="duas">${campo("cfop_revenda", "CFOP revenda (bolsas, bijuteria)")}<div class="mut" style="align-self:end">A classificação tributária da peça diz se é revenda.</div></div>
       <div class="duas">${campo("csosn", "CSOSN")}${campo("origem", "Origem da mercadoria (0 = nacional)")}</div></div>
     <div class="campo"><b>Numeração</b>
       <div class="duas">${campo("serie", "Série (diferente da usada na Tiny)", 'type="number" min="0" max="889"')}${campo("proximo_homolog", "Próximo nº em homologação", 'type="number" min="1"')}</div>
@@ -109,7 +128,7 @@ async function nfceConfig(depois) {
   $("nfcsalvar").onclick = async () => {
     const p = {};
     for (const k of ["cnpj", "ie", "razao", "fantasia", "logradouro", "numero", "complemento", "bairro", "cep", "fone", "municipio", "cod_municipio",
-      "crt", "cfop", "csosn", "origem", "url_qrcode", "url_chave", "info_adicional"]) p[k] = $("nfc_" + k).value;
+      "crt", "cfop", "cfop_revenda", "csosn", "origem", "url_qrcode", "url_chave", "info_adicional"]) p[k] = $("nfc_" + k).value;
     for (const k of ["serie", "proximo_homolog", "proximo_producao"]) p[k] = Number($("nfc_" + k).value);
     p.ambiente = Number($("nfc_ambiente").value);
     if (p.ambiente === 1 && c.ambiente === 2 && !confirm("Passar para PRODUÇÃO? Daqui em diante as notas emitidas valem como nota fiscal de verdade.")) return;
