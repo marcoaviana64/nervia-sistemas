@@ -1,6 +1,6 @@
 // Sistema Linum 2.72 — NFC-e da venda (pedido do Marco em 01/12/2026). Só o Dono/admin (conferido no banco).
 // Ações:
-//   {acao:"emitir", venda, cpf?}   reserva o número (_lin_nfce_preparar), monta, assina e envia à SVRS; grava o resultado.
+//   {acao:"emitir", venda, cpf?, obs_nota?, obs_interna?}  reserva o número (_lin_nfce_preparar), monta, assina e envia à SVRS; grava o resultado.
 //   {acao:"cancelar", id, motivo}  evento 110111 com a justificativa (15+ caracteres).
 //   {acao:"consultar", id}         consulta a chave na SEFAZ (para tentativa que ficou sem resposta).
 //   {acao:"status"}                status do serviço da SVRS no ambiente configurado.
@@ -90,7 +90,8 @@ servir(async (req, quem) => {
     if (!Number.isInteger(venda) || venda <= 0) return erro("Venda inválida.");
     let p: J;
     try {
-      p = await rpc("_lin_nfce_preparar", { p_user: quem.userId, p_venda: venda, p_cpf: String(c.cpf ?? "") });
+      p = await rpc("_lin_nfce_preparar", { p_user: quem.userId, p_venda: venda, p_cpf: String(c.cpf ?? ""),
+        p_obs_nota: String(c.obs_nota ?? ""), p_obs_interna: String(c.obs_interna ?? "") });
     } catch (e) {
       return erro((e as Error).message);
     }
@@ -120,7 +121,7 @@ servir(async (req, quem) => {
         desconto_geral: Number(v.desconto ?? 0),
         pagamentos: ((v.pagamentos ?? []) as J[]).map((x) => ({ forma: String(x.forma), valor: Number(x.valor) })),
         resp_tec: null,   // responsável técnico (infRespTec): só se o RJ exigir (rejeição 972) — aí entra com o telefone real da Nervia
-        info_adicional: [`Venda nº ${v.id}`, v.loja ? `Loja ${v.loja}` : "", cfg.info_adicional].filter(Boolean).join(" - "),
+        info_adicional: [nf.obs_nota, `Venda nº ${v.id}`, v.loja ? `Loja ${v.loja}` : "", cfg.info_adicional].filter(Boolean).join(" - "),   // obs_nota sai na nota; obs_interna nunca
       });
       nfe = await N.assinarNFe(g, m);
     } catch (e) {

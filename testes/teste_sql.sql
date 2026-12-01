@@ -4729,6 +4729,18 @@ select pg_temp.ok((select count(*) = 0 from lin_nfce) and (select count(*) = 0 f
 select pg_temp.erro2($$select lin_nfce_config_salvar('{"ie":"1"}')$$, 'Somente o Dono', 'nfce: vendedora não configura');
 reset role;
 select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'linum_nfce_config'), 'nfce: auditoria da configuração');
+-- 2.73: observações
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '', '  Troca em   30 dias ', 'cliente pediu por WhatsApp')
+  #>> '{nfce,obs_nota}') = 'Troca em 30 dias'), 'nfce 2.73: observação na nota vai para a função (espaços limpos)');
+select pg_temp.ok((select obs_interna = 'cliente pediu por WhatsApp' from lin_nfce where venda_id = (select venda from nfce_ids) and situacao <> 'cancelada'), 'nfce 2.73: observação interna gravada');
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{nfce,numero}') is not null), 'nfce 2.73: chamada antiga (3 argumentos) continua valendo');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select lin_nfce_obs_salvar((select max(id) from lin_nfce), 'levou a nota impressa');
+select pg_temp.ok((select obs_interna = 'levou a nota impressa' from lin_nfce where id = (select max(id) from lin_nfce)), 'nfce 2.73: Dono edita a observação interna');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select lin_nfce_obs_salvar(1, 'x')$$, 'Somente o Dono', 'nfce 2.73: vendedora não edita a observação');
+reset role;
+select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'linum_nfce_obs'), 'nfce 2.73: auditoria da observação interna');
 reset role;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'
