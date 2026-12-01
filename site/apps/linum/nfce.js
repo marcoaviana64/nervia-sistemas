@@ -34,7 +34,7 @@ async function nfcePainel(v, c, el, reabrir) {
       ${x.situacao === "cancelada" ? `<br><span class="mut">${esc(x.cancel_motivo)}</span>` : ""}
       ${x.obs_nota ? `<br><span class="mut">Na nota: ${esc(x.obs_nota)}</span>` : ""}
       <br><span class="mut">Interna: ${x.obs_interna ? esc(x.obs_interna) : "—"}</span> <button type="button" class="lnk" data-nfobs="${x.id}">editar</button></span>
-      <span>${x.situacao === "autorizada" ? `<button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button> · <button type="button" class="lnk" data-nfcanc="${x.id}" style="color:var(--crit)">Cancelar</button>` : ""}
+      <span>${x.situacao === "autorizada" ? `<button type="button" class="lnk" data-nfterm="${x.id}">Imprimir na térmica</button> · <button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE (página)</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button> · <button type="button" class="lnk" data-nfcanc="${x.id}" style="color:var(--crit)">Cancelar</button>` : ""}
       ${x.situacao === "erro" || x.situacao === "enviando" ? `<button type="button" class="lnk" data-nfcons="${x.id}">Consultar na SEFAZ</button>` : ""}</span></div>`).join("")}
     ${!v.cancelada_em && !autorizada ? `<div class="duas"><div><label for="nfcpf">CPF na nota (opcional)</label><input id="nfcpf" inputmode="numeric" maxlength="14" value="${esc(cpfCli)}" placeholder="só se a cliente pedir"></div>
       <div></div></div>
@@ -77,6 +77,7 @@ async function nfcePainel(v, c, el, reabrir) {
     if (e) return erroEm(e.message);
     await nfcePainel(v, c, el, reabrir); okEm("Observação interna salva.");
   });
+  el.querySelectorAll("[data-nfterm]").forEach(b => b.onclick = () => nfceTermica(+b.dataset.nfterm).catch(e => erroEm(e.message)));
   el.querySelectorAll("[data-nfdanfe]").forEach(b => b.onclick = () => nfceDanfe(+b.dataset.nfdanfe).catch(e => erroEm(e.message)));
   el.querySelectorAll("[data-nfxml]").forEach(b => b.onclick = async () => {
     const { data, error: e } = await sb.from("lin_nfce").select("chave, xml").eq("id", +b.dataset.nfxml).single();
@@ -150,24 +151,84 @@ function nfceQrLib() {
   });
 }
 
-async function nfceDanfe(id) {
+// lê a nota guardada (XML autorizado) para o DANFE da página e o da térmica
+async function nfceLer(id) {
   const { data: r, error } = await sb.from("lin_nfce").select("*").eq("id", id).single();
   if (error) throw new Error(error.message);
-  const doc = new DOMParser().parseFromString(r.xml, "application/xml");
+  const doc = new DOMParser().parseFromString(r.xml || "", "application/xml");
   const t = (el, tag) => { const x = (el || doc).getElementsByTagName(tag)[0]; return x ? x.textContent.trim() : ""; };
   const todos = tag => [...doc.getElementsByTagName(tag)];
   if (!todos("infNFe").length) throw new Error("XML da nota não encontrado");
   await nfceQrLib();
+  return { r, doc, t, todos };
+}
+const NFCE_TPAG = { "01": "Dinheiro", "02": "Cheque", "03": "Cartão de crédito", "04": "Cartão de débito", "17": "Pix", "20": "Pix", "21": "Crédito em loja", "99": "Outros" };
+const nfceCnpj = x => String(x || "").replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+const nfceCpf = x => String(x || "").replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+
+// DANFE NFC-e na impressora térmica (2.74): mesmas partes do DANFE da página, em texto + QR Code como imagem
+function termNfce(n, w) {
+  const { r, t, todos } = n, m = termMontar(w), { linha, sep, quebra, par } = m;
+  const emit = todos("emit")[0], ender = todos("enderEmit")[0];
+  const num = x => Number(x || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dh = s => s ? new Date(s).toLocaleString("pt-BR", { timeZone: TZ }) : "";
+  quebra(t(emit, "xFant") || t(emit, "xNome"), { c: 1, b: 1 });
+  if (t(emit, "xFant")) quebra(t(emit, "xNome"), { c: 1 });
+  quebra(`CNPJ ${nfceCnpj(t(emit, "CNPJ"))}  IE ${t(emit, "IE")}`, { c: 1 });
+  quebra([t(ender, "xLgr"), t(ender, "nro"), t(ender, "xCpl"), t(ender, "xBairro"), t(ender, "xMun"), t(ender, "UF")].filter(Boolean).join(", "), { c: 1 });
+  sep();
+  quebra("DANFE NFC-e - Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica", { c: 1, b: 1 });
+  if (t(null, "tpAmb") === "2") quebra("EMITIDA EM AMBIENTE DE HOMOLOGAÇÃO - SEM VALOR FISCAL", { c: 1, b: 1 });
+  if (r.situacao === "cancelada") quebra("*** NFC-e CANCELADA ***", { c: 1, b: 1 });
+  sep();
+  todos("det").forEach(d => {
+    quebra(`${t(d, "cProd")} ${t(d, "xProd")}`);
+    par(`  ${Number(t(d, "qCom")).toLocaleString("pt-BR")} ${t(d, "uCom")} x ${num(t(d, "vUnCom"))}`, num(t(d, "vProd")));
+  });
+  sep();
+  par("Qtde. total de itens", String(todos("det").length));
+  par("Valor total R$", num(t(null, "vProd")));
+  if (Number(t(null, "vDesc"))) par("Desconto R$", num(t(null, "vDesc")));
+  par("Valor a pagar R$", num(t(null, "vNF")), { b: 1 });
+  par("FORMA DE PAGAMENTO", "VALOR PAGO R$", { b: 1 });
+  todos("detPag").forEach(p => par(NFCE_TPAG[t(p, "tPag")] || t(p, "xPag") || t(p, "tPag"), num(t(p, "vPag"))));
+  if (Number(t(null, "vTroco"))) par("Troco R$", num(t(null, "vTroco")));
+  sep();
+  quebra("Consulte pela chave de acesso em", { c: 1 });
+  quebra(t(null, "urlChave"), { c: 1, b: 1 });
+  const grupos = (t(null, "chNFe") || r.chave || "").match(/\d{1,4}/g) || [];   // 11 grupos: 6 numa linha e 5 na outra
+  [grupos.slice(0, 6), grupos.slice(6)].forEach(g => g.length && linha(g.join(" "), { c: 1 }));
+  sep();
+  const cpf = t(todos("dest")[0], "CPF");
+  quebra(cpf ? "CONSUMIDOR - CPF " + nfceCpf(cpf) : "CONSUMIDOR NÃO IDENTIFICADO", { c: 1 });
+  sep();
+  quebra(`NFC-e nº ${t(null, "nNF")}  Série ${t(null, "serie")}  ${dh(t(null, "dhEmi"))}`, { c: 1, b: 1 });
+  quebra("Protocolo de autorização: " + t(null, "nProt"), { c: 1 });
+  quebra("Data de autorização: " + dh(t(null, "dhRecbto")), { c: 1 });
+  linha("");
+  m.L.push({ qr: t(null, "qrCode"), t: "" });
+  if (t(null, "infCpl")) { linha(""); quebra(t(null, "infCpl"), { c: 1 }); }
+  return m.L;
+}
+
+async function nfceTermica(id) {
+  const n = await nfceLer(id);
+  termJanela({ titulo: `DANFE NFC-e nº ${n.r.numero}`, nome: `NFC-e nº ${n.r.numero}`,
+    desc: "Documento auxiliar da nota (com o QR Code) na impressora térmica de 80 mm, como o extrato da venda.",
+    linhas: w => termNfce(n, w) });
+}
+
+async function nfceDanfe(id) {
+  const { r, t, todos } = await nfceLer(id);
   const qr = qrcode(0, "M"); qr.addData(t(null, "qrCode")); qr.make();
   const emit = todos("emit")[0], ender = todos("enderEmit")[0];
   const homolog = t(null, "tpAmb") === "2";
   const num = x => Number(x || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const tpag = { "01": "Dinheiro", "02": "Cheque", "03": "Cartão de crédito", "04": "Cartão de débito", "17": "Pix", "20": "Pix", "21": "Crédito em loja", "99": "Outros" };
   const dh = s => s ? new Date(s).toLocaleString("pt-BR", { timeZone: TZ }) : "";
   const chave = t(null, "chNFe") || r.chave;
   const itens = todos("det").map(d => `<tr><td colspan="4">${esc(t(d, "cProd"))} ${esc(t(d, "xProd"))}</td></tr>
     <tr><td></td><td class="n">${Number(t(d, "qCom")).toLocaleString("pt-BR")} ${esc(t(d, "uCom"))}</td><td class="n">x ${num(t(d, "vUnCom"))}</td><td class="n">${num(t(d, "vProd"))}</td></tr>`).join("");
-  const pags = todos("detPag").map(p => `<tr><td>${tpag[t(p, "tPag")] || t(p, "tPag")}</td><td class="n">${num(t(p, "vPag"))}</td></tr>`).join("");
+  const pags = todos("detPag").map(p => `<tr><td>${NFCE_TPAG[t(p, "tPag")] || t(p, "tPag")}</td><td class="n">${num(t(p, "vPag"))}</td></tr>`).join("");
   const cpf = t(todos("dest")[0], "CPF");
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>NFC-e ${r.numero}</title><style>
     @page{size:80mm auto;margin:3mm} body{font:11px/1.35 Arial,sans-serif;width:74mm;margin:0 auto;color:#000}
