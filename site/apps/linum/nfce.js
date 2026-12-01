@@ -106,7 +106,8 @@ async function nfceConfig(depois) {
       <div class="duas">${campo("cep", "CEP", 'inputmode="numeric"')}${campo("fone", "Telefone", 'inputmode="numeric"')}</div>
       <div class="duas">${campo("municipio", "Município")}${campo("cod_municipio", "Código IBGE do município", 'inputmode="numeric"')}</div></div>
     <div class="campo"><b>Regras fiscais</b> <span class="mut">(conferir com o contador)</span>
-      <div class="duas">${campo("crt", "CRT (1 = Simples Nacional)")}${campo("cfop", "CFOP")}</div>
+      <div class="duas">${campo("crt", "CRT (1 = Simples Nacional)")}${campo("cfop", "CFOP produção própria (roupas)")}</div>
+      <div class="duas">${campo("cfop_revenda", "CFOP revenda (bolsas, bijuteria)")}<div class="mut" style="align-self:end">A classificação tributária da peça diz se é revenda.</div></div>
       <div class="duas">${campo("csosn", "CSOSN")}${campo("origem", "Origem da mercadoria (0 = nacional)")}</div></div>
     <div class="campo"><b>Numeração</b>
       <div class="duas">${campo("serie", "Série (diferente da usada na Tiny)", 'type="number" min="0" max="889"')}${campo("proximo_homolog", "Próximo nº em homologação", 'type="number" min="1"')}</div>
@@ -127,7 +128,7 @@ async function nfceConfig(depois) {
   $("nfcsalvar").onclick = async () => {
     const p = {};
     for (const k of ["cnpj", "ie", "razao", "fantasia", "logradouro", "numero", "complemento", "bairro", "cep", "fone", "municipio", "cod_municipio",
-      "crt", "cfop", "csosn", "origem", "url_qrcode", "url_chave", "info_adicional"]) p[k] = $("nfc_" + k).value;
+      "crt", "cfop", "cfop_revenda", "csosn", "origem", "url_qrcode", "url_chave", "info_adicional"]) p[k] = $("nfc_" + k).value;
     for (const k of ["serie", "proximo_homolog", "proximo_producao"]) p[k] = Number($("nfc_" + k).value);
     p.ambiente = Number($("nfc_ambiente").value);
     if (p.ambiente === 1 && c.ambiente === 2 && !confirm("Passar para PRODUÇÃO? Daqui em diante as notas emitidas valem como nota fiscal de verdade.")) return;

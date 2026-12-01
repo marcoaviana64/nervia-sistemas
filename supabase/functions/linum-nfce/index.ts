@@ -114,10 +114,10 @@ servir(async (req, quem) => {
     try {
       m = N.montarInfNFe({
         ambiente: amb, serie: Number(nf.serie), numero: Number(nf.numero), cnf: String(nf.cnf), dhEmi,
-        emit: emitente(cfg), fiscal: { cfop: cfg.cfop, csosn: cfg.csosn, origem: cfg.origem },
+        emit: emitente(cfg), fiscal: { cfop: cfg.cfop, cfop_revenda: cfg.cfop_revenda, csosn: cfg.csosn, origem: cfg.origem },
         url_qrcode: cfg.url_qrcode, url_chave: cfg.url_chave, dest_cpf: nf.dest_cpf ?? "",
         itens: (p.itens as J[]).map((i) => ({ codigo: i.codigo, descricao: i.descricao, ncm: i.ncm, cest: i.cest,
-          quantidade: Number(i.quantidade), preco_tabela: Number(i.preco_tabela), valor_total: Number(i.valor_total) })),
+          quantidade: Number(i.quantidade), preco_tabela: Number(i.preco_tabela), valor_total: Number(i.valor_total), revenda: !!i.revenda })),
         desconto_geral: Number(v.desconto ?? 0),
         pagamentos: ((v.pagamentos ?? []) as J[]).map((x) => ({ forma: String(x.forma), valor: Number(x.valor) })),
         resp_tec: null,   // responsável técnico (infRespTec): só se o RJ exigir (rejeição 972) — aí entra com o telefone real da Nervia

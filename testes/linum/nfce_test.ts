@@ -13,12 +13,12 @@ const base = (): N.DadosNFCe => ({
   emit: { cnpj: "46469501000112", ie: "12345678", razao: "LINUM ROUPAS DE LINHO LTDA", fantasia: "LINUM", logradouro: "Rua Teste",
     numero: "10", complemento: "Loja A", bairro: "Ipanema", cod_municipio: "3304557", municipio: "Rio de Janeiro", uf: "RJ",
     cep: "22410000", fone: "21999999999", crt: "1" },
-  fiscal: { cfop: "5102", csosn: "102", origem: "0" },
+  fiscal: { cfop: "5101", cfop_revenda: "5102", csosn: "102", origem: "0" },
   url_qrcode: "https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode", url_chave: "www.fazenda.rj.gov.br/nfce/consulta",
   dest_cpf: "",
   itens: [
     { codigo: "A16", descricao: "Bata Cadarço — Natural M", ncm: "6206.30.00", cest: "", quantidade: 1, preco_tabela: 799, valor_total: 799 },
-    { codigo: "A34", descricao: "Blusa Sun & Flower P", ncm: "62063000", cest: "2806200", quantidade: 2, preco_tabela: 600, valor_total: 1080 },
+    { codigo: "A34", descricao: "Blusa Sun & Flower P", ncm: "62063000", cest: "2806200", quantidade: 2, preco_tabela: 600, valor_total: 1080, revenda: true },
   ],
   desconto_geral: 79.01,
   pagamentos: [{ forma: "credito", valor: 1000 }, { forma: "pix", valor: 500 }, { forma: "dinheiro", valor: 350 }],
@@ -56,6 +56,7 @@ Deno.test("XML da NFC-e: totais, pagamentos com troco, homologação e QR Code v
   assertEquals(X.txt(doc, "det/prod/xProd"), N.HOMOLOG_TEXTO);      // 1º item em homologação
   assert(m.infNFe.includes("<xProd>Blusa Sun &amp; Flower P</xProd>"));
   assertEquals(X.txt(doc, "NCM"), "62063000");
+  assertEquals(X.todos(doc, "CFOP").map((c: X.El) => c.textContent), ["5101", "5102"]);   // produção própria × revenda
   assert(m.infNFe.includes("<CEST>2806200</CEST>"));
   assertEquals(m.qrCode, `https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode?p=${m.chave}|3|2`);
   assert(m.infNFe.startsWith(`<infNFe xmlns="http://www.portalfiscal.inf.br/nfe" Id="NFe${m.chave}" versao="4.00"><ide>`));

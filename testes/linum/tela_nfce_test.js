@@ -43,7 +43,7 @@ const FALSO = `(() => {
       preco_tabela: 849, desconto_pct: 0, valor_unitario: 849, valor_total: 849 })),
     cli: [{ id: 'c1', nome: 'Ana Teste', cpf: '12345678909', telefone: '21999990000' }],
     nfce: [], cfg: { id: 1, ambiente: 2, cnpj: '46469501000112', ie: '', razao: '', fantasia: 'LINUM', logradouro: '', numero: '', complemento: '', bairro: '',
-      cep: '', fone: '', municipio: 'Rio de Janeiro', cod_municipio: '3304557', crt: '1', cfop: '5102', csosn: '102', origem: '0', serie: 2,
+      cep: '', fone: '', municipio: 'Rio de Janeiro', cod_municipio: '3304557', crt: '1', cfop: '5101', cfop_revenda: '5102', csosn: '102', origem: '0', serie: 2,
       proximo_homolog: 1, proximo_producao: 1, url_qrcode: 'https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode', url_chave: 'www.fazenda.rj.gov.br/nfce/consulta',
       info_adicional: '', atualizado_em: new Date().toISOString(), atualizado_nome: 'Dona' }, fn: [] };
   S.vendas[0].cliente_id = 'c1';
@@ -164,7 +164,7 @@ async function abrirBoleta(pg, id) {
     await pg.fill('#nfc_numero', '10'); await pg.fill('#nfc_bairro', 'Ipanema'); await pg.fill('#nfc_cep', '22410-000');
     await pg.click('#nfcsalvar'); await pg.waitForTimeout(400);
     const cfg = await ultimaRpc(pg, 'lin_nfce_config_salvar');
-    ok(cfg && cfg.p.ie === '12.345.678' && cfg.p.ambiente === 2 && cfg.p.serie === 2, 'salva a configuração (homologação, série 2)');
+    ok(cfg && cfg.p.ie === '12.345.678' && cfg.p.ambiente === 2 && cfg.p.serie === 2 && cfg.p.cfop === '5101' && cfg.p.cfop_revenda === '5102', 'salva a configuração (homologação, série 2, CFOP 5101 e revenda 5102)');
     ok(!(await pg.locator('#vnfce').innerText()).includes('complete a configuração'), 'aviso some depois de configurar');
     // rejeição e nova tentativa
     await pg.evaluate(() => { window.__S.rejeitar = true; });

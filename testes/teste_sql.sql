@@ -4741,6 +4741,19 @@ select pg_temp.como('00000000-0000-0000-0000-00000000000c');
 select pg_temp.erro2($$select lin_nfce_obs_salvar(1, 'x')$$, 'Somente o Dono', 'nfce 2.73: vendedora não edita a observação');
 reset role;
 select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'linum_nfce_obs'), 'nfce 2.73: auditoria da observação interna');
+-- 2.73: CFOP produção própria × revenda
+select pg_temp.ok((select bool_and(revenda) from lin_classificacoes where tipo_peca ilike 'Bolsa%' or tipo_peca ilike 'Bijuteria%')
+  and (select not bool_or(revenda) from lin_classificacoes where grupo like 'Feminino%'), 'nfce cfop: bolsa e bijuteria = revenda; roupas = produção própria');
+select pg_temp.ok((select cfop = '5101' and cfop_revenda = '5102' from lin_nfce_config), 'nfce cfop: produção própria 5101 e revenda 5102');
+update lin_produtos set classificacao_id = (select id from lin_classificacoes where tipo_peca ilike 'Bolsa%' order by ordem limit 1)
+  where id = (select va.produto_id from lin_venda_itens i join lin_variantes va on va.id = i.variante_id where i.venda_id = (select venda from nfce_ids) limit 1);
+select pg_temp.ok((select bool_or((x->>'revenda')::boolean) from jsonb_array_elements(_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') -> 'itens') x),
+  'nfce cfop: peça com classificação de revenda vai marcada para a nota');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.erro2($$select lin_nfce_config_salvar('{"cfop_revenda":"6102"}')$$, 'começando por 5', 'nfce cfop: só CFOP de venda dentro do estado');
+select lin_nfce_config_salvar('{"cfop_revenda":"5405"}');
+select pg_temp.ok((select cfop_revenda = '5405' from lin_nfce_config), 'nfce cfop: Dono troca o CFOP de revenda');
+reset role;
 reset role;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'
