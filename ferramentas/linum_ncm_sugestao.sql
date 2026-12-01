@@ -17,7 +17,7 @@ with p as (
       when t ~ '\mcolete' then 163
       when t ~ '\mkimono' then 153
       when t ~ '\m(blazer|casaqueto)' then 143
-      when t ~ '\m(casaco|casaquinho|jaqueta|parka|sobretudo)' then -1          -- casacos: posição 6202, fora da tabela
+      when t ~ '\m(casaco|casaquinho|jaqueta|parka|sobretudo)' then 191         -- casacos: posição 6202 (classificação criada em 01/12/2026, 6202.90.00)
       when t ~ '\mmasculina\M' and t ~ '\mcamisa' then 303
       when t ~ '\mmalha|menegote|batik' and t ~ 'tricot|trico' then 251
       when t ~ '\mmalha|menegote' then case when m ~ 'viscose|elastano|poliester' then 232 else 231 end
@@ -36,7 +36,7 @@ with p as (
       case when tec = '' then 'tecido vazio (assumido linho)' end,
       case when m ~ 'blend' then 'blend: confirmar a fibra que predomina' end,
       case when m ~ 'sarja' and m !~ 'algodao' then 'sarja assumida de algodão' end,
-      case when base = -1 then 'casaco/jaqueta/parka/sobretudo: a tabela não tem (sugestão 6202.90.00, conferir com o contador)' end,
+      case when base = 191 and m ~ 'sarja' then 'sarja: se for de algodão, seria 6202.30.00' end,
       case when base = 173 then 'macacão inteiro (6211.49); se for de alça, é 6204.69' end,
       case when base = 505 and t ~ 'canga' then 'canga tratada como lenço/xale' end,
       case when base is null then 'sem sugestão' end) as obs
