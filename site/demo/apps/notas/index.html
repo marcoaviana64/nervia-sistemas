@@ -271,7 +271,7 @@ function desenharPainel() {
   <div class="topo">
     <div>
       <h1>${esc(e.nome)}</h1>
-      <div class="meta">${fmtCnpj(e.cnpj)} · ${e.uf}${ehAdmin ? ` · busca automática <b>${e.busca_automatica ? "ligada" : "desligada"}</b>${CFG.NFE_HABILITADA ? ` · NF-e <b>${nfeOn ? "ligada" : "desligada"}</b>` : ""}` : ""}</div>
+      <div class="meta">${fmtCnpj(e.cnpj)} · ${e.uf}${ehAdmin ? ` · busca automática <b>${e.busca_automatica ? "ligada" : "desligada"}</b>${CFG.NFE_HABILITADA ? ` · NF-e <b>${nfeOn ? "ligada" : "desligada"}</b>` : ""}${e.guardar_nfse_emitidas === false ? " · NFS-e emitidas <b>não são guardadas</b>" : ""}` : ""}</div>
       <div class="meta">${CFG.NFE_HABILITADA ? `Última busca NF-e: ${fmtDH(e.ultima_sinc_nfe)}${bloq ? ` · próxima liberada às ${bloq}` : ""} · ` : ""}Última busca NFS-e: ${fmtDH(e.ultima_sinc_nfse)}${CFG.NFE_HABILITADA ? "" : " · NF-e (produtos): em breve"}</div>
       ${avisoNfe}
       ${ehAdmin && e.nfe_recuperar_nsu ? `<div class="meta" style="color:var(--warn)">Recuperando NF-e anteriores por número: próximo NSU ${e.nfe_recuperar_nsu} · ${e.nfe_recuperar_total || 0} documento(s) recuperado(s) até agora (15 por hora).</div>` : ""}
@@ -289,6 +289,7 @@ function desenharPainel() {
     ${ehAdmin ? `<button class="sec" onclick="alternarAuto(${!e.busca_automatica})">${e.busca_automatica ? "Desligar" : "Ligar"} busca automática</button>
     ${CFG.NFE_HABILITADA ? `<button class="sec" id="bNfeChave" onclick="alternarNfe(${!nfeOn})">${nfeOn ? "Desligar NF-e" : "Ligar NF-e"}</button>
     <button class="sec" id="bRecuperar" onclick="recuperarNfe()" ${temCert && nfeOn && !e.nfe_recuperar_nsu && Number(e.ult_nsu_nfe) > 0 ? "" : "disabled"} title="Para quando outro sistema já consumiu a sequência de NF-e deste CNPJ">Recuperar NF-e anteriores</button>` : ""}
+    <button class="sec" id="bEmitidas" onclick="alternarEmitidas(${e.guardar_nfse_emitidas === false})" title="Para empresas que emitem muitas NFS-e (por exemplo, estacionamento): sem guardar as emitidas, o Buscador e o Painel ficam leves">${e.guardar_nfse_emitidas === false ? "Guardar NFS-e emitidas" : "Não guardar NFS-e emitidas"}</button>
     <button class="sec" onclick="alternarAtivo(${!e.ativo})" style="margin-left:auto">${e.ativo ? "Desativar empresa" : "Reativar empresa"}</button>` : ""}
   </div>
   <div id="msgP" class="msg"></div>
@@ -358,6 +359,15 @@ async function recuperarNfe() {
   catch (err) { ultimaMsg = ["err", err.message]; }
   carregarEmpresas();
 }
+async function alternarEmitidas(v) {
+  if (!v && !confirm("Deixar de guardar as NFS-e EMITIDAS por esta empresa?\n\nUse para empresas que emitem muitas notas de serviço (por exemplo, estacionamento). A busca continua passando por todos os documentos, mas as notas em que a empresa é a prestadora não são gravadas (nem o XML): elas não aparecem no Buscador nem nas Vendas do Painel. As recebidas continuam normalmente. As emitidas já gravadas ficam.")) return;
+  try {
+    checar(await sb.rpc("nf_guardar_emitidas", { p_cnpj: atual, p_guardar: v }));
+    ultimaMsg = ["ok", v ? "As próximas NFS-e emitidas por esta empresa voltam a ser guardadas (as que passaram enquanto estava desligado não voltam sozinhas)."
+                        : "As NFS-e emitidas por esta empresa deixam de ser guardadas a partir da próxima busca."];
+  } catch (err) { ultimaMsg = ["err", err.message]; }
+  carregarEmpresas();
+}
 async function alternarNfe(v) {
   if (!v && !confirm("Desligar a busca de NF-e desta empresa? Use quando outro sistema (ERP, contabilidade) já baixa as NF-e deste CNPJ: a SEFAZ só aceita um. A NFS-e continua.")) return;
   try {
@@ -395,18 +405,40 @@ async function todasAsNotas() {
     if (parte.length < 1000) return tudo;
   }
 }
+// Desde a 1.11 a lista vem em páginas de 300 ("Mostrar mais") e os números do topo vêm prontos do servidor
+// (nf_buscador_resumo): uma empresa com dezenas de milhares de notas não trava mais a tela.
+const PAGINA = 300;
+let totalFiltro = 0, vezNotas = 0;
+function filtrosResumo() {
+  return { p_cnpj: atual, p_tipo: $("xTipo").value || null, p_papel: $("xPapel").value || null, p_situacao: $("xSit").value || null,
+    p_de: $("xDe").value || null, p_ate: $("xAte").value || null, p_q: $("xQ").value.replace(/[,()*%\\]/g, " ").trim() || null };
+}
+// lista filtrada inteira (CSV/zip sem marcação): usa o que já está na tela ou busca o resto, até "max" notas
+async function listaFiltrada(max) {
+  if (notasCache.length >= totalFiltro) return notasCache;
+  if (totalFiltro > max) { msg($("msgP"), "info", `São ${totalFiltro.toLocaleString("pt-BR")} notas nesta lista: use no máximo ${max.toLocaleString("pt-BR")} por vez (filtre por De/Até ou marque as notas).`); return null; }
+  msg($("msgP"), "info", `Lendo as ${totalFiltro.toLocaleString("pt-BR")} notas da lista…`);
+  return await todasAsNotas();
+}
 
-async function carregarNotas() {
-  const cnpj = atual;
-  let lista;
-  try { lista = await todasAsNotas(); } catch (e) { return msg($("msgP"), "err", e.message); }
-  if (cnpj !== atual || !$("tab")) return;
-  notasCache = lista;
-  const tot = lista.filter(n => n.situacao !== "Cancelada").reduce((a, n) => a + Number(n.valor || 0), 0);
-  const pend = lista.filter(n => n.tipo === "NFE" && !n.completo && !n.manifestada && n.situacao !== "Cancelada").length;
-  $("kpis").innerHTML = `<div class="kpi"><b>${lista.length}</b><span>notas</span></div>
-    <div class="kpi"><b>${fmtVal(tot)}</b><span>total (sem canceladas)</span></div>
-    ${CFG.NFE_HABILITADA ? `<div class="kpi"><b>${pend}</b><span>NF-e só com resumo — manifeste p/ baixar o XML</span></div>` : ""}`;
+async function carregarNotas(mais = false) {
+  const cnpj = atual, minha = mais ? vezNotas : ++vezNotas;
+  let pagina, resumo;
+  try {
+    [pagina, resumo] = await Promise.all([
+      (async () => checar(await consultaNotas().range(mais ? notasCache.length : 0, (mais ? notasCache.length : 0) + PAGINA - 1)))(),
+      mais ? null : (async () => checar(await sb.rpc("nf_buscador_resumo", filtrosResumo())))()]);
+  } catch (e) { return msg($("msgP"), "err", e.message); }
+  if (cnpj !== atual || !$("tab") || minha !== vezNotas) return;
+  const marcadas = new Set(mais ? selecionadas() : []);
+  notasCache = mais ? notasCache.concat(pagina) : pagina;
+  const lista = notasCache;
+  if (resumo) {
+    totalFiltro = +resumo.notas || 0;
+    $("kpis").innerHTML = `<div class="kpi"><b>${totalFiltro.toLocaleString("pt-BR")}</b><span>notas</span></div>
+    <div class="kpi"><b>${fmtVal(resumo.total)}</b><span>total (sem canceladas)</span></div>
+    ${CFG.NFE_HABILITADA ? `<div class="kpi"><b>${resumo.pendentes}</b><span>NF-e só com resumo — manifeste p/ baixar o XML</span></div>` : ""}`;
+  }
   if (!lista.length) { $("tab").innerHTML = `<div class="vazio">Nenhuma nota com esses filtros.${ehAdmin ? " Use os botões de busca acima." : " A busca roda automaticamente de hora em hora."}</div>`; return; }
   $("tab").innerHTML = `<table><thead><tr><th><input type="checkbox" id="ckTodas" title="Marcar todas" onchange="document.querySelectorAll('.ck').forEach(c=>c.checked=this.checked);contarSel()"></th>
     <th>Tipo</th><th>Emissão</th><th>Nº</th><th>Emitente</th><th>Destinatário</th><th style="text-align:right">Valor</th><th>Situação</th><th>Arquivos</th></tr></thead><tbody>
@@ -420,7 +452,10 @@ async function carregarNotas() {
       <td>${n.situacao === "Cancelada" ? '<span class="tag can">Cancelada</span>' : esc(n.situacao)}
         ${n.tipo === "NFE" && !n.completo ? (n.manifestada ? '<div><span class="tag ok">manifestada</span></div>' : '<div><span class="tag res">só resumo</span></div>') : ""}</td>
       <td style="white-space:nowrap">${n.xml_path ? `<button class="lnk" title="Baixar o XML · ${esc(n.chave)}" onclick="baixarXml(${n.id})">XML</button> · ` : ""}<button class="lnk" title="Espelho para impressão" onclick="abrirEspelho([${n.id}])">espelho</button></td></tr>`).join("")}
-    </tbody></table>`;
+    </tbody></table>
+    ${lista.length < totalFiltro ? `<div style="text-align:center;padding:10px 0"><span class="small">Mostrando ${lista.length.toLocaleString("pt-BR")} de ${totalFiltro.toLocaleString("pt-BR")} notas · </span><button class="lnk" id="bMais" onclick="carregarNotas(true)">Mostrar mais ${Math.min(PAGINA, totalFiltro - lista.length)}</button></div>` : ""}`;
+  if (marcadas.size) { document.querySelectorAll(".ck").forEach(c => { if (marcadas.has(+c.value)) c.checked = true; }); }
+  contarSel();
 }
 
 async function baixarXml(id) {
@@ -463,7 +498,9 @@ async function montarZip(arquivos) {
 }
 async function baixarXmls() {
   const sel = new Set(selecionadas());
-  const lista = (sel.size ? notasCache.filter(n => sel.has(n.id)) : notasCache).filter(n => n.xml_path);
+  const base = sel.size ? notasCache.filter(n => sel.has(n.id)) : await listaFiltrada(3000);
+  if (!base) return;
+  const lista = base.filter(n => n.xml_path);
   if (!lista.length) return msg($("msgP"), "info", sel.size ? "Nenhuma das notas marcadas tem XML guardado." : "Nenhuma nota com XML nesta lista.");
   if (lista.length > 3000) return msg($("msgP"), "info", `São ${lista.length} XMLs: baixe no máximo 3.000 por vez (use os filtros De/Até ou marque menos notas).`);
   const b = $("bZip"); b.disabled = true;
@@ -491,7 +528,7 @@ async function baixarXmls() {
     const resumo = lista.filter(n => n.tipo === "NFE" && !n.completo).length;
     msg($("msgP"), falhas.length ? "info" : "ok", `${arquivos.length} XML(s) no arquivo ${a.download}.`
       + (resumo ? ` ${resumo} NF-e ainda são só resumo (arquivo "-resumo.xml"): o XML completo vem depois da ciência.` : "")
-      + (lista.length < (sel.size || notasCache.length) ? ` ${(sel.size || notasCache.length) - lista.length} nota(s) sem XML guardado ficaram de fora.` : "")
+      + (lista.length < base.length ? ` ${base.length - lista.length} nota(s) sem XML guardado ficaram de fora.` : "")
       + (falhas.length ? `\nNão baixados (${falhas.length}):\n` + falhas.slice(0, 10).join("\n") : ""));
   } catch (e) { msg($("msgP"), "err", "Não foi possível montar o .zip: " + e.message); }
   finally { b.disabled = false; }
@@ -535,9 +572,10 @@ async function cienciaSel(evento) {
   carregarEmpresas();
 }
 
-function exportar() {
+async function exportar() {
   const sel = new Set(selecionadas());
-  const lista = sel.size ? notasCache.filter(n => sel.has(n.id)) : notasCache;
+  const lista = sel.size ? notasCache.filter(n => sel.has(n.id)) : await listaFiltrada(50000);
+  if (!lista) return;
   const linhas = [["Tipo","Papel","Número","Data emissão","CNPJ emitente","Emitente","CNPJ destinatário","Destinatário","Valor","Situação","XML completo","Ciência","Chave"]];
   for (const n of lista) linhas.push([n.tipo, n.papel, n.numero || "", fmtData(n.data_emissao), n.emit_cnpj, n.emit_nome, n.dest_cnpj || "", n.dest_nome || "",
     n.valor == null ? "" : Number(n.valor).toFixed(2).replace(".", ","), n.situacao, n.completo ? "Sim" : "Não", n.manifestada ? "Sim" : "Não", "'" + n.chave]);

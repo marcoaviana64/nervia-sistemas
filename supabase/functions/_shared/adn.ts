@@ -62,7 +62,10 @@ async function consultarLote(http: Http, cnpj: string, nsu: number): Promise<Doc
   return await interpretarRetorno(corpo, r.status);
 }
 
-async function processar(b: Banco, cnpj: string, doc: DocADN): Promise<"nova" | "atualizada" | "ignorada" | "evento"> {
+/** Opções por empresa usadas ao gravar. guardarEmitidas = false: NFS-e em que a empresa é a prestadora não é gravada. */
+export interface OpcoesGravar { guardarEmitidas: boolean }
+
+async function processar(b: Banco, cnpj: string, doc: DocADN, op: OpcoesGravar = { guardarEmitidas: true }): Promise<"nova" | "atualizada" | "ignorada" | "evento" | "pulada"> {
   const raiz = X.parseXml(doc.xml);
   if (doc.tipo.includes("EVENTO")) {
     await b.salvarXml(`${cnpj}/nfse/evento-${doc.chave}-${doc.nsu}.xml`, doc.xml);
@@ -71,20 +74,25 @@ async function processar(b: Banco, cnpj: string, doc: DocADN): Promise<"nova" | 
   }
   const d = X.lerNFSe(raiz);
   d.chave ||= doc.chave;
+  // "Guardar NFS-e emitidas" desligado: passa pelo documento sem gravar a nota nem o XML
+  if (!op.guardarEmitidas && d.emit_cnpj && d.emit_cnpj.replace(/\D/g, "") === cnpj.replace(/\D/g, "")) return "pulada";
   const p = await b.salvarXml(`${cnpj}/nfse/${d.chave}.xml`, doc.xml);
   return await b.gravarNota(cnpj, "NFSE", d, doc.nsu, p) as "nova" | "atualizada" | "ignorada";
 }
 
 export async function sincronizar(
   b: Banco, http: Http, cnpj: string,
-  opts: { prazoMs?: number; pausaMs?: number; agora?: () => number } = {},
+  opts: { prazoMs?: number; pausaMs?: number; agora?: () => number; registrarACada?: number; rotulo?: string } = {},
 ): Promise<Resultado> {
   const agora = opts.agora ?? Date.now;
   const inicio = agora();
   const emp = await b.empresa(cnpj);
   if (!emp) return { ok: false, mensagem: "Empresa não cadastrada." };
   let nsu = Number(emp.ult_nsu_nfse);
-  const resumo = { nova: 0, atualizada: 0, evento: 0, ignorada: 0, outro: 0 };
+  const op: OpcoesGravar = { guardarEmitidas: emp.guardar_nfse_emitidas !== false };
+  const resumo = { nova: 0, atualizada: 0, evento: 0, ignorada: 0, outro: 0, pulada: 0 };
+  const rotulo = opts.rotulo ? ` (${opts.rotulo})` : "";
+  let lotes = 0;
   let mensagem = "Nenhum documento novo.";
   let parcial = false;
   while (true) {
@@ -102,20 +110,26 @@ export async function sincronizar(
     // eventos (cancelamentos) depois, em ordem, para encontrarem a nota já gravada
     const notas = novos.filter((d) => !d.tipo.includes("EVENTO")), eventos = novos.filter((d) => d.tipo.includes("EVENTO"));
     for (let i = 0; i < notas.length; i += PARALELO) {
-      for (const r of await Promise.all(notas.slice(i, i + PARALELO).map((d) => processar(b, cnpj, d)))) resumo[r]++;
+      for (const r of await Promise.all(notas.slice(i, i + PARALELO).map((d) => processar(b, cnpj, d, op)))) resumo[r]++;
     }
-    for (const d of eventos) resumo[await processar(b, cnpj, d)]++;
+    for (const d of eventos) resumo[await processar(b, cnpj, d, op)]++;
     nsu = Math.max(...novos.map((d) => d.nsu));
     await b.atualizarEmpresa(cnpj, { ult_nsu_nfse: nsu, ultima_sinc_nfse: new Date(agora()).toISOString() });
     mensagem = "Sincronização concluída.";
+    // busca extra: deixa o andamento no histórico de tempos em tempos (se a função for interrompida no meio,
+    // o histórico continua dizendo onde parou e a próxima rodada continua dali)
+    if (opts.registrarACada && ++lotes % opts.registrarACada === 0) {
+      await b.registrar(cnpj, "NFSE", `Baixado até o NSU ${nsu}; a busca continua${rotulo}. ${JSON.stringify(resumo)}`);
+    }
     if (agora() - inicio > (opts.prazoMs ?? 100_000)) {
       parcial = true;
-      mensagem = `Baixado até o NSU ${nsu}; o restante continua na próxima busca.`;
+      mensagem = `Baixado até o NSU ${nsu}; o restante continua na próxima busca${rotulo}.`;
       break;
     }
     await new Promise((r) => setTimeout(r, opts.pausaMs ?? 1000));
   }
   await b.atualizarEmpresa(cnpj, { ultima_sinc_nfse: new Date(agora()).toISOString() });
+  if (rotulo && !parcial) mensagem = mensagem.replace(/\.$/, `${rotulo}.`);
   await b.registrar(cnpj, "NFSE", `${mensagem} ${JSON.stringify(resumo)}`);
   return { ok: true, mensagem, resumo, ult_nsu: nsu, parcial };
 }

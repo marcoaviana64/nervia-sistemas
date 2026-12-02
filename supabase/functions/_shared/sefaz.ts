@@ -26,7 +26,7 @@ const ESPERA_MS = 61 * 60 * 1000;
 export const MAX_656_SEGUIDAS = 2;
 
 export type Http = (url: string, init: RequestInit) => Promise<Response>;
-export interface Resumo { nova: number; atualizada: number; evento: number; ignorada: number; outro: number }
+export interface Resumo { nova: number; atualizada: number; evento: number; ignorada: number; outro: number; pulada?: number }
 export interface Resultado { ok: boolean; mensagem: string; resumo?: Resumo; ult_nsu?: number; parcial?: boolean }
 
 export class ErroSefaz extends Error {}

@@ -8,6 +8,7 @@ Ao publicar mudança num app: linha nova no topo do app aqui (com a data) e em `
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| 1.11 | 01/12/2026 | Mais leve com muitas notas: a lista vem em partes (botão Mostrar mais) e os números do topo já vêm calculados. Nova opção da equipe Nervia por empresa: não guardar as NFS-e emitidas (para quem emite muitas notas por dia). (pedido do Marco em 27/11/2026, depois que o Itaipu, com 67.951 notas, travou o Buscador e o Painel de todos; migração nf_leve: nf_buscador_resumo, nf_guardar_emitidas, coluna guardar_nfse_emitidas; funções v13-leve; busca extra grava o andamento no histórico a cada 10 lotes e para em ~70 s) |
 | 1.10 | 19/11/2026 | Primeira carga das NFS-e mais rápida: empresa que emite muitas notas é baixada a cada 10 minutos até alcançar o dia de hoje, e não só de hora em hora. (Itaipu: ~800 NFS-e emitidas por dia, estacionamento; notas do lote gravadas 10 de cada vez; pg_cron nf-carga a cada 10 min só para quem parou no meio; HTTP 429 do ADN = pausa sem erro; migração nf_carga_nfse; funções v12-carga-nfse) |
 | 1.9 | 19/11/2026 | Avisos por e-mail: resumo diário das notas novas (você escolhe se quer receber) e aviso quando o certificado A1 está perto de vencer. (pedido do Marco; migração nf_avisos, função nf-aviso, pg_cron nf-avisos 10h40 UTC; resumo padrão desligado, certificado padrão ligado; etapas 30/15/7/1/0) |
 | 1.8 | 22/10/2026 | Baixar XMLs (.zip): os XMLs das notas marcadas ou, sem marcação, de toda a lista filtrada (período, tipo, fornecedor), num arquivo só. |
@@ -24,6 +25,7 @@ Ao publicar mudança num app: linha nova no topo do app aqui (com a data) e em `
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| 1.3 | 01/12/2026 | Mais rápido: uma empresa por vez (o painel lembra a última escolhida) e os totais já vêm calculados. A lista de notas aparece em partes, com o botão Mostrar mais; o CSV continua levando todas. (pedido do Marco em 27/11/2026; nf_painel_totais e nf_painel_notas no servidor; sem a opção "Todas") |
 | 1.2 | 19/11/2026 | Vendas: as NFS-e (serviços) emitidas pela empresa, por cliente. Nova visão Compras × Vendas, mês a mês, com a diferença e o gráfico lado a lado. (pedido do Marco: "no painel preciso ver também as notas emitidas"; NF-e de venda continua fora: a SEFAZ não entrega ao emitente) |
 | 1.1 | 14/10/2026 | O painel passa a mostrar só as compras (notas recebidas). |
 | 1.0 | 14/10/2026 | Lançamento: compras por fornecedor, mês e período, com comparação ao mês e ao ano anterior, gráficos e CSV. |

@@ -7,7 +7,7 @@ export interface Empresa {
   cnpj: string; nome: string; uf: string; ativo: boolean; busca_automatica: boolean;
   cert_secret_id: string | null; cert_validade: string | null;
   ult_nsu_nfe: number; max_nsu_nfe: number; bloqueio_nfe: string | null;
-  ult_nsu_nfse: number;
+  ult_nsu_nfse: number; guardar_nfse_emitidas?: boolean;
   nfe_ativa?: boolean; nfe_656_seguidas?: number; nfe_pausa_motivo?: string | null;
   nfe_recuperar_nsu?: number | null; nfe_recuperar_vazios?: number; nfe_recuperar_total?: number; nfe_recuperar_em?: string | null;
 }

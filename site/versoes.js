@@ -6,6 +6,7 @@
 // e o que mudou em linguagem do cliente; a mesma linha, com a data, no VERSOES.md. A chave é o id do app (tabela apps).
 window.NERVIA_VERSOES = {
   "notas": [
+    ["1.11", "Mais leve com muitas notas: a lista vem em partes (botão Mostrar mais) e os números do topo já vêm calculados. Nova opção da equipe Nervia por empresa: não guardar as NFS-e emitidas (para quem emite muitas notas por dia)."],
     ["1.10", "Primeira carga das NFS-e mais rápida: empresa que emite muitas notas é baixada a cada 10 minutos até alcançar o dia de hoje, e não só de hora em hora."],
     ["1.9", "Avisos por e-mail: resumo diário das notas novas (você escolhe se quer receber) e aviso quando o certificado A1 está perto de vencer."],
     ["1.8", "Baixar XMLs (.zip): os XMLs das notas marcadas ou, sem marcação, de toda a lista filtrada (período, tipo, fornecedor), num arquivo só."],
@@ -19,6 +20,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento: busca de hora em hora das NF-e (SEFAZ) e NFS-e (padrão nacional) recebidas pelos CNPJs da empresa."],
   ],
   "painel-nf": [
+    ["1.3", "Mais rápido: uma empresa por vez (o painel lembra a última escolhida) e os totais já vêm calculados. A lista de notas aparece em partes, com o botão Mostrar mais; o CSV continua levando todas."],
     ["1.2", "Vendas: as NFS-e (serviços) emitidas pela empresa, por cliente. Nova visão Compras × Vendas, mês a mês, com a diferença e o gráfico lado a lado."],
     ["1.1", "O painel passa a mostrar só as compras (notas recebidas)."],
     ["1.0", "Lançamento: compras por fornecedor, mês e período, com comparação ao mês e ao ano anterior, gráficos e CSV."],

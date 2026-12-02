@@ -192,6 +192,38 @@
       db.nf_avisos = [{ user_id: eu.id || "u-demo", resumo: !!p.p_resumo, certificado: p.p_certificado !== false }];
       return { data: { resumo: !!p.p_resumo, certificado: p.p_certificado !== false }, error: null };
     }
+    // Painel 1.3 e Buscador 1.11: totais e páginas calculados "no servidor" (mesmas regras das funções nf_painel_* e nf_buscador_resumo)
+    if (nome === "nf_painel_totais" || nome === "nf_painel_notas" || nome === "nf_buscador_resumo") {
+      if (!pode(p.p_cnpj)) return { data: null, error: { message: "Sem acesso a esta empresa." } };
+      const diaBR = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+      const outra = (n) => (n.papel === "emitida" ? [n.dest_cnpj || "", n.dest_nome || ""] : [n.emit_cnpj || "", n.emit_nome || ""]);
+      const daEmpresa = db.nf_notas.filter((n) => n.cnpj_consulta === p.p_cnpj && n.data_emissao);
+      if (nome === "nf_buscador_resumo") {
+        const q = (p.p_q || "").trim().toLowerCase(), so = q.replace(/[./-]/g, "");
+        const l = daEmpresa.filter((n) => (!p.p_tipo || n.tipo === p.p_tipo) && (!p.p_papel || n.papel === p.p_papel) && (!p.p_situacao || n.situacao === p.p_situacao)
+          && (!p.p_de || diaBR(n.data_emissao) >= p.p_de) && (!p.p_ate || diaBR(n.data_emissao) <= p.p_ate)
+          && (!q || (n.emit_nome || "").toLowerCase().includes(q) || (n.emit_cnpj || "").includes(so) || n.chave.includes(so) || (n.numero || "").toLowerCase().includes(q)));
+        return { data: { notas: l.length, total: l.filter((n) => n.situacao !== "Cancelada").reduce((s, n) => s + n.valor, 0),
+          pendentes: l.filter((n) => n.tipo === "NFE" && !n.completo && !n.manifestada && n.situacao !== "Cancelada").length }, error: null };
+      }
+      const l = daEmpresa.map((n) => ({ n, d: diaBR(n.data_emissao) })).filter(({ n, d }) => (!p.p_de || d >= p.p_de) && (!p.p_ate || d <= p.p_ate)
+        && (!p.p_mes || +d.slice(5, 7) === p.p_mes) && (!p.p_tipo || n.tipo === p.p_tipo) && (p.p_canceladas || n.situacao !== "Cancelada"));
+      if (nome === "nf_painel_notas") {
+        const out = l.filter(({ n }) => n.papel === p.p_papel && (!p.p_parte || (outra(n)[0] || outra(n)[1] || "—") === p.p_parte))
+          .sort((x, y) => (x.n.data_emissao < y.n.data_emissao ? 1 : x.n.data_emissao > y.n.data_emissao ? -1 : y.n.id - x.n.id))
+          .slice(p.p_desde || 0, (p.p_desde || 0) + Math.min(p.p_limite || 100, 1000))
+          .map(({ n, d }) => ({ id: n.id, tipo: n.tipo, numero: n.numero, chave: n.chave, doc: outra(n)[0], nome: outra(n)[1], dia: d, valor: n.valor, situacao: n.situacao }));
+        return { data: out, error: null };
+      }
+      const g = new Map();
+      for (const { n, d } of l) {
+        const [doc, nm] = outra(n), k = [d.slice(0, 7), n.tipo, n.papel, doc, nm].join("|");
+        const x = g.get(k) || g.set(k, [d.slice(0, 7), n.tipo, n.papel, doc, nm, 0, 0, ""]).get(k);
+        x[5]++; x[6] = Math.round((x[6] + n.valor) * 100) / 100; if (d > x[7]) x[7] = d;
+      }
+      return { data: { anos: [...new Set(daEmpresa.map((n) => +diaBR(n.data_emissao).slice(0, 4)))].sort((a, b) => b - a),
+        papeis: [...new Set(daEmpresa.map((n) => n.papel))], grupos: [...g.values()] }, error: null };
+    }
     if (nome === "apps_vitrine") return { data: vitrine.map((a) => ({ ...a })), error: null };
     const a = vitrine.find((x) => x.id === p.p_app);
     if (!a) return { data: null, error: { message: "Aplicativo não está na vitrine." } };

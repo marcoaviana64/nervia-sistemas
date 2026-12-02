@@ -43,7 +43,7 @@
     <li>Na coluna da esquerda, clique na empresa. Se a sua empresa tiver mais de um CNPJ liberado, cada um aparece separado.</li>
     <li>O cabeçalho mostra quando foi a última busca de NF-e e de NFS-e.</li>
     <li>Os indicadores mostram quantas notas há e o <b>total</b> em reais (sem as canceladas).</li>
-    <li>A tabela lista as notas da mais nova para a mais antiga.</li>
+    <li>A tabela lista as notas da mais nova para a mais antiga, 300 de cada vez. Embaixo, <b>Mostrar mais</b> traz as seguintes (os indicadores já contam todas).</li>
   </ol>
   <p>Por padrão aparecem só as notas <b>Recebidas</b>, ou seja, emitidas por fornecedores contra a sua empresa.</p>
 
@@ -81,7 +81,7 @@
   <h2 id="excel">5. Exportar para o Excel</h2>
   <ol>
     <li>Ajuste os filtros para mostrar só o que você quer.</li>
-    <li>Clique em <b>Exportar CSV</b>. Se houver linhas marcadas, só elas vão para o arquivo; sem marcação, vai tudo o que está na tela. O arquivo <code>notas-CNPJ.csv</code> é baixado.</li>
+    <li>Clique em <b>Exportar CSV</b>. Se houver linhas marcadas, só elas vão para o arquivo; sem marcação, vai toda a lista filtrada, mesmo as notas que ainda não apareceram na tela (até 50.000 por vez). O arquivo <code>notas-CNPJ.csv</code> é baixado.</li>
     <li>Abra no Excel. As colunas são separadas por ponto e vírgula e os valores usam vírgula, no padrão brasileiro.</li>
   </ol>
 
@@ -127,6 +127,8 @@
     <li>Na <b>Área do Cliente → Administração → Logins</b>, crie o login do cliente: nome, e-mail, senha inicial, o app <b>Notas Fiscais</b> (e o <b>Painel de Notas</b>, se contratado) e, em <b>Empresas que a pessoa vê</b>, marque o(s) CNPJ(s) dele.</li>
     <li>Envie ao cliente o endereço <b>nervia.com.br/cliente/</b>, o e-mail e a senha inicial. Ele pode trocar a senha depois.</li>
   </ol>
+  <h3>Empresa que emite muitas NFS-e</h3>
+  <p>Se a empresa emite centenas de notas de serviço por dia (por exemplo, estacionamento) e o cliente não precisa delas, clique em <b>Não guardar NFS-e emitidas</b>. A busca continua passando por todos os documentos do Ambiente Nacional, mas não guarda as notas em que a empresa é a prestadora (nem o XML): elas não aparecem no Buscador nem nas Vendas do Painel. As recebidas continuam normalmente e as emitidas já guardadas ficam. Para voltar, <b>Guardar NFS-e emitidas</b> (as que passaram enquanto estava desligado não voltam sozinhas). Tudo fica no registro de auditoria.</p>
   <div class="aviso"><b>Antes de cadastrar, pergunte ao cliente se outro sistema já baixa as NF-e dele</b> (ERP, contabilidade, portal de notas). A SEFAZ só aceita um sistema por CNPJ. Se o cliente quiser manter o outro, deixe a empresa com <b>Desligar NF-e</b> e use o Buscador só para NFS-e. Se quiser o Buscador, o download automático do outro precisa ser desligado primeiro.</div>
   <h3>Cliente que já usava outro sistema para baixar NF-e</h3>
   <p>A SEFAZ entrega cada NF-e uma vez só na sequência do CNPJ. As notas que o outro sistema já baixou não vêm de novo na busca normal (a SEFAZ continua de onde o outro parou). Para trazê-las:</p>
