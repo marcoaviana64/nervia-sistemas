@@ -7,6 +7,8 @@
 // A emissão é feita pela função linum-nfce (assina com o A1 da Linum guardado no Buscador e envia à SEFAZ Virtual do RS,
 // que autoriza a NFC-e do RJ). Usa do index: sb, $, esc, brl, dataBR, dono, msg, TZ.
 
+// 2.80 (decisões do Marco): venda paga INTEIRA com crédito de troca/devolução não emite nota (a nota saiu na compra original
+// da peça); paga em parte com crédito, a nota sai só da diferença, com o crédito como desconto (a função linum-nfce monta).
 // 2.75: tributos aproximados (tabela do IBPT importada em Configurar NFC-e; Lei 12.741/2012) e inutilização de números
 // (nota recusada/sem resposta, na boleta; faixa de números sem nota, em Configurar NFC-e).
 const NFCE_SIT = { enviando: "enviando", autorizada: "autorizada", rejeitada: "recusada", erro: "sem resposta", cancelada: "cancelada", inutilizada: "número inutilizado" };
@@ -28,6 +30,7 @@ async function nfcePainel(v, c, el, reabrir) {
   if (error) { el.innerHTML = ""; return; }   // sem a migração: o quadro só não aparece
   const amb = cfg ? cfg.ambiente : 2;
   const autorizada = (notas || []).find(x => x.situacao === "autorizada" && x.ambiente === amb);
+  const soCredito = Number(v.credito_usado) > 0 && Number(v.credito_usado) >= Number(v.valor_total);   // 2.80: paga inteira com crédito = sem nota
   const cpfCli = c && c.cpf ? String(c.cpf).replace(/\D/g, "") : "";
   el.innerHTML = `<div class="campo"><b>Nota fiscal (NFC-e)</b> ${amb === 2 ? '<span class="tag fora" title="Ambiente de testes da SEFAZ: a nota não tem valor fiscal">homologação</span>' : '<span class="tag ok">produção</span>'}
     ${(notas || []).map(x => `<div class="vlin"><span>${x.ambiente === 2 ? "Teste · " : ""}nº ${x.numero} série ${x.serie} · <b>${NFCE_SIT[x.situacao] || x.situacao}</b>
@@ -39,7 +42,9 @@ async function nfcePainel(v, c, el, reabrir) {
       <span>${x.situacao === "autorizada" ? `<button type="button" class="lnk" data-nfterm="${x.id}">Imprimir na térmica</button> · <button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE (página)</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button> · <button type="button" class="lnk" data-nfcanc="${x.id}" style="color:var(--crit)">Cancelar</button>` : ""}
       ${x.situacao === "erro" || x.situacao === "enviando" ? `<button type="button" class="lnk" data-nfcons="${x.id}">Consultar na SEFAZ</button>` : ""}
       ${["rejeitada", "erro", "enviando"].includes(x.situacao) ? `${x.situacao !== "rejeitada" ? " · " : ""}<button type="button" class="lnk" data-nfinut="${x.id}" title="Para a nota que não vai mais ser emitida com este número">Inutilizar número</button>` : ""}</span></div>`).join("")}
-    ${!v.cancelada_em && !autorizada ? `<div class="duas"><div><label for="nfcpf">CPF na nota (opcional)</label><input id="nfcpf" inputmode="numeric" maxlength="14" value="${esc(cpfCli)}" placeholder="só se a cliente pedir"></div>
+    ${!v.cancelada_em && !autorizada && soCredito ? '<div class="msg info">Venda paga inteira com crédito de troca/devolução: não se emite nota fiscal, porque a nota já saiu na compra original da peça.</div>' : ""}
+    ${!v.cancelada_em && !autorizada && Number(v.credito_usado) > 0 && !soCredito ? `<div class="msg info">Venda com crédito de troca/devolução: a nota sai só da diferença paga (${brl(Number(v.valor_total) - Number(v.credito_usado))}); o crédito de ${brl(v.credito_usado)} entra como desconto.</div>` : ""}
+    ${!v.cancelada_em && !autorizada && !soCredito ? `<div class="duas"><div><label for="nfcpf">CPF na nota (opcional)</label><input id="nfcpf" inputmode="numeric" maxlength="14" value="${esc(cpfCli)}" placeholder="só se a cliente pedir"></div>
       <div></div></div>
       <div class="duas"><div><label for="nfobsn">Observação na nota <span class="mut">(sai impressa)</span></label><textarea id="nfobsn" rows="2" maxlength="500" placeholder="ex.: troca em até 30 dias com a etiqueta"></textarea></div>
       <div><label for="nfobsi">Observação interna <span class="mut">(só a Linum vê)</span></label><textarea id="nfobsi" rows="2" maxlength="500" placeholder="ex.: cliente pediu a nota por WhatsApp"></textarea></div></div>

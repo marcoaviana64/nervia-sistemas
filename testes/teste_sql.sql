@@ -4875,6 +4875,24 @@ reset role;
 select pg_temp.ok(public.lin_cliente_saldo('c0000000-0000-0000-0000-0000000000a2') = 0 and public.lin_cliente_saldo('c0000000-0000-0000-0000-0000000000a1') = 100
   and (select count(*) = 4 from lin_creditos where tipo = 'transferencia') and (select count(*) = 2 from auditoria where acao = 'linum_credito_transferido'),
   'linum 2.79: saldos certos, extrato das duas e auditoria');
+-- ======================================================== Linum 2.80: venda com crédito de troca não emite NFC-e
+-- a1 (Compradora Presente) tem R$ 100 de crédito (2.79): venda de R$ 100 paga inteira com crédito e outra com parte
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+create temp table vcred as select lin_venda_registrar(jsonb_build_object('loja_id', (select loja_id from lin_vendas where id = (select venda from nfce_ids)),
+  'cliente_id', 'c0000000-0000-0000-0000-0000000000a1',
+  'itens', jsonb_build_array(jsonb_build_object('variante_id', (select variante_id from lin_venda_itens where venda_id = (select venda from nfce_ids) limit 1), 'quantidade', 1, 'valor_unitario', 100)),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'credito_loja', 'valor', 60), jsonb_build_object('forma', 'pix', 'valor', 40)))) as parte,
+  null::bigint as inteira;
+update vcred set inteira = lin_venda_registrar(jsonb_build_object('loja_id', (select loja_id from lin_vendas where id = (select venda from nfce_ids)),
+  'cliente_id', 'c0000000-0000-0000-0000-0000000000a1',
+  'itens', jsonb_build_array(jsonb_build_object('variante_id', (select variante_id from lin_venda_itens where venda_id = (select venda from nfce_ids) limit 1), 'quantidade', 1, 'valor_unitario', 40)),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'credito_loja', 'valor', 40))));
+reset role;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select inteira from vcred), '')$$,
+  'paga inteira com crédito', 'nfce 2.80: venda paga inteira com crédito de troca/devolução não emite nota');
+select pg_temp.ok((select (j #>> '{venda,credito_usado}')::numeric = 60 and (j #>> '{venda,valor_total}')::numeric = 100
+  from (select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select parte from vcred), '') j) x),
+  'nfce 2.80: paga em parte com crédito: emite e a função recebe o crédito usado (vira desconto na nota)');
 reset role;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'

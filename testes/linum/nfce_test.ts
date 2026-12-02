@@ -214,3 +214,19 @@ Deno.test("inutilização: Id, campos, assinatura conferida e resposta homologad
   assertEquals(X.todos(pd, "infInut").length, 2);
   assert(proc.startsWith('<?xml version="1.0" encoding="UTF-8"?><procInutNFe xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><inutNFe versao="4.00">'));
 });
+
+Deno.test("crédito de troca na venda (2.80): vira desconto e a nota sai só da diferença paga", () => {
+  const d = base();   // peças 799 + 1080 com desconto geral 79,01 = 1.799,99
+  const cr = N.creditoComoDesconto(d.desconto_geral, 499, [{ forma: "credito_loja", valor: 499 }, { forma: "pix", valor: 1300.99 }]);
+  assertEquals(cr.desconto_geral, 578.01);
+  assertEquals(cr.pagamentos.map((p) => p.forma), ["pix"]);
+  const m = N.montarInfNFe({ ...d, desconto_geral: cr.desconto_geral, pagamentos: cr.pagamentos, info_adicional: cr.texto });
+  const doc = X.parseXml(m.infNFe);
+  assertEquals(m.vNF, 1300.99);
+  assertEquals(X.txt(doc, "ICMSTot/vDesc"), "698.01");   // 120 de desconto das peças + 79,01 geral + 499 de crédito (1.999,00 − 1.300,99)
+  assertEquals(X.todos(doc, "tPag").map((t: X.El) => t.textContent), ["17"]);
+  assert(X.txt(doc, "infCpl").includes("credito de troca/devolucao"));
+  // sem crédito: nada muda
+  const sem = N.creditoComoDesconto(10, 0, [{ forma: "pix", valor: 5 }]);
+  assertEquals([sem.desconto_geral, sem.pagamentos.length, sem.texto], [10, 1, ""]);
+});
