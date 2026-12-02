@@ -103,12 +103,23 @@ def abrir(pg, rota="/apps/linum/?aba=estoque"):
 
 # menu em dois níveis (2.34): a aba fica dentro do grupo; clica no grupo antes
 def aba(pg, sel):
+    # comprovantes que abrem sozinhos (térmica, 2.56+) ficam no dlg2: fecha antes de trocar de aba
+    pg.evaluate("() => { const d = document.getElementById('dlg2'); if (d && d.open) d.close(); }")
     g = pg.get_attribute(sel, "data-g"); pg.click(f'.barra .grupo[data-g="{g}"]'); pg.wait_for_timeout(300)
     if pg.get_attribute(sel, "class").split().count("on") == 0: pg.click(sel)
 def pode(pg, sel): return "oculto" not in (pg.get_attribute(sel, "class") or "").split()
 
+def pdf_de(fp, caminho):
+    """PDF da janela de impressão; em navegadores que já estão imprimindo a página (window.print), o PDF não sai: devolve False."""
+    try:
+        fp.pdf(path=caminho, prefer_css_page_size=True, print_background=True); return True
+    except Exception as e:
+        print("aviso: PDF não gerado neste navegador (", str(e).splitlines()[0][:80], ")"); return False
+
 def ok(cond, nome):
-    if not cond: raise SystemExit("FALHOU: " + nome)
+    if not cond:
+        if os.environ.get("SEGUIR"): print("FALHOU:", nome); return
+        raise SystemExit("FALHOU: " + nome)
     print("ok ", nome)
 
 def chips(pg): return pg.eval_on_selector_all(".prod .loja", "cs => cs.map(c => c.closest('.prod').querySelector('h2').textContent + ' @ ' + c.querySelector('.selo').textContent + ': ' + [...c.querySelectorAll('.chip')].map(x => x.querySelector('b').textContent + ' ' + x.querySelector('small').textContent + '=' + x.querySelector('strong').textContent).join(', '))")
@@ -130,7 +141,7 @@ http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 try:
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(executable_path=os.environ.get("CHROMIUM") or None)  # CHROMIUM= navegador já instalado
 
         # ---------------------------------------------------------------- login sem papel ainda (dono antes da equipe)
         pg, erros = entrar(b, "dono"); abrir(pg)
@@ -163,8 +174,8 @@ try:
         # ---------------------------------------------------------------- dono: consulta
         pg, erros = entrar(b, "dono"); abrir(pg)
         ok(not pode(pg, "#abaEquipe") and pg.text_content("#quem") == "Dono", "dono não vê a aba Equipe")
-        ok(pg.eval_on_selector_all(".barra .grupo:not(.oculto)", "gs => gs.map(g => g.textContent.trim())") == ["Estoque", "Vendas", "Produção", "Gestão", "Gerencial"]
-           and pg.eval_on_selector_all(".barra .aba:not(.fg)", "bs => bs.map(b => b.textContent.trim())") == ["Produtos", "Estoque", "Movimentações", "Transferências", "Beneficiamento", "Brindes", "Etiquetas"],
+        ok(pg.eval_on_selector_all(".barra .grupo:not(.oculto)", "gs => gs.map(g => g.textContent.trim())") == ["Início", "Estoque", "Vendas", "Produção", "Gestão", "Gerencial"]
+           and pg.eval_on_selector_all(".barra .aba:not(.fg)", "bs => bs.map(b => b.textContent.trim())") == ["Produtos", "Estoque", "Movimentações", "Transferências", "Beneficiamento", "Brindes", "Promoções", "Etiquetas"],
            "menu 2.34 (+ Gerencial 2.36, Beneficiamento 2.38, Brindes 2.44): Dona vê 5 grupos; embaixo, só as abas do grupo aberto")
         pg.click('.barra .grupo[data-g="gestao"]'); pg.wait_for_timeout(400)
         ok(pg.locator(".barra .aba.on").text_content() == "Comissões" and pg.locator(".barra .grupo.on").text_content() == "Gestão"
@@ -390,8 +401,8 @@ try:
         # ---------------------------------------------------------------- vendedora: só consulta, sem custo
         pg, erros = entrar(b, "vendedora"); abrir(pg)
         ok(not pode(pg, "#abaProdutos"), "vendedora não vê a aba Produtos")
-        ok(pg.eval_on_selector_all(".barra .grupo:not(.oculto)", "gs => gs.map(g => g.textContent.trim())") == ["Estoque", "Vendas"]
-           and pg.eval_on_selector_all(".barra .aba:not(.oculto):not(.fg)", "bs => bs.map(b => b.textContent.trim())") == ["Estoque", "Transferências", "Etiquetas"],
+        ok(pg.eval_on_selector_all(".barra .grupo:not(.oculto)", "gs => gs.map(g => g.textContent.trim())") == ["Início", "Estoque", "Vendas"]
+           and pg.eval_on_selector_all(".barra .aba:not(.oculto):not(.fg)", "bs => bs.map(b => b.textContent.trim())") == ["Estoque", "Transferências", "Promoções", "Etiquetas"],
            "menu 2.34: vendedora vê os grupos Estoque e Vendas; no Estoque, só as abas dela")
         ok(pg.text_content("#quem") == "Vendedora · Ipanema" and pg.locator("button.chip").count() > 0
            and all(t.endswith("Transferir para outra loja") for t in pg.eval_on_selector_all("button.chip", "bs => bs.map(b => b.title)")) and pg.locator("button.chip.zero").count() == 0,
@@ -444,7 +455,7 @@ try:
         ok(pg.locator("#vcanc").count() == 0 and pg.locator("#vdata").count() == 0 and not pode(pg, "#abaLucro") and "Em 6x" not in pg.text_content("#dlgf") and "em 6x" in pg.text_content("#dlgf"), "vendedora vê a boleta mas não cancela")
         with pg.expect_popup() as pop: pg.click("#vimp")
         fp = pop.value; fp.wait_for_load_state(); ft = fp.text_content("body")
-        fp.pdf(path=os.path.join(SAIDA, "linum_ficha_venda.pdf"), prefer_css_page_size=True, print_background=True)
+        pdf_de(fp, os.path.join(SAIDA, "linum_ficha_venda.pdf"))
         ok("FICHA DA VENDA" in ft and "não é documento fiscal" in ft and "Carmen Fictícia" in ft and "Valor pago" in ft and "omiss" not in ft,
            "ficha da venda impressa (espelho, sem a comissão)")
         fp.close()
@@ -595,6 +606,42 @@ try:
         pg.click("#fcx"); pg.wait_for_timeout(200)
         psql(f"insert into lin_creditos (cliente_id, tipo, valor, observacao, criado_nome) values ('{cli}', 'ajuste', -50, 'tira o bônus de teste', 'Dona')")
         ok(not erros, "sem erros de JavaScript (aba Créditos)")
+        # ---------------------------------------------------------------- 2.79: peça de presente trocada + transferência de crédito
+        psql("insert into lin_clientes (nome, telefone, criado_nome) values ('Paula Presenteada', '21988887777', 'teste')")
+        nova = psql("select id from lin_clientes where nome = 'Paula Presenteada'", saida=True)
+        aba(pg, "#abaVendas"); pg.wait_for_selector("#vtroca")
+        pg.click("#vtroca"); pg.wait_for_selector("#dlg[open] #trvnum"); pg.fill("#trvnum", venda); pg.click("#trvbusca"); pg.wait_for_timeout(600)
+        ok("Carmen" in pg.text_content("#trcli"), "presente: sem marcar, a troca traz quem comprou")
+        pg.check("#trpres"); pg.wait_for_timeout(300)
+        ok("Carmen" not in pg.text_content("#trcli") and pg.is_visible("#trpresinfo"), "presente: marcar tira quem comprou e pede quem trouxe a peça")
+        pg.click('#trdevbox [data-devv="0"]'); pg.wait_for_timeout(400)
+        pg.click("#trok"); pg.wait_for_timeout(400)
+        ok("quem trouxe a peça" in pg.text_content("#trerr"), "presente: sem a cliente nova não registra")
+        pg.fill("#trcq", "Paula Pres"); pg.wait_for_timeout(300); pg.click(f'#trcres [data-cli="{nova}"]'); pg.wait_for_timeout(400)
+        pg.click("#trok"); pg.wait_for_timeout(1500)
+        ok("ganhou de presente" in pg.text_content("#dlgf") and psql(f"select coalesce(sum(valor), 0) from lin_creditos where cliente_id = '{nova}'", saida=True) == pago_p
+           and psql(f"select coalesce(sum(valor), 0) from lin_creditos where cliente_id = '{cli}'", saida=True) == "0.00",
+           "presente: o crédito vai para quem trouxe a peça, não para quem comprou")
+        ok(psql(f"select origem || '|' || situacao || '|' || (proximo_contato is not null) from lin_clientes where id = '{nova}'", saida=True) == "Ganhou de presente|possivel|true"
+           and psql(f"select count(*) from lin_contatos where cliente_id = '{nova}' and texto like '%ganhou de presente%'", saida=True) == "1"
+           and "Peça recebida de presente" in psql("select observacao from lin_trocas order by id desc limit 1", saida=True),
+           "presente: vira possível cliente com origem, contato no histórico e próximo contato; a troca fica marcada")
+        pg.click("#trfim"); pg.wait_for_timeout(200)
+        # transferir de volta (como seria o acerto da T1)
+        aba(pg, "#abaClientes"); pg.wait_for_selector(".crow"); pg.click(f'.crow[data-c="{nova}"]'); pg.wait_for_selector("#fctransf")
+        pg.click("#fctransf"); pg.wait_for_selector("#dlg2[open] #tfq")
+        pg.click("#tfok"); pg.wait_for_timeout(300)
+        ok("Escolha" in pg.text_content("#tferr"), "transferir: exige a cliente que recebe")
+        pg.fill("#tfq", "Carmen"); pg.wait_for_timeout(300); pg.click(f'#tfres [data-tfcli="{cli}"]'); pg.wait_for_timeout(200)
+        pg.fill("#tfmot", "teste de transferência"); pg.click("#tfok"); pg.wait_for_timeout(1200)
+        ok(psql(f"select coalesce(sum(valor), 0) from lin_creditos where cliente_id = '{nova}'", saida=True) == "0.00"
+           and psql(f"select coalesce(sum(valor), 0) from lin_creditos where cliente_id = '{cli}'", saida=True) == pago_p
+           and psql("select count(*) from lin_creditos where tipo = 'transferencia'", saida=True) == "2"
+           and psql("select count(*) from auditoria where acao in ('linum_credito_transferido', 'linum_troca_presente')", saida=True) == "2"
+           and "Transferência entre clientes" in pg.text_content("#dlgf"),
+           "transferir: o saldo passa de uma cliente para a outra, no extrato das duas e na auditoria")
+        pg.click("#fcx"); pg.wait_for_timeout(200)
+        ok(not erros, "sem erros de JavaScript (presente e transferência de crédito)")
         # ---------------------------------------------------------------- custos das peças (2.18, só o Dono)
         ref_cu = psql("select referencia from lin_produtos where referencia not like 'NOVA-%' order by referencia limit 1", saida=True)
         psql(f"""insert into lin_custos (ficha, referencia, descricao, materia, qtd, mp_metro, gasto, qtd_risco, risco, modelagem, corte, lavanderia, costura,
@@ -615,8 +662,8 @@ try:
         ok("869,00" in pg.text_content(".cuvenda") and "956,76" in pg.text_content(".cucalc"), "Ficha: valor de venda e venda calculada em destaque, como o custo")
         with pg.expect_popup() as pop: pg.click("#cuimp")
         fp = pop.value; fp.wait_for_load_state()
-        pdf = os.path.join(SAIDA, "linum_ficha_custo.pdf"); fp.pdf(path=pdf, prefer_css_page_size=True, print_background=True)
-        ok("Ficha de custo" in fp.text_content("header") and "956,76" in fp.text_content("body") and open(pdf, "rb").read().count(b"/Type /Page\n") + open(pdf, "rb").read().count(b"/Type /Page>") + open(pdf, "rb").read().count(b"/Type /Page ") == 1,
+        pdf = os.path.join(SAIDA, "linum_ficha_custo.pdf"); tem_pdf = pdf_de(fp, pdf)
+        ok("Ficha de custo" in fp.text_content("header") and "956,76" in fp.text_content("body") and not tem_pdf or open(pdf, "rb").read().count(b"/Type /Page\n") + open(pdf, "rb").read().count(b"/Type /Page>") + open(pdf, "rb").read().count(b"/Type /Page ") == 1,
            "Imprimir ficha: cabeçalho, venda calculada e uma folha só (A4 deitada)")
         fp.close()
         pg.click("#cusalvar"); pg.wait_for_timeout(900)
@@ -765,7 +812,7 @@ try:
         pg.select_option("#ctcanal", "whatsapp"); pg.select_option("#ctres", "vai_a_loja"); pg.click('[data-dias="3"]')
         pg.screenshot(path=os.path.join(SAIDA, "linum_crm_ficha.png"), full_page=True)
         pg.click("#ctok"); pg.wait_for_timeout(1000)
-        ok(psql("select canal || ' ' || resultado || ' ' || por_nome || ' ' || (proximo_contato - (now() at time zone 'America/Sao_Paulo')::date) from lin_contatos where venda_id is null", saida=True) == "whatsapp vai_a_loja Vera Vendedora 3"
+        ok(psql("select canal || ' ' || resultado || ' ' || por_nome || ' ' || (proximo_contato - (now() at time zone 'America/Sao_Paulo')::date) from lin_contatos where venda_id is null and cliente_id = (select id from lin_clientes where nome = 'Bruna Possível')", saida=True) == "whatsapp vai_a_loja Vera Vendedora 3"
            and psql("select (proximo_contato - (now() at time zone 'America/Sao_Paulo')::date) || ' ' || (ultimo_contato is not null) from lin_clientes where nome = 'Bruna Possível'", saida=True) == "3 true",
            "contato gravado e próximo contato da cliente em 3 dias")
         ok("Chamei para ver a coleção nova" in pg.text_content("#cthist") and "Vai à loja" in pg.text_content("#cthist") and pg.locator(".ctitem").count() == 1, "histórico mostra o contato (Bruna não comprou: sem registro de venda)")

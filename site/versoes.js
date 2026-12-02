@@ -117,6 +117,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["2.79", "Troca de peça que a pessoa ganhou de presente: marque Foi presente e cadastre quem trouxe a peça; o crédito fica com ela, que entra como possível cliente com o contato marcado. A Dona pode transferir crédito de uma cliente para outra (fica no extrato das duas)."],
     ["2.78", "Lista de vendas: a etiqueta NF (nota fiscal emitida) agora aparece para toda a equipe, nas vendas que cada uma já vê."],
     ["2.77", "Lista de vendas: a venda que já tem nota fiscal (NFC-e) autorizada ganha a etiqueta NF ao lado do número (NF teste nas notas de homologação). Só a Dona vê."],
     ["2.76", "Nota fiscal (NFC-e): a impressão (página e térmica) mostrava o valor total e o desconto da primeira peça no lugar do total da nota; agora mostra os valores da nota inteira. A nota enviada à SEFAZ já estava certa."],

@@ -4841,6 +4841,40 @@ select pg_temp.ok((select count(*) = 0 from lin_nfce), 'nfce 2.78: vendedora con
 reset role;
 select pg_temp.erro2($$set role anon; select * from lin_vendas_com_nf(array[1::bigint])$$, 'permission', 'nfce 2.78: sem login não consulta');
 reset role;
+-- ======================================================== Linum 2.79: troca de presente e transferência de crédito
+insert into lin_clientes (id, nome, telefone, criado_nome) values ('c0000000-0000-0000-0000-0000000000a1', 'Compradora Presente', '21900000001', 't'),
+  ('c0000000-0000-0000-0000-0000000000a2', 'Ganhou Presente', '21900000002', 't');
+insert into lin_trocas (loja_id, atendente_id, atendente_nome, cliente_id, venda_id, valor_devolvido, diferenca, devolucao_forma, criado_por)
+select v.loja_id, '00000000-0000-0000-0000-00000000000c', 'Vendedora', 'c0000000-0000-0000-0000-0000000000a2', v.id, 100, -100, 'credito_loja', '00000000-0000-0000-0000-00000000000c'
+from lin_vendas v where v.id = (select venda from nfce_ids);
+create temp table pres as select max(id) as t from lin_trocas; grant select on pres to authenticated;
+insert into lin_troca_itens (troca_id, tipo, variante_id, referencia, descricao, cor, tamanho, quantidade, valor_unitario, valor_total)
+select (select t from pres), 'devolvida', i.variante_id, i.referencia, i.descricao, i.cor, i.tamanho, 1, 100, 100 from lin_venda_itens i where i.venda_id = (select venda from nfce_ids) limit 1;
+insert into lin_creditos (cliente_id, tipo, valor, troca_id, observacao) values ('c0000000-0000-0000-0000-0000000000a2', 'devolucao', 100, (select t from pres), 'teste');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.erro2($$select lin_troca_presente((select t from pres))$$, 'Só quem registrou', 'linum 2.79: outra pessoa não marca o presente');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select lin_troca_presente((select t from pres));
+select lin_troca_presente((select t from pres));
+reset role;
+select pg_temp.ok((select origem = 'Ganhou de presente' and situacao = 'possivel' and proximo_contato = (now() at time zone 'America/Sao_Paulo')::date + 7
+   from lin_clientes where id = 'c0000000-0000-0000-0000-0000000000a2')
+  and (select count(*) = 1 from lin_contatos where cliente_id = 'c0000000-0000-0000-0000-0000000000a2' and texto like '%ganhou de presente (troca T%')
+  and (select count(*) = 1 from auditoria where acao = 'linum_troca_presente'),
+  'linum 2.79: presente vira possível cliente com contato (uma vez só, mesmo chamando duas vezes) e auditoria');
+-- transferência
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 10, 'teste de transf')$$, 'Somente o Dono', 'linum 2.79: só o Dono transfere crédito');
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.erro2($$select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 150, 'teste de transf')$$, 'tem só R$ 100,00', 'linum 2.79: não transfere mais que o saldo');
+select pg_temp.erro2($$select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a2', 10, 'teste de transf')$$, 'outra pessoa', 'linum 2.79: não transfere para a mesma cliente');
+select pg_temp.erro2($$select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 10, 'x')$$, 'motivo', 'linum 2.79: transferência exige motivo');
+select pg_temp.ok((select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 60, 'presente trocado') = 60), 'linum 2.79: devolve o saldo de quem recebe');
+select pg_temp.ok((select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 40, 'resto do presente') = 100), 'linum 2.79: pode transferir em partes (o índice de operação não barra)');
+reset role;
+select pg_temp.ok(public.lin_cliente_saldo('c0000000-0000-0000-0000-0000000000a2') = 0 and public.lin_cliente_saldo('c0000000-0000-0000-0000-0000000000a1') = 100
+  and (select count(*) = 4 from lin_creditos where tipo = 'transferencia') and (select count(*) = 2 from auditoria where acao = 'linum_credito_transferido'),
+  'linum 2.79: saldos certos, extrato das duas e auditoria');
 reset role;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'
