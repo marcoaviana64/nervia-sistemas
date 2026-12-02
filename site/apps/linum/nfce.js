@@ -321,9 +321,9 @@ function termNfce(n, w) {
   });
   sep();
   par("Qtde. total de itens", String(todos("det").length));
-  par("Valor total R$", num(t(null, "vProd")));
-  if (Number(t(null, "vDesc"))) par("Desconto R$", num(t(null, "vDesc")));
-  par("Valor a pagar R$", num(t(null, "vNF")), { b: 1 });
+  par("Valor total R$", num(t(todos("ICMSTot")[0], "vProd")));
+  if (Number(t(todos("ICMSTot")[0], "vDesc"))) par("Desconto R$", num(t(todos("ICMSTot")[0], "vDesc")));
+  par("Valor a pagar R$", num(t(todos("ICMSTot")[0], "vNF")), { b: 1 });
   par("FORMA DE PAGAMENTO", "VALOR PAGO R$", { b: 1 });
   todos("detPag").forEach(p => par(NFCE_TPAG[t(p, "tPag")] || t(p, "xPag") || t(p, "tPag"), num(t(p, "vPag"))));
   if (Number(t(null, "vTroco"))) par("Troco R$", num(t(null, "vTroco")));
@@ -379,9 +379,9 @@ async function nfceDanfe(id) {
     ${r.situacao === "cancelada" ? '<div class="h">NFC-e CANCELADA</div>' : ""}
     <hr><table><tr class="b"><td>Código / descrição</td><td class="n">Qtde</td><td class="n">Vl. unit.</td><td class="n">Vl. total</td></tr>${itens}</table><hr>
     <table><tr><td>Qtde. total de itens</td><td class="n">${todos("det").length}</td></tr>
-      <tr><td>Valor total R$</td><td class="n">${num(t(null, "vProd"))}</td></tr>
-      ${Number(t(null, "vDesc")) ? `<tr><td>Desconto R$</td><td class="n">${num(t(null, "vDesc"))}</td></tr>` : ""}
-      <tr class="b"><td>Valor a pagar R$</td><td class="n">${num(t(null, "vNF"))}</td></tr>
+      <tr><td>Valor total R$</td><td class="n">${num(t(todos("ICMSTot")[0], "vProd"))}</td></tr>
+      ${Number(t(todos("ICMSTot")[0], "vDesc")) ? `<tr><td>Desconto R$</td><td class="n">${num(t(todos("ICMSTot")[0], "vDesc"))}</td></tr>` : ""}
+      <tr class="b"><td>Valor a pagar R$</td><td class="n">${num(t(todos("ICMSTot")[0], "vNF"))}</td></tr>
       <tr class="b"><td>Forma de pagamento</td><td class="n">Valor pago R$</td></tr>${pags}
       ${Number(t(null, "vTroco")) ? `<tr><td>Troco R$</td><td class="n">${num(t(null, "vTroco"))}</td></tr>` : ""}
       ${nfceTotTrib(t, todos) ? `<tr><td>Tributos totais incidentes (Lei Federal 12.741/2012) R$</td><td class="n">${num(nfceTotTrib(t, todos))}</td></tr>` : ""}</table>
