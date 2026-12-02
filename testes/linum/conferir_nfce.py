@@ -13,7 +13,7 @@ NFE, DS = "http://www.portalfiscal.inf.br/nfe", "http://www.w3.org/2000/09/xmlds
 texto = open(sys.argv[1], encoding="utf-8").read()
 cert_ref = x509.load_pem_x509_certificate(open(sys.argv[2], "rb").read())
 canon = ET.canonicalize(texto)
-tag = "infNFe" if "<infNFe" in canon else "infEvento"
+tag = "infNFe" if "<infNFe" in canon else ("infInut" if "<infInut" in canon else "infEvento")
 inf = re.search(rf"<{tag} (Id=\"[^\"]+\".*?</{tag}>)", canon, re.S).group(1)
 si = re.search(r"<SignedInfo>(.*?)</SignedInfo>", canon, re.S).group(1)
 dig = re.search(r"<DigestValue>([^<]+)</DigestValue>", canon).group(1)

@@ -29,12 +29,14 @@ export const SVRS = {
     consulta: "https://nfce.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     status: "https://nfce.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
     evento: "https://nfce.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    inutilizacao: "https://nfce.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
   },
   2: {
     autorizacao: "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeAutorizacao/NFeAutorizacao4.asmx",
     consulta: "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     status: "https://nfce-homologacao.svrs.rs.gov.br/ws/NfeStatusServico/NfeStatusServico4.asmx",
     evento: "https://nfce-homologacao.svrs.rs.gov.br/ws/recepcaoevento/recepcaoevento4.asmx",
+    inutilizacao: "https://nfce-homologacao.svrs.rs.gov.br/ws/nfeinutilizacao/nfeinutilizacao4.asmx",
   },
 } as const;
 export type Ambiente = 1 | 2;
@@ -58,7 +60,10 @@ export interface ItemVenda {
   codigo: string; descricao: string; ncm: string; cest: string;
   quantidade: number; preco_tabela: number; valor_total: number;   // valor_total = depois do desconto do próprio item
   revenda?: boolean;                                                  // classificação marcada como revenda → CFOP de revenda
+  ibpt?: Aliquotas | null;                                            // alíquotas aproximadas do NCM (tabela do IBPT), em %
 }
+/** Carga tributária aproximada (Lei 12.741/2012), em %, da tabela do IBPT para o NCM: federal já escolhida pela origem. */
+export interface Aliquotas { federal: number; estadual: number; municipal: number }
 export interface PagVenda { forma: string; valor: number }
 export interface DadosNFCe {
   ambiente: Ambiente; serie: number; numero: number; cnf: string; dhEmi: string;
@@ -70,6 +75,7 @@ export interface DadosNFCe {
   pagamentos: PagVenda[];
   resp_tec: { cnpj: string; contato: string; email: string; fone: string } | null;
   info_adicional: string;
+  ibpt?: { fonte: string; chave: string; versao: string } | null;   // sem tabela = nota sem os tributos aproximados (só homologação)
 }
 
 // ------------------------------------------------------------------ utilidades
@@ -141,8 +147,24 @@ export function ratear(itens: ItemVenda[], descontoGeral: number): { vProd: numb
   });
 }
 
+/** Tributos aproximados por item (Lei 12.741/2012): valor líquido da peça × alíquota de cada ente, arredondado por item.
+ *  Devolve null quando a nota sai sem a tabela do IBPT. */
+export function tributos(d: DadosNFCe, rat = ratear(d.itens, d.desconto_geral)) {
+  if (!d.ibpt) return null;
+  const itens = d.itens.map((it, k) => {
+    const a = it.ibpt;
+    if (!a) throw new Error(`A tabela do IBPT não tem o NCM ${so(it.ncm)} (peça ${it.codigo}): importe a tabela nova em Configurar NFC-e`);
+    const base = cent(rat[k].vProd) - cent(rat[k].vDesc);
+    const f = Math.round((base * a.federal) / 100), e = Math.round((base * a.estadual) / 100), m = Math.round((base * a.municipal) / 100);
+    return { federal: f / 100, estadual: e / 100, municipal: m / 100, total: (f + e + m) / 100 };
+  });
+  const soma = (c: "federal" | "estadual" | "municipal" | "total") => itens.reduce((x, i) => x + cent(i[c]), 0) / 100;
+  return { itens, federal: soma("federal"), estadual: soma("estadual"), municipal: soma("municipal"), total: soma("total") };
+}
+const brl = (n: number) => v2(n).replace(".", ",");
+
 // ------------------------------------------------------------------ montagem
-export interface NFCeMontada { chave: string; infNFe: string; vNF: number; qrCode: string; urlChave: string }
+export interface NFCeMontada { chave: string; infNFe: string; vNF: number; qrCode: string; urlChave: string; vTotTrib: number | null }
 
 /** Monta o infNFe já na forma canônica do C14N (sem espaços entre tags, atributos em ordem, texto escapado). */
 export function montarInfNFe(d: DadosNFCe): NFCeMontada {
@@ -158,6 +180,7 @@ export function montarInfNFe(d: DadosNFCe): NFCeMontada {
   const homolog = d.ambiente === 2;
 
   const rat = ratear(d.itens, d.desconto_geral);
+  const trib = tributos(d, rat);
   const det = d.itens.map((it, k) => {
     const ncm = so(it.ncm);
     if (ncm.length !== 8) throw new Error(`A peça ${it.codigo} (${it.descricao}) está sem NCM: classifique em Produtos → Editar peça`);
@@ -172,7 +195,8 @@ export function montarInfNFe(d: DadosNFCe): NFCeMontada {
     const csosn = so(d.fiscal.csosn);
     if (!["102", "103", "300", "400"].includes(csosn)) throw new Error(`CSOSN ${csosn} ainda não tratado pelo Linum (use 102)`);
     const imposto = `<ICMS><ICMSSN102><orig>${so(d.fiscal.origem) || "0"}</orig><CSOSN>${csosn}</CSOSN></ICMSSN102></ICMS>`;
-    return `<det nItem="${k + 1}"><prod>${prod}</prod><imposto>${imposto}</imposto></det>`;
+    const vTot = trib ? `<vTotTrib>${v2(trib.itens[k].total)}</vTotTrib>` : "";
+    return `<det nItem="${k + 1}"><prod>${prod}</prod><imposto>${vTot}${imposto}</imposto></det>`;
   }).join("");
 
   const vProd = rat.reduce((a, r) => a + cent(r.vProd), 0) / 100;
@@ -211,9 +235,14 @@ export function montarInfNFe(d: DadosNFCe): NFCeMontada {
   const total =
     `<total><ICMSTot>${zeros(["vBC", "vICMS", "vICMSDeson", "vFCP", "vBCST", "vST", "vFCPST", "vFCPSTRet"])}` +
     `<vProd>${v2(vProd)}</vProd>${zeros(["vFrete", "vSeg"])}<vDesc>${v2(vDesc)}</vDesc>` +
-    `${zeros(["vII", "vIPI", "vIPIDevol", "vPIS", "vCOFINS", "vOutro"])}<vNF>${v2(vNF)}</vNF></ICMSTot></total>`;
+    `${zeros(["vII", "vIPI", "vIPIDevol", "vPIS", "vCOFINS", "vOutro"])}<vNF>${v2(vNF)}</vNF>` +
+    (trib ? `<vTotTrib>${v2(trib.total)}</vTotTrib>` : "") + `</ICMSTot></total>`;
   const pag = `<pag>${detPag}` + (troco > 0 ? `<vTroco>${v2(troco / 100)}</vTroco>` : "") + `</pag>`;
-  const inf = d.info_adicional.trim() ? `<infAdic><infCpl>${txt(d.info_adicional, 2000)}</infCpl></infAdic>` : "";
+  // Lei 12.741/2012: valor aproximado dos tributos por ente, com a fonte e a chave da tabela do IBPT
+  const tribTexto = trib && d.ibpt ? `Trib aprox R$ ${brl(trib.federal)} Federal, R$ ${brl(trib.estadual)} Estadual e R$ ${brl(trib.municipal)} ` +
+    `Municipal. Fonte: ${d.ibpt.fonte || "IBPT"} ${d.ibpt.chave}`.trim() : "";
+  const infCpl = [txt(d.info_adicional, 1700), txt(tribTexto, 250)].filter(Boolean).join(" - ");
+  const inf = infCpl ? `<infAdic><infCpl>${infCpl}</infCpl></infAdic>` : "";
   const rt = d.resp_tec;
   const resp = rt ? `<infRespTec><CNPJ>${so(rt.cnpj)}</CNPJ><xContato>${txt(rt.contato, 60)}</xContato><email>${txt(rt.email, 60)}</email>` +
     `<fone>${so(rt.fone)}</fone></infRespTec>` : "";
@@ -221,7 +250,7 @@ export function montarInfNFe(d: DadosNFCe): NFCeMontada {
   const corpo = ide + emit + dest + det + total + `<transp><modFrete>9</modFrete></transp>` + pag + inf + resp;
   const infNFe = `<infNFe xmlns="${NS}" Id="NFe${chave}" versao="4.00">${corpo}</infNFe>`;
   const qrCode = `${d.url_qrcode}?p=${chave}|3|${d.ambiente}`;
-  return { chave, infNFe, vNF, qrCode, urlChave: d.url_chave };
+  return { chave, infNFe, vNF, qrCode, urlChave: d.url_chave, vTotTrib: trib ? trib.total : null };
 }
 
 /** Assina o infNFe (XMLDSig enveloped, C14N inclusiva, RSA-SHA1 — padrão da NF-e 4.00) e devolve o <NFe> completo. */
@@ -287,6 +316,40 @@ export async function envelopeCancelamento(g: CertGuardado, ambiente: Ambiente, 
   return { evento: env, corpo: soap("NFeRecepcaoEvento4", env), headers: cabecalho("NFeRecepcaoEvento4", "nfeRecepcaoEvento") };
 }
 
+// ------------------------------------------------------------------ inutilização
+/** Pedido de inutilização (NFeInutilizacao4): números da série que nunca viraram nota autorizada. Id = "ID" + cUF + ano (2) + CNPJ +
+ *  modelo + série (3) + número inicial (9) + número final (9); justificativa de 15 a 255 caracteres. Assinatura igual à da NF-e. */
+export async function envelopeInutilizacao(g: CertGuardado, ambiente: Ambiente, cnpj: string, serie: number, ini: number, fim: number,
+  justificativa: string, agora = Date.now()) {
+  const just = String(justificativa ?? "").replace(/\s+/g, " ").trim();
+  if (just.length < 15) throw new Error("A justificativa da inutilização precisa de pelo menos 15 caracteres");
+  if (!Number.isInteger(ini) || !Number.isInteger(fim) || ini < 1 || fim < ini || fim > 999_999_999) throw new Error("Faixa de números inválida");
+  if (!Number.isInteger(serie) || serie < 0 || serie > 999) throw new Error("Série inválida");
+  const ano = dhBrasilia(agora).slice(2, 4);
+  const id = `ID33${ano}${so(cnpj).padStart(14, "0")}65${String(serie).padStart(3, "0")}${String(ini).padStart(9, "0")}${String(fim).padStart(9, "0")}`;
+  const corpo = `<tpAmb>${ambiente}</tpAmb><xServ>INUTILIZAR</xServ><cUF>33</cUF><ano>${ano}</ano><CNPJ>${so(cnpj)}</CNPJ><mod>65</mod>` +
+    `<serie>${serie}</serie><nNFIni>${ini}</nNFIni><nNFFin>${fim}</nNFFin><xJust>${txt(just, 255)}</xJust>`;
+  const canon = `<infInut xmlns="${NS}" Id="${id}">${corpo}</infInut>`;
+  const key = await chaveDeAssinatura(g);
+  const digest = b64(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(canon)));
+  const si =
+    `<CanonicalizationMethod Algorithm="${C14N}"></CanonicalizationMethod><SignatureMethod Algorithm="${DS}rsa-sha1"></SignatureMethod>` +
+    `<Reference URI="#${id}"><Transforms><Transform Algorithm="${DS}enveloped-signature"></Transform><Transform Algorithm="${C14N}"></Transform>` +
+    `</Transforms><DigestMethod Algorithm="${DS}sha1"></DigestMethod><DigestValue>${digest}</DigestValue></Reference>`;
+  const sig = b64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`<SignedInfo xmlns="${DS}">${si}</SignedInfo>`)));
+  const inut = `<inutNFe xmlns="${NS}" versao="4.00"><infInut Id="${id}">${corpo}</infInut><Signature xmlns="${DS}"><SignedInfo>${si}</SignedInfo>` +
+    `<SignatureValue>${sig}</SignatureValue><KeyInfo><X509Data><X509Certificate>${certificadoDerB64(g)}</X509Certificate></X509Data></KeyInfo></Signature></inutNFe>`;
+  return { id, inut, corpo: soap("NFeInutilizacao4", inut), headers: cabecalho("NFeInutilizacao4", "nfeInutilizacaoNF") };
+}
+/** Pedido + resposta homologada (procInutNFe), o arquivo que se guarda. */
+export function procInut(inut: string, resposta: string): string {
+  const ret = resposta.match(/<retInutNFe[\s\S]*?<\/retInutNFe>/);
+  return `<?xml version="1.0" encoding="UTF-8"?><procInutNFe xmlns="${NS}" versao="4.00">${inut.replace(` xmlns="${NS}"`, "")}` +
+    `${ret ? ret[0].replace(` xmlns="${NS}"`, "") : ""}</procInutNFe>`;
+}
+/** cStat da inutilização homologada. */
+export const INUTILIZADA = new Set(["102"]);
+
 // ------------------------------------------------------------------ respostas
 export interface Retorno { cStat: string; xMotivo: string; protocolo: string; dhRecbto: string; protXml: string; loteStat: string; loteMotivo: string }
 
@@ -294,8 +357,8 @@ export interface Retorno { cStat: string; xMotivo: string; protocolo: string; dh
 export function lerRetorno(texto: string): Retorno {
   const raiz = X.parseXml(texto);
   const lote = X.todos(raiz, "retEnviNFe")[0] ?? X.todos(raiz, "retConsSitNFe")[0] ?? X.todos(raiz, "retEnvEvento")[0] ??
-    X.todos(raiz, "retConsStatServ")[0];
-  const inf = X.todos(raiz, "infProt")[0] ?? X.todos(raiz, "infEvento")[0];
+    X.todos(raiz, "retConsStatServ")[0] ?? X.todos(raiz, "retInutNFe")[0];
+  const inf = X.todos(raiz, "infProt")[0] ?? X.todos(raiz, "infEvento")[0] ?? X.todos(raiz, "infInut")[0];
   const pm = texto.match(/<protNFe[\s\S]*?<\/protNFe>/);
   if (!lote && !inf) {
     const falha = X.todos(raiz, "Text")[0] ?? X.todos(raiz, "faultstring")[0];
