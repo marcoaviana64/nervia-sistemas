@@ -1047,13 +1047,13 @@ async function telaVendas() {
   $("tela").innerHTML = '<div class="card">Carregando…</div>';
   let semCli = [], nfs = [];
   try { await Promise.all([carregarVendas(), carregarTrocas(), carregarVisitas(), carregarClientes(), carregarVendedoras(),
-    sb.rpc("lin_vendas_sem_cliente", { p_dias: 60 }).then(r => { semCli = r.error ? [] : r.data || []; }),
-    // 2.77: notas fiscais (NFC-e) autorizadas, para a etiqueta "NF" na lista (só o Dono lê as notas)
-    dono() ? sb.from("lin_nfce").select("venda_id, ambiente, serie, numero").eq("situacao", "autorizada").then(r => { nfs = r.error ? [] : r.data || []; }) : null]); }
+    sb.rpc("lin_vendas_sem_cliente", { p_dias: 60 }).then(r => { semCli = r.error ? [] : r.data || []; })]); }
   catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  // 2.78: vendas com nota fiscal (NFC-e) autorizada, para a etiqueta "NF" — toda a equipe, nas vendas que já vê
+  if (VENDAS.length) { const r = await sb.rpc("lin_vendas_com_nf", { p_vendas: VENDAS.map(v => v.id) }); nfs = r.error ? [] : r.data || []; }
   const ok = VENDAS.filter(v => !v.cancelada_em);
   const nfTag = v => nfs.filter(x => x.venda_id === v.id).sort((a, b) => a.ambiente - b.ambiente).slice(0, 1)
-    .map(x => ` <span class="tag ${x.ambiente === 1 ? "ok" : "fora"}" title="NFC-e nº ${x.numero} série ${x.serie} autorizada${x.ambiente === 2 ? " em homologação (teste, sem valor fiscal)" : ""}">${x.ambiente === 1 ? "NF" : "NF teste"}</span>`).join("");
+    .map(x => ` <span class="tag ${x.ambiente === 1 ? "ok" : "fora"}" title="Nota fiscal (NFC-e) autorizada${x.ambiente === 2 ? " em homologação (teste, sem valor fiscal)" : ""}">${x.ambiente === 1 ? "NF" : "NF teste"}</span>`).join("");
   const pecas = ITENS.filter(i => ok.some(v => v.id === i.venda_id)).reduce((s, i) => s + i.quantidade, 0);
   const total = ok.reduce((s, v) => s + Number(v.valor_total), 0);
   const grupo = (chave, nome) => { const m = {}; ok.forEach(v => { const k = chave(v); m[k] = m[k] || { nome: nome(v), n: 0, t: 0, c: 0 }; m[k].n++; m[k].t += Number(v.valor_total); m[k].c += Number(v.comissao_valor || 0); });
