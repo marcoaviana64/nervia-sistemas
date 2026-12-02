@@ -24,8 +24,11 @@
     <li><a href="#cartao">4. Despesas no cartão pessoal e reembolso</a></li>
     <li><a href="#receber">5. Contas a receber</a></li>
     <li><a href="#saldo">6. Conferir o saldo com o banco</a></li>
-    <li><a href="#painel">7. Painel</a></li>
-    <li><a href="#problemas">8. Mensagens e o que fazer</a></li>
+    <li><a href="#extrato">7. Importar o extrato (OFX) e dar baixa</a></li>
+    <li><a href="#fluxo">8. Fluxo de caixa (30, 60, 90 dias)</a></li>
+    <li><a href="#eco">9. Ecossistema: gastos × receita</a></li>
+    <li><a href="#painel">10. Painel</a></li>
+    <li><a href="#problemas">11. Mensagens e o que fazer</a></li>
   </ul>
 
   <h2 id="comecar">1. Começar: saldo inicial das contas</h2>
@@ -71,13 +74,48 @@
   <ol>
     <li>Em <b>Contas</b>, escolha a conta e clique em <b>Acertar saldo com o banco</b>.</li>
     <li>Informe a data e o saldo que o banco mostra (negativo com − na frente). A diferença vira um acerto, guardado com o motivo, e o saldo do app passa a ser o do banco.</li>
-    <li>Diferença grande? Procure pagamentos ou recebimentos que faltam lançar antes de acertar. A importação do extrato (OFX) vem numa próxima versão.</li>
+    <li>Diferença grande? Procure pagamentos ou recebimentos que faltam lançar antes de acertar. O jeito mais fácil é importar o extrato (item 7): o app mostra linha por linha o que falta.</li>
   </ol>
 
-  <h2 id="painel">7. Painel</h2>
+  <h2 id="extrato">7. Importar o extrato (OFX) e dar baixa</h2>
+  <ol>
+    <li>No app ou site do banco: <b>Extrato → Exportar → OFX</b>, do período que quer conferir.</li>
+    <li>Em <b>Extrato</b>, escolha a <b>conta</b>, o arquivo e clique em <b>Importar</b>. O arquivo é lido no seu computador. Importar o mesmo período de novo não duplica nada. As entradas da conta dos recebimentos (Nubank PJ) vão também para o extrato do app Contratos, sem duplicar o que já estava lá.</li>
+    <li><b>Primeira importação</b>: se a conta começou com saldo inicial zero, use <b>Saldo inicial pelo extrato</b> na Conferência para acertar o ponto de partida pelo saldo do banco.</li>
+    <li>Na lista <b>A conferir</b>, clique em <b>Conferir</b> em cada linha. O app sugere:
+      <ul>
+        <li><b>Conta a pagar / Conta a receber</b> → <b>Ligar e dar baixa</b>: a conta a pagar (ou a receber) em aberto com o mesmo valor. A baixa sai com a data, o valor e a conta do banco. Valor diferente (multa, desconto) pede observação. Conta que você já tinha pago à mão, com o mesmo valor e até 5 dias de diferença, só fica ligada.</li>
+        <li><b>Cobrança do Contratos</b> → <b>Ligar às cobranças</b>: o crédito de um cliente. Marque uma ou mais cobranças (a soma tem de bater); a baixa e a NF continuam aparecendo no Contratos.</li>
+        <li><b>Lançar (não estava previsto)</b>: tarifa, compra sem conta lançada, recebimento novo. Entra já paga, com descrição, fornecedor/cliente e categoria. Da próxima vez o mesmo texto já vem sugerido.</li>
+        <li><b>Transferência entre contas</b>: movimento entre contas, como o reembolso do cartão pessoal. Se a transferência já existe no app, ela é ligada; senão, é criada.</li>
+        <li><b>Não conta no saldo</b>: linha que não entra no Financeiro (com motivo).</li>
+      </ul></li>
+    <li><b>Conferência com o saldo do banco</b>: saldo final do arquivo × saldo do app na mesma data. A diferença é exatamente o que ainda falta conferir. Quando tudo está conferido e a diferença continua, use <b>Contas → Acertar saldo com o banco</b>, com o motivo.</li>
+    <li>Errou? Em <b>Conferidas</b>, abra a linha e clique em <b>Desfazer a conferência</b> (com motivo): a baixa é desfeita, ou o que foi lançado pela linha é cancelado, e a linha volta para "a conferir".</li>
+    <li>O Painel avisa quantas linhas do extrato estão esperando conferência.</li>
+  </ol>
+
+  <h2 id="fluxo">8. Fluxo de caixa (30, 60, 90 dias)</h2>
+  <ol>
+    <li>Em <b>Fluxo de caixa</b>, escolha o <b>horizonte</b> e as <b>contas</b> que entram no saldo. O cartão pessoal fica de fora por padrão: o saldo dele é o que a Nervia deve ao Marco (aparece embaixo, como "fora do fluxo").</li>
+    <li>Entram: as contas a pagar e a receber em aberto, as próximas das contas que se repetem, as mensalidades dos contratos assinados ainda sem cobrança (com a parcela extra de dezembro) e, se marcado, os custos recorrentes que ainda não têm conta a pagar.</li>
+    <li>O que está <b>atrasado a pagar</b> entra hoje. O <b>atrasado a receber</b> só entra se você marcar a opção (como recebido em 7 dias).</li>
+    <li><b>Supor renovação dos contratos</b>: continua as mensalidades depois da data de fim (útil quando os contratos terminam no fim do ano e serão renovados).</li>
+    <li>Leia o <b>Menor saldo</b>: em vermelho, o caixa fica negativo naquele dia. O gráfico mostra o saldo dia a dia; a tabela, cada semana e cada item. <b>CSV</b> baixa a lista.</li>
+  </ol>
+
+  <h2 id="eco">9. Ecossistema: gastos × receita</h2>
+  <ol>
+    <li>Em <b>Ecossistema</b>, cada item da tabela de preços (Administração → Preços) aparece com o preço e, em <b>No sistema</b>, quantas unidades existem (CNPJs, unidades, TVs…), só como referência: inclui teste, cortesia e as empresas da própria Nervia.</li>
+    <li>Em <b>Cobradas</b>, informe quantas pagam de fato e clique em <b>gravar</b>. Itens "por relatório": quantos por mês, em média.</li>
+    <li>O app mostra a <b>receita dos apps</b>, o <b>resultado</b> sobre o custo da plataforma, o <b>ponto de equilíbrio</b> (quantas unidades pagam a plataforma) e os custos por grupo.</li>
+    <li>O gráfico <b>Entrou × saiu</b> mostra o que entrou e saiu de fato nos últimos 12 meses (recebimentos do Contratos e avulsos × pagamentos; sem aportes, transferências e acertos). "Ver tabela" mostra os números.</li>
+  </ol>
+
+  <h2 id="painel">10. Painel</h2>
   <p>Saldo de cada conta, o que vence nos próximos 30 dias, o que está atrasado, o resultado do mês (só o que foi pago e recebido de fato, sem aportes, transferências e acertos), o custo mensal da plataforma (custos marcados como da plataforma), o custo por CNPJ ativo no Buscador e a margem de cada item da tabela de preços sobre esse custo.</p>
 
-  <h2 id="problemas">8. Mensagens e o que fazer</h2>
+  <h2 id="problemas">11. Mensagens e o que fazer</h2>
   <table>
     <tr><td>"Somente a equipe Nervia usa o Financeiro."</td><td>O login não é da equipe Nervia.</td></tr>
     <tr><td>"Confira o valor de … (formato 1.234,56)."</td><td>Digite o valor com vírgula nos centavos.</td></tr>
@@ -85,10 +123,16 @@
     <tr><td>"Lançamento já baixado: desfaça a baixa…"</td><td>Para alterar uma conta paga, desfaça a baixa primeiro (com motivo).</td></tr>
     <tr><td>"A data do pagamento não pode ser futura."</td><td>Registre o pagamento no dia em que ele aconteceu.</td></tr>
     <tr><td>"Este custo já tem uma conta a pagar em aberto."</td><td>Pague ou cancele a conta aberta; a próxima nasce sozinha.</td></tr>
-    <tr><td>"Informe o motivo…"</td><td>Desfazer, cancelar e acertar saldo pedem pelo menos 5 letras de motivo.</td></tr>
+    <tr><td>"Informe o motivo…"</td><td>Desfazer, cancelar, ignorar e acertar saldo pedem pelo menos 5 letras de motivo.</td></tr>
+    <tr><td>"O valor do banco (R$ …) é diferente do previsto…"</td><td>Explique na observação (multa, juros, desconto) e confirme.</td></tr>
+    <tr><td>"O valor pago no app (R$ …) é diferente do banco…"</td><td>A conta já foi paga à mão com outro valor: desfaça a baixa dela e ligue de novo pela linha do extrato.</td></tr>
+    <tr><td>"A baixa do app (…) está longe da data do banco…"</td><td>A conta foi paga à mão em outra data: confira se é a mesma conta; se for, desfaça a baixa e ligue pela linha.</td></tr>
+    <tr><td>"Este lançamento já está ligado a outra linha do extrato."</td><td>Cada conta liga a uma linha só. Veja nas Conferidas qual linha já usou essa conta.</td></tr>
+    <tr><td>"Esta entrada foi ligada no app Contratos…"</td><td>O crédito já foi conciliado no Contratos: para desfazer, desfaça a baixa da cobrança lá.</td></tr>
+    <tr><td>"Nenhum lançamento no arquivo."</td><td>O arquivo não é um OFX ou o período não tem movimentos; exporte de novo.</td></tr>
   </table>
 
-  <div class="rodape">Dúvidas: WhatsApp (21) 96686-9374 · atendimento@nervia.com.br<br>Nervia Tecnologia · Manual do Financeiro Nervia · atualizado em 25/11/2026</div>
+  <div class="rodape">Dúvidas: WhatsApp (21) 96686-9374 · atendimento@nervia.com.br<br>Nervia Tecnologia · Manual do Financeiro Nervia · atualizado em 02/12/2026</div>
 </div>
 <script src="/marca-dagua.js" data-tipo="doc"></script>
 </body>

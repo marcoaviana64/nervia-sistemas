@@ -44,6 +44,38 @@
     <tr><td>+ Novo recebimento avulso</td><td>Recebimento fora de contrato; mesma ficha das contas a pagar (registrar, desfazer, cancelar, anexar).</td></tr>
   </table>
 
+  <h2>Extrato</h2>
+  <table>
+    <tr><td>Conta · Arquivo · Importar</td><td>Extrato do banco em OFX (no banco: Extrato → Exportar → OFX). Lido no computador; importar o mesmo período de novo não duplica. As entradas da conta dos recebimentos vão também para o extrato do Contratos.</td></tr>
+    <tr><td>Conferência com o saldo do banco</td><td>Saldo final do arquivo × saldo calculado pelo app na mesma data. A diferença é o que falta conferir. "Saldo inicial pelo extrato" acerta o ponto de partida da conta.</td></tr>
+    <tr><td>Mostrar · Buscar · CSV</td><td>A conferir, conferidas, ignoradas ou todas.</td></tr>
+    <tr><td>Conferir (linha)</td><td>Abre a sugestão do app: a conta em aberto de mesmo valor, a cobrança do Contratos, o mesmo texto já usado antes ou uma transferência.</td></tr>
+    <tr><td>Conta a pagar / a receber · Ligar e dar baixa</td><td>Paga a conta a pagar (ou a receber) com a data, o valor e a conta do banco. Valor diferente pede observação. Conta já paga com o mesmo valor só fica ligada.</td></tr>
+    <tr><td>Cobrança do Contratos · Ligar às cobranças</td><td>Crédito de cliente: dá baixa em uma ou mais cobranças do Contratos (a soma tem de bater).</td></tr>
+    <tr><td>Lançar (não estava previsto)</td><td>Despesa ou recebimento sem conta lançada: entra já paga, com descrição, fornecedor/cliente e categoria.</td></tr>
+    <tr><td>Transferência entre contas</td><td>Movimento entre contas (ex.: reembolso do cartão pessoal); usa a transferência que já existe ou cria uma.</td></tr>
+    <tr><td>Não conta no saldo</td><td>Linha que não entra no Financeiro; pede o motivo.</td></tr>
+    <tr><td>Desfazer a conferência</td><td>Solta a linha (desfaz a baixa ou cancela o que foi lançado por ela); pede o motivo.</td></tr>
+  </table>
+
+  <h2>Fluxo de caixa</h2>
+  <table>
+    <tr><td>Horizonte · Contas</td><td>30, 60 ou 90 dias; quais contas entram no saldo (o cartão pessoal fica de fora: é o que a Nervia deve ao Marco).</td></tr>
+    <tr><td>Contar o atrasado a receber</td><td>Marcado = o que está atrasado entra como recebido em 7 dias. O atrasado a pagar entra hoje.</td></tr>
+    <tr><td>Supor renovação dos contratos</td><td>Continua as mensalidades depois do fim do contrato.</td></tr>
+    <tr><td>Custos recorrentes sem conta a pagar</td><td>Prevê os custos em vigor que ainda não têm conta lançada.</td></tr>
+    <tr><td>Saldo hoje · Entradas · Saídas · Saldo no fim · Menor saldo</td><td>Resumo do período; o menor saldo em vermelho avisa quando o caixa fica negativo.</td></tr>
+    <tr><td>Gráfico · Por semana · O que entra e sai</td><td>Saldo dia a dia, semanas e cada item previsto (contas, séries que repetem, meses do contrato, 13ª parcela de dezembro). CSV baixa a lista.</td></tr>
+  </table>
+
+  <h2>Ecossistema</h2>
+  <table>
+    <tr><td>Custo da plataforma · Receita dos apps · Resultado</td><td>Custos marcados da plataforma × preço aprovado de cada app × unidades que pagam.</td></tr>
+    <tr><td>Ponto de equilíbrio</td><td>Quantas unidades, pelo preço médio, pagam a plataforma.</td></tr>
+    <tr><td>No sistema · Cobradas · gravar</td><td>"No sistema" é só referência; em "Cobradas" informe quantas pagam de fato e clique em gravar.</td></tr>
+    <tr><td>Entrou × saiu (12 meses) · Custos por grupo</td><td>O que entrou e saiu de fato por mês ("Ver tabela" mostra os números) e os custos por grupo.</td></tr>
+  </table>
+
   <h2>Custos</h2>
   <table>
     <tr><td>+ Novo custo</td><td>Nome, grupo (Plataforma, Buscador, Empresa…), fornecedor, moeda (R$ ou US$ com o câmbio e o IOF, que já vem 3,5%), valor por período, mensal ou anual, desde e até.</td></tr>
@@ -68,7 +100,7 @@
     <tr><td>Categorias</td><td>Nova ou alterar; "fora do resultado" para aportes do sócio, por exemplo.</td></tr>
   </table>
 
-  <div class="rodape">Dúvidas: WhatsApp (21) 96686-9374 · atendimento@nervia.com.br<br>Nervia Tecnologia · Cartão do Financeiro Nervia · atualizado em 25/11/2026</div>
+  <div class="rodape">Dúvidas: WhatsApp (21) 96686-9374 · atendimento@nervia.com.br<br>Nervia Tecnologia · Cartão do Financeiro Nervia · atualizado em 02/12/2026</div>
 </div>
 <script src="/marca-dagua.js" data-tipo="doc"></script>
 </body>
