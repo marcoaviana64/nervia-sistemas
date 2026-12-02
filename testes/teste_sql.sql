@@ -4826,6 +4826,21 @@ select pg_temp.ok((select count(*) = 3 from lin_nfce_inut), 'nfce inut: Dono vê
 select pg_temp.como('00000000-0000-0000-0000-00000000000c');
 select pg_temp.ok((select count(*) = 0 from lin_nfce_inut), 'nfce inut: vendedora não vê os pedidos');
 reset role;
+-- ======================================================== Linum 2.78: etiqueta NF na lista de vendas (toda a equipe)
+select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from lin_nfce where venda_id = (select venda from nfce_ids) and situacao = 'enviando'),
+  '{"situacao":"autorizada","cstat":"100","protocolo":"333260000000011"}');
+create temp table nf_outra as select max(id) as venda from lin_vendas where id <> (select venda from nfce_ids);
+grant select on nf_outra to authenticated;
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.ok((select count(*) = 1 from lin_vendas_com_nf(array[(select venda from nfce_ids), (select venda from nf_outra)])),
+  'nfce 2.78: Dono vê qual venda tem NF (só a que tem)');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select count(*) from lin_vendas_com_nf(array[(select venda from nfce_ids)])) =
+  (select count(*) from lin_vendas where id = (select venda from nfce_ids)), 'nfce 2.78: vendedora vê a marca só nas vendas que ela vê');
+select pg_temp.ok((select count(*) = 0 from lin_nfce), 'nfce 2.78: vendedora continua sem ler as notas');
+reset role;
+select pg_temp.erro2($$set role anon; select * from lin_vendas_com_nf(array[1::bigint])$$, 'permission', 'nfce 2.78: sem login não consulta');
+reset role;
 reset role;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'

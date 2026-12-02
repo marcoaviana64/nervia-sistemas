@@ -73,6 +73,8 @@ const FALSO = `(() => {
     lin_venda_registrar: ({ p }) => { const id = 10 + S.vendas.length; S.vendas.push(Object.assign(${JSON.stringify(venda(0, 'x', []))}, { id, vendedora_id: p.vendedora_id || eu, data: p.data, pagamentos: p.pagamentos })); return ok(id); },
     lin_venda_comprovante: ({ p_venda, p_cvs }) => { const v = S.vendas.find(x => x.id === p_venda);
       v.pagamentos = v.pagamentos.map((p, i) => (p.forma === 'credito' || p.forma === 'debito') && p_cvs[i] ? { ...p, cv: p_cvs[i].replace(/^0+/, '') } : p); return ok(null); },
+    lin_vendas_com_nf: ({ p_vendas }) => ok(S.nfce.filter(n => n.situacao === 'autorizada' && p_vendas.includes(n.venda_id))
+      .filter(n => S.D.papel === 'dono' || (S.vendas.find(v => v.id === n.venda_id) || {}).vendedora_id === eu).map(n => ({ venda_id: n.venda_id, ambiente: n.ambiente }))),
     lin_ibpt_importar: ({ p }) => { if (p.uf !== 'RJ') return erro('A tabela tem de ser a do RJ');
       S.ibpt = p.linhas.map(l => ({ codigo: l[0], versao: p.versao, chave: p.chave, vigencia_inicio: p.vigencia_inicio, vigencia_fim: p.vigencia_fim,
         importado_em: new Date().toISOString(), importado_nome: 'Dona' })); return ok({ linhas: p.linhas.length, ncm_sem_aliquota: [] }); },
@@ -176,7 +178,7 @@ async function abrirBoleta(pg, id) {
     await abrirBoleta(v.pg, 5);
     ok(await v.pg.locator('#vnfce').innerText() === '', 'vendedora: boleta sem o quadro da NFC-e');
     await vendas(v.pg);
-    ok(!(await v.pg.locator('.vrow').first().innerText()).includes('NF'), '2.77: vendedora não vê a etiqueta NF');
+    ok(!(await v.pg.locator('.vrow').first().innerText()).includes('NF'), '2.77: sem nota, sem etiqueta');
     ok(v.erros.length === 0, 'sem erro de JavaScript (vendedora) ' + v.erros.join(' | '));
 
     const { pg, erros } = await pagina(ctx, 'dono');
@@ -271,6 +273,9 @@ async function abrirBoleta(pg, id) {
     ok((await pg.locator('.vrow[data-v="5"] td').first().innerText()).includes('NF teste') && !(await pg.locator('.vrow[data-v="6"] td').first().innerText()).includes('NF'),
       '2.77: lista de vendas marca a venda com nota autorizada (NF teste em homologação)');
     await abrirBoleta(pg, 5);
+    { const v2 = await pagina(ctx, 'vendedora'); await v2.pg.evaluate(n => { window.__S.nfce = n; }, await pg.evaluate(() => window.__S.nfce)); await vendas(v2.pg);
+      ok((await v2.pg.locator('.vrow[data-v="5"] td').first().innerText()).includes('NF teste'), '2.78: a vendedora também vê a etiqueta NF na venda dela');
+      await v2.pg.close(); }
     // 2.74: DANFE na impressora térmica (Bluetooth), como o extrato
     await pg.evaluate(BT_FALSO);
     await pg.click('[data-nfterm]'); await pg.waitForSelector('#dlg2[open] #tmprev');
