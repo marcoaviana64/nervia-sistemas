@@ -4626,6 +4626,80 @@ select pg_temp.erro2($$update fin_ajustes set motivo = 'x'$$, 'somente inclusão
 select pg_temp.erro2($$select _fin_carga('{"custos":[]}')$$, 'já há custos', 'financeiro: carga só com o app vazio');
 select pg_temp.ok((select count(distinct acao) >= 9 from auditoria where acao like 'financeiro_%'), 'financeiro: ações gravadas na auditoria');
 
+-- ---------------------------------------------------------------- Financeiro 1.1: extrato (OFX) e conciliação
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.ok((select count(*) = 0 from fin_extrato) and (select count(*) = 0 from fin_unidades), 'fin extrato: cliente não lê o extrato');
+select pg_temp.erro2($$select fin_extrato_importar('{"conta_id":1,"linhas":[{"data":"2026-11-10","valor":-1,"chave":"x"}]}')$$, 'equipe Nervia', 'fin extrato: cliente não importa');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select set_config('fin.x1', fin_lancamento_salvar(jsonb_build_object('tipo', 'pagar', 'descricao', 'Claude', 'vencimento', '2026-11-09', 'valor', 129.90,
+  'conta_id', current_setting('fin.nu')::bigint))::text, false);
+select set_config('fin.x2', fin_lancamento_salvar(jsonb_build_object('tipo', 'receber', 'descricao', 'Venda avulsa', 'vencimento', '2026-11-12', 'valor', 500))::text, false);
+select set_config('fin.imp1', fin_extrato_importar(jsonb_build_object('conta_id', current_setting('fin.nu')::bigint, 'arquivo', 'nubank-nov.ofx',
+  'saldo_final', 4238.10, 'saldo_data', '2026-11-30', 'ctr_conta', 'nubank', 'linhas', jsonb_build_array(
+  jsonb_build_object('data', '2026-11-10', 'valor', -129.90, 'descricao', 'Compra no débito - Claude.ai', 'fitid', 'F1', 'chave', 'k|1'),
+  jsonb_build_object('data', '2026-11-11', 'valor', -12, 'descricao', 'Tarifa', 'fitid', 'F2', 'chave', 'k|2'),
+  jsonb_build_object('data', '2026-11-12', 'valor', 500, 'descricao', 'Pix recebido Fulano', 'fitid', 'F3', 'chave', 'k|3', 'ctr_chave', 'nubank|2026-11-12|500.00|pix recebido fulano|1'),
+  jsonb_build_object('data', '2026-11-20', 'valor', -120, 'descricao', 'Pix Marco', 'fitid', 'F4', 'chave', 'k|4'),
+  jsonb_build_object('data', '2026-11-21', 'valor', -7.5, 'descricao', 'Estorno duplicado', 'fitid', 'F5', 'chave', 'k|5')))) ->> 'novos', false);
+select pg_temp.ok(current_setting('fin.imp1') = '5' and (select count(*) = 5 from fin_extrato), 'fin extrato: importa entradas e saídas');
+select pg_temp.ok((select ctr_extrato_id is not null from fin_extrato where fitid = 'F3')
+  and exists (select 1 from ctr_extrato where chave = 'nubank|2026-11-12|500.00|pix recebido fulano|1' and empresa_id = current_setting('ctr.nervia')::bigint)
+  and (select count(*) = 1 from fin_extrato where ctr_extrato_id is not null), 'fin extrato: a entrada da conta dos contratos vai também para o extrato do Contratos');
+select pg_temp.ok((fin_extrato_importar(jsonb_build_object('conta_id', current_setting('fin.nu')::bigint, 'arquivo', 'de novo', 'linhas', jsonb_build_array(
+  jsonb_build_object('data', '2026-11-10', 'valor', -129.90, 'descricao', 'texto diferente', 'fitid', 'F1', 'chave', 'outra'),
+  jsonb_build_object('data', '2026-11-11', 'valor', -12, 'descricao', 'Tarifa', 'chave', 'k|2')))) ->> 'repetidos') = '2'
+  and (select count(*) = 5 from fin_extrato), 'fin extrato: importar de novo não duplica (FITID ou chave)');
+select pg_temp.ok((select saldo_final = 4238.10 and saldo_app is not null and novos = 5 from fin_extrato_importacoes where arquivo = 'nubank-nov.ofx'), 'fin extrato: guarda o saldo do banco e o do app');
+-- ligar a uma conta a pagar em aberto = baixa com data, valor e conta do banco
+select pg_temp.erro2($$select fin_extrato_ligar((select id from fin_extrato where fitid = 'F1'), current_setting('fin.x2')::bigint)$$, 'conta a pagar', 'fin extrato: saída só com conta a pagar');
+select pg_temp.erro2($$select fin_extrato_ligar((select id from fin_extrato where fitid = 'F2'), current_setting('fin.x1')::bigint)$$, 'observação', 'fin extrato: valor diferente exige observação');
+select fin_extrato_ligar((select id from fin_extrato where fitid = 'F1'), current_setting('fin.x1')::bigint);
+select pg_temp.ok((select pago_em = '2026-11-10' and valor_pago = 129.90 and conta_pago_id = current_setting('fin.nu')::bigint from fin_lancamentos where id = current_setting('fin.x1')::bigint)
+  and (select vinculo = 'baixa' from fin_extrato where fitid = 'F1'), 'fin extrato: ligar dá a baixa com a data do banco');
+select pg_temp.erro2($$select fin_extrato_ligar((select id from fin_extrato where fitid = 'F1'), current_setting('fin.x1')::bigint)$$, 'já foi conferida', 'fin extrato: linha conferida não liga de novo');
+-- lançar o que não estava previsto
+select fin_extrato_lancar((select id from fin_extrato where fitid = 'F2'), jsonb_build_object('descricao', 'Tarifa do banco', 'categoria_id', (select id from fin_categorias where nome = 'Bancos e tarifas')));
+select pg_temp.ok((select l.pago_em = '2026-11-11' and l.valor_pago = 12 and l.tipo = 'pagar' and e.vinculo = 'lancado' from fin_extrato e join fin_lancamentos l on l.id = e.lancamento_id where e.fitid = 'F2'),
+  'fin extrato: lançar cria a despesa já paga');
+-- entrada avulsa ligada ao recebimento previsto
+select fin_extrato_ligar((select id from fin_extrato where fitid = 'F3'), current_setting('fin.x2')::bigint);
+select pg_temp.ok((select pago_em = '2026-11-12' from fin_lancamentos where id = current_setting('fin.x2')::bigint), 'fin extrato: entrada dá baixa no recebimento avulso');
+-- transferência para o cartão pessoal (reembolso ao Marco)
+select set_config('fin.sc', (select saldo::text from fin_saldos() where conta_id = current_setting('fin.cartao')::bigint), false);
+select fin_extrato_transferir((select id from fin_extrato where fitid = 'F4'), current_setting('fin.cartao')::bigint);
+select pg_temp.ok((select saldo from fin_saldos() where conta_id = current_setting('fin.cartao')::bigint) = current_setting('fin.sc')::numeric + 120
+  and (select vinculo = 'transferencia' from fin_extrato where fitid = 'F4'), 'fin extrato: Pix ao Marco vira transferência para o cartão pessoal');
+-- ignorar e desfazer
+select pg_temp.erro2($$select fin_extrato_ignorar((select id from fin_extrato where fitid = 'F5'), 'x')$$, 'motivo', 'fin extrato: ignorar exige motivo');
+select fin_extrato_ignorar((select id from fin_extrato where fitid = 'F5'), 'estornado no mesmo dia');
+select fin_extrato_desfazer((select id from fin_extrato where fitid = 'F5'), 'era um gasto real');
+select pg_temp.ok((select vinculo = '' and ignorado_motivo = '' from fin_extrato where fitid = 'F5'), 'fin extrato: desfazer o "não conta"');
+select fin_extrato_desfazer((select id from fin_extrato where fitid = 'F2'), 'categoria errada');
+select pg_temp.ok((select vinculo = '' from fin_extrato where fitid = 'F2')
+  and exists (select 1 from fin_lancamentos where descricao = 'Tarifa do banco' and cancelado_em is not null and pago_em is null), 'fin extrato: desfazer o lançado cancela o lançamento');
+select fin_extrato_desfazer((select id from fin_extrato where fitid = 'F4'), 'não era reembolso');
+select pg_temp.ok((select saldo from fin_saldos() where conta_id = current_setting('fin.cartao')::bigint) = current_setting('fin.sc')::numeric, 'fin extrato: desfazer a transferência criada a cancela');
+-- baixa desfeita pela ficha do lançamento solta a linha do extrato
+select fin_lancamento_desfazer(current_setting('fin.x1')::bigint, 'paguei no cartão, não no banco');
+select pg_temp.ok((select vinculo = '' and lancamento_id is null from fin_extrato where fitid = 'F1'), 'fin extrato: desfazer a baixa na ficha devolve a linha para "a conferir"');
+-- já baixado à mão na mesma conta: só liga
+select fin_lancamento_pagar(current_setting('fin.x1')::bigint, '2026-11-09', 129.90, current_setting('fin.nu')::bigint);
+select fin_extrato_ligar((select id from fin_extrato where fitid = 'F1'), current_setting('fin.x1')::bigint);
+select pg_temp.ok((select vinculo = 'ligado' from fin_extrato where fitid = 'F1') and (select pago_em = '2026-11-09' from fin_lancamentos where id = current_setting('fin.x1')::bigint),
+  'fin extrato: lançamento já pago é só ligado (a data da baixa fica)');
+select pg_temp.erro2($$select fin_extrato_contratos((select id from fin_extrato where fitid = 'F2'), array[1]::bigint[])$$, 'extrato do Contratos', 'fin extrato: saída não vai para o Contratos');
+-- unidades cobradas
+select pg_temp.erro2($$select fin_unidades_salvar('notas', -1)$$, 'quantidade', 'fin unidades: quantidade não negativa');
+select fin_unidades_salvar('notas', 3, 'Linum, Itaipu e Nervia');
+select fin_unidades_salvar('notas', 4);
+select pg_temp.ok((select quantidade = 4 and obs = 'Linum, Itaipu e Nervia' from fin_unidades where item_id = 'notas'), 'fin unidades: grava a quantidade cobrada');
+reset role;
+select pg_temp.erro2($$delete from fin_extrato$$, 'Não se apaga', 'fin extrato: linha do extrato não se apaga');
+select pg_temp.erro2($$update fin_extrato_importacoes set novos = 0$$, 'somente inclusão', 'fin extrato: importação é somente inclusão');
+select pg_temp.ok((select count(distinct acao) = 7 from auditoria where acao in ('financeiro_extrato_importado', 'financeiro_extrato_ligado', 'financeiro_extrato_lancado',
+  'financeiro_extrato_transferencia', 'financeiro_extrato_ignorado', 'financeiro_extrato_desfeito', 'financeiro_unidades_alteradas')), 'fin extrato: auditoria de cada ação');
+
 -- ---------------------------------------------------------------- linum 2.70: Gerencial → Contas a pagar
 reset role; set role authenticated;
 select pg_temp.como('00000000-0000-0000-0000-00000000000b');

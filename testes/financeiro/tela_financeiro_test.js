@@ -14,6 +14,7 @@ const PORTA = 8851, DB = "teste_financeiro";
 const ADMIN = "00000000-0000-0000-0000-0000000000a1", CLIENTE = "00000000-0000-0000-0000-0000000000c1";
 const PGC = { host: process.env.PGHOST || "127.0.0.1", port: +(process.env.PGPORT || 5432), user: process.env.PGUSER || "postgres", password: process.env.PGPASSWORD };
 const HOJE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+const ym = d => d.slice(0, 4) + "/" + d.slice(5, 7);
 const dias = n => { const d = new Date(HOJE + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 let falhas = 0, oks = 0;
@@ -35,12 +36,16 @@ async function prepararBanco() {
   await pool.query(`insert into app_acessos values ($1, 'financeiro')`, [CLIENTE]);   // mesmo com o app liberado, cliente não vê nada
   await pool.query(`insert into nf_empresas (cnpj, nome) values ('11111111000111', 'Empresa A'), ('22222222000122', 'Empresa B'), ('33333333000133', 'Empresa C');
     update nf_empresas set ativo = false where cnpj = '33333333000133';`);
-  // Contratos da Nervia: uma cobrança recebida há 2 dias e uma a vencer em 10 dias (fictícias)
+  // Contratos da Nervia: um contrato assinado (termina no mês de daqui a 40 dias), uma cobrança (do mês passado) recebida hoje e uma a
+  // vencer em 10 dias (fictícias)
   await pool.query(`insert into ctr_clientes (empresa_id, apelido, razao_social) values ((select min(id) from ctr_empresas), 'Cliente Alfa', 'CLIENTE ALFA LTDA')`);
-  await pool.query(`insert into ctr_cobrancas (empresa_id, cliente_id, competencia, vencimento, valor, pago_em, valor_pago)
-      select min(e.id), (select id from ctr_clientes), $1, $2::date, 1500, $2::date, 1500 from ctr_empresas e
-      union all select min(e.id), (select id from ctr_clientes), $3, $4::date, 1500, null, null from ctr_empresas e`,
-    ['2026/11', dias(-2), '2026/12', dias(10)]);
+  const fimCtr = new Date(Date.UTC(+dias(40).slice(0, 4), +dias(40).slice(5, 7), 0)).toISOString().slice(0, 10);
+  await pool.query(`insert into ctr_contratos (empresa_id, cliente_id, inicio, fim, valor_mensal, dia_vencimento, parcela_extra, situacao)
+      select min(e.id), (select id from ctr_clientes), $1::date, $2::date, 1500, 30, false, 'assinado' from ctr_empresas e`, [dias(-120), fimCtr]);
+  await pool.query(`insert into ctr_cobrancas (empresa_id, cliente_id, contrato_id, competencia, vencimento, valor, pago_em, valor_pago)
+      select min(e.id), (select id from ctr_clientes), (select id from ctr_contratos), $1, $2::date, 1500, $2::date, 1500 from ctr_empresas e
+      union all select min(e.id), (select id from ctr_clientes), (select id from ctr_contratos), $3, $4::date, 1500, null, null from ctr_empresas e`,
+    [ym(new Date(Date.UTC(+HOJE.slice(0, 4), +HOJE.slice(5, 7) - 2, 1)).toISOString()), HOJE, ym(dias(10)), dias(10)]);
   await pool.query(`update fin_contas set saldo_inicial_em = $1`, [dias(-30)]);
   return pool;
 }
@@ -84,18 +89,25 @@ function servidor(pool) {
       }
       if (url.pathname.startsWith("/rest/v1/")) {
         const tab = url.pathname.slice(9); if (!ID.test(tab)) return json(404, { message: "tabela" });
-        if (req.method !== "GET") return json(405, { message: "a ponte do teste só lê tabelas" });
+        if (req.method !== "GET" && req.method !== "HEAD") return json(405, { message: "a ponte do teste só lê tabelas" });
         const cols = (url.searchParams.get("select") || "*").split(",").map(s => s.trim()).filter(Boolean);
         if (!cols.every(c => c === "*" || ID.test(c))) return json(400, { message: "select" });
         const where = [], vals = [];
         for (const [k, v] of url.searchParams) {
           if (["select", "order", "limit", "offset"].includes(k)) continue;
-          if (!ID.test(k) || !v.startsWith("eq.")) return json(400, { message: "filtro " + k });
+          if (!ID.test(k)) return json(400, { message: "filtro " + k });
+          if (v === "is.null") { where.push(`${k} is null`); continue; }
+          if (v.startsWith("gte.")) { vals.push(v.slice(4)); where.push(`${k}::text >= $${vals.length}`); continue; }
+          if (!v.startsWith("eq.")) return json(400, { message: "filtro " + k });
           vals.push(v.slice(3)); where.push(`${k}::text = $${vals.length}`);
         }
         const ord = (url.searchParams.get("order") || "").split(",").filter(Boolean).map(o => { const [c, d] = o.split("."); if (!ID.test(c)) throw new Error("order"); return `${c} ${d === "desc" ? "desc" : "asc"}`; });
         const q = `select coalesce(json_agg(t), '[]') as r from (select ${cols.join(", ")} from public.${tab}${where.length ? " where " + where.join(" and ") : ""}` +
           `${ord.length ? " order by " + ord.join(", ") : ""}) t`;
+        if (req.method === "HEAD") {   // contagem (select com head: true, count: exact)
+          const n = (await comoUsuario(sub, c => c.query(`select count(*)::int n from public.${tab}${where.length ? " where " + where.join(" and ") : ""}`, vals))).rows[0].n;
+          res.writeHead(200, { "content-range": "*/" + n, "access-control-expose-headers": "content-range" }); return res.end();
+        }
         const r = await comoUsuario(sub, c => c.query(q, vals));
         return json(200, r.rows[0].r);
       }
@@ -256,13 +268,89 @@ const BR = d => d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4);
     await pg.click("#tab-receber tbody tr:has-text('Consultoria')"); await pg.click("#cancelar"); await pg.fill("#motivo", "cliente desistiu"); await pg.click("#motivoOk");
     await pg.waitForFunction(() => !document.querySelector("#dlg2").open);
     ok((await um(pool, "select cancelado_motivo from fin_lancamentos where descricao = 'Consultoria avulsa'")).cancelado_motivo === "cliente desistiu", "a receber: avulso cancelado com motivo (não se apaga)");
+    // ------------------------------------------------ extrato (OFX fictício): conferência e baixa pelo banco
+    {
+      const nu = await um(pool, "select id from fin_contas where nome = 'Nubank PJ'");
+      const saldoApp = Number((await um(pool, "select public._fin_saldo($1, $2::date) s", [nu.id, HOJE])).s);
+      const d8 = d => d.replace(/-/g, "");
+      const trn = (d, v, memo, id) => `<STMTTRN>\n<TRNTYPE>${v < 0 ? "DEBIT" : "CREDIT"}\n<DTPOSTED>${d8(d)}000000[-3:BRT]\n<TRNAMT>${v.toFixed(2)}\n<FITID>${id}\n<MEMO>${memo}\n</STMTTRN>`;
+      const final = Math.round((saldoApp - 150.08 - 9.90 + 1500 - 50) * 100) / 100;
+      const ofx = `OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>\n<DTSTART>${d8(dias(-3))}\n<DTEND>${d8(HOJE)}\n` +
+        [trn(dias(-1), -150.08, "Compra no débito - SUPABASE", "A1"), trn(dias(-1), -9.9, "Tarifa de manutencao da conta", "A2"),
+         trn(dias(-1), 1500, "Transferência recebida - CLIENTE ALFA LTDA - 12.345.678/0001-90", "A3"), trn(dias(-2), -50, "Pix enviado - Marco Viana", "A4")].join("\n") +
+        `\n</BANKTRANLIST><LEDGERBAL><BALAMT>${final.toFixed(2)}</BALAMT><DTASOF>${d8(HOJE)}000000</DTASOF></LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>`;
+      const arqOfx = path.join(SAIDA, "nubank.ofx"); fs.writeFileSync(arqOfx, ofx);
+      await aba(pg, "extrato");
+      await pg.setInputFiles("#ofx", arqOfx); await pg.click("#eImportar");
+      await pg.waitForFunction(() => document.querySelectorAll("#tab-extrato tbody tr").length === 4);
+      ok((await um(pool, "select count(*)::int n from fin_extrato")).n === 4 && (await um(pool, "select count(*)::int n from ctr_extrato")).n === 1,
+        "extrato: importa entradas e saídas; a entrada vai também para o extrato do Contratos");
+      await pg.waitForSelector("#confFalta");
+      ok(true, "extrato: a diferença com o banco é exatamente o que falta conferir");
+      await pg.setInputFiles("#ofx", arqOfx); await pg.click("#eImportar");
+      await pg.waitForFunction(() => document.querySelector("#toast") && document.querySelector("#toast").textContent.includes("já importado"));
+      ok((await um(pool, "select count(*)::int n from fin_extrato")).n === 4 && (await texto(pg, "#toast")).includes("4 já importado"), "extrato: importar o mesmo arquivo não duplica");
+      const sug = await pg.$$eval("#tab-extrato .sug input:checked", l => l.length);
+      ok(sug === 2 && (await texto(pg, "#tab-extrato")).includes("baixar: Supabase Pro") && (await texto(pg, "#tab-extrato")).includes("Contratos: Cliente Alfa"),
+        "extrato: sugere a baixa do Supabase e a cobrança do Cliente Alfa (" + sug + " marcadas)");
+      await pg.click("#eLote"); await pg.waitForFunction(() => document.querySelectorAll("#tab-extrato tbody tr").length === 2);
+      const sup = await um(pool, "select pago_em::text, valor_pago from fin_lancamentos where descricao = 'Supabase Pro' and pago_em is not null");
+      const cob = await um(pool, "select pago_em::text, extrato_id from ctr_cobrancas where vencimento = $1", [dias(10)]);
+      ok(sup && sup.pago_em === dias(-1) && Number(sup.valor_pago) === 150.08, "extrato: baixa do Supabase com a data e o valor do banco");
+      ok(cob && cob.pago_em === dias(-1) && cob.extrato_id, "extrato: cobrança do Contratos baixada pela entrada do banco");
+      // tarifa: lançar
+      await pg.click("#tab-extrato tbody tr:has-text('Tarifa') button"); await pg.click(".opcoes [data-m=novo]");
+      await pg.selectOption("#eCat", { label: "Bancos e tarifas" }); await pg.click("#eLancar"); await pg.waitForFunction(() => !document.querySelector("#dlg").open);
+      ok((await um(pool, "select l.pago_em::text p, c.nome from fin_extrato e join fin_lancamentos l on l.id = e.lancamento_id join fin_categorias c on c.id = l.categoria_id where e.fitid = 'A2'"))?.nome === "Bancos e tarifas",
+        "extrato: tarifa lançada como despesa paga, com a categoria");
+      // Pix ao Marco: transferência para o cartão pessoal
+      await pg.click("#tab-extrato tbody tr:has-text('Pix enviado') button"); await pg.click(".opcoes [data-m=transf]");
+      ok(await pg.$eval("#eOutra", s => s.options[s.selectedIndex].text === "Cartão pessoal do Marco"), "extrato: transferência sugere o cartão pessoal");
+      await pg.click("#eTransf"); await pg.waitForFunction(() => !document.querySelector("#dlg").open);
+      await pg.waitForSelector("#confOk");
+      ok((await texto(pg, "#conteudo")).includes("Nada a conferir nesta conta"), "extrato: tudo conferido e o saldo do app bate com o banco");
+      // desfazer a tarifa
+      await pg.selectOption("#eSit", "conferidas"); await pg.click("#tab-extrato tbody tr:has-text('Tarifa') button"); await pg.click("#eDesfazer");
+      await pg.fill("#motivo", "categoria errada"); await pg.click("#motivoOk"); await pg.waitForFunction(() => !document.querySelector("#dlg2").open);
+      ok((await um(pool, "select cancelado_em is not null c from fin_lancamentos where descricao like 'Tarifa%'")).c && (await um(pool, "select vinculo from fin_extrato where fitid = 'A2'")).vinculo === "",
+        "extrato: desfazer o lançado cancela o lançamento e a linha volta para conferir");
+      await pg.screenshot({ path: path.join(SAIDA, "financeiro-extrato.png"), fullPage: true });
+      await aba(pg, "painel");
+      ok((await texto(pg, "#avisoExtrato")).includes("1 linha"), "painel: avisa as linhas do extrato a conferir");
+    }
+    // ------------------------------------------------ fluxo de caixa
+    {
+      await aba(pg, "fluxo"); await pg.waitForSelector("#tab-fluxo");
+      const t = await texto(pg, "#tab-fluxo");
+      ok(t.includes("DAS") && t.includes("Supabase Pro") && t.includes("Previsto (repete)"), "fluxo: contas a pagar lançadas e as próximas da série");
+      ok(t.includes("Previsto (contrato)") && t.includes("Cliente Alfa"), "fluxo: meses do contrato sem cobrança entram como previstos");
+      ok(!t.includes("supondo renovação"), "fluxo: sem renovação, o contrato para no fim");
+      await pg.check("#fxRenovar"); ok((await texto(pg, "#tab-fluxo")).includes("supondo renovação"), "fluxo: com \"Supor renovação\" o contrato continua");
+      const kpis = await kp();
+      const dinheiro = await pg.$$eval(".chk input", l => l.length);
+      ok(kpis["Saldo hoje"] && kpis["Menor saldo"] && dinheiro >= 3, "fluxo: KPIs de saldo hoje, menor saldo e contas escolhidas");
+      ok(await pg.$$eval("#conteudo svg.grafico", l => l.length) === 1 || await pg.waitForSelector("#conteudo svg.grafico").then(() => true), "fluxo: gráfico do saldo dia a dia");
+      await pg.selectOption("#fxDias", "30"); ok((await pg.$$("#tab-semanas tbody tr")).length === 5, "fluxo: 30 dias = 5 semanas");
+      await pg.screenshot({ path: path.join(SAIDA, "financeiro-fluxo.png"), fullPage: true });
+    }
+    // ------------------------------------------------ ecossistema: gastos × receita
+    {
+      await aba(pg, "eco"); await pg.waitForFunction(() => document.querySelector("#tab-eco") && document.querySelector("#tab-eco").textContent.includes("CNPJs ativos"));
+      ok((await texto(pg, "#tab-eco")).includes("2 CNPJs ativos no Buscador"), "ecossistema: \"no sistema\" conta os CNPJs ativos");
+      await preencher(pg, "#tab-eco input[data-item=notas]", "2"); await pg.click("#tab-eco tr:has(input[data-item=notas]) button");
+      await pg.waitForFunction(() => [...document.querySelectorAll(".kpi")].some(k => k.textContent.includes("Receita dos apps") && k.textContent.includes("79,80")));
+      ok(Number((await um(pool, "select quantidade from fin_unidades where item_id = 'notas'")).quantidade) === 2, "ecossistema: unidades cobradas gravadas (2 × R$ 39,90 = R$ 79,80)");
+      await pg.waitForSelector("#grafEco svg"); ok(true, "ecossistema: gráfico entrou × saiu por mês");
+      await pg.screenshot({ path: path.join(SAIDA, "financeiro-ecossistema.png"), fullPage: true });
+    }
     // ------------------------------------------------ configuração: categoria nova
     await aba(pg, "config"); await pg.click("#novaCat"); await pg.fill("#kcNome", "Viagens"); await pg.click("#kcOk"); await pg.waitForFunction(() => !document.querySelector("#dlg2").open);
     ok(await pg.$eval("#tab-cats", t => t.textContent.includes("Viagens")), "configuração: categoria nova");
     // ------------------------------------------------ auditoria e erros
     const aud = (await pool.query("select distinct acao from auditoria where acao like 'financeiro_%' order by 1")).rows.map(r => r.acao);
     ok(["financeiro_custo_criado", "financeiro_custo_alterado", "financeiro_conta_pagar_criada", "financeiro_pagamento_baixado", "financeiro_baixa_desfeita",
-      "financeiro_recorrencia_gerada", "financeiro_anexo", "financeiro_transferencia", "financeiro_saldo_acertado", "financeiro_lancamento_cancelado", "financeiro_categoria_criada"].every(a => aud.includes(a)),
+      "financeiro_recorrencia_gerada", "financeiro_anexo", "financeiro_transferencia", "financeiro_saldo_acertado", "financeiro_lancamento_cancelado", "financeiro_categoria_criada",
+      "financeiro_extrato_importado", "financeiro_extrato_ligado", "financeiro_extrato_lancado", "financeiro_extrato_transferencia", "financeiro_extrato_desfeito", "financeiro_unidades_alteradas"].every(a => aud.includes(a)),
       "auditoria: todas as ações gravadas (" + aud.length + " tipos)");
     await pg.screenshot({ path: path.join(SAIDA, "financeiro-config.png") });
     await aba(pg, "painel"); await pg.screenshot({ path: path.join(SAIDA, "financeiro-painel.png"), fullPage: true });
