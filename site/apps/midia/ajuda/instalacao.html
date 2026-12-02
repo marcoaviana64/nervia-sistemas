@@ -74,6 +74,7 @@ pre.cmd{font:12.5px/1.45 ui-monospace,Consolas,monospace;background:#f3f5f8;bord
       <pre class="cmd">adb pair 192.168.0.45:PORTA_DO_PAREAMENTO</pre>
       <p>Depois, a porta da tela principal da Depuração sem fio (é outra):</p>
       <pre class="cmd">adb connect 192.168.0.45:PORTA_PRINCIPAL</pre>
+      <p>Se o <code>connect</code> falhar, confira com <code>adb devices</code>: em muitas TVs o notebook já conecta sozinho logo depois do <code>pair</code> (aparece um nome como <code>adb-…-_adb-tls-connect._tcp</code>). A conexão cai quando a TV desliga: ligue de novo e repita o <code>pair</code> se preciso.</p>
     </div>
   </div>
   <p>Na TV aparece <b>"Permitir depuração?"</b>: marque <i>Sempre permitir deste computador</i> e aceite.</p>
@@ -101,7 +102,12 @@ pre.cmd{font:12.5px/1.45 ui-monospace,Consolas,monospace;background:#f3f5f8;bord
 
   <h2 id="pronta">4. Deixar a TV pronta para o dia a dia</h2>
   <ol>
-    <li>Na TV, desligar o <b>protetor de tela / tela ambiente</b> e o <b>desligamento automático</b> (em <i>Configurações → Sistema → Energia e economia</i> ou <i>Tela</i>; no Google TV, <i>Configurações → Sistema → Modo ambiente</i>; o nome muda por fabricante). Com o app 1.8 ou mais novo, ligar a TV pelo controle já volta sozinho para o Mídia Indoor em poucos segundos.</li>
+    <li>Na TV, desligar o <b>protetor de tela / tela ambiente</b> e o <b>desligamento automático</b> (em <i>Configurações → Sistema → Energia e economia</i> ou <i>Tela</i>; no Google TV, <i>Configurações → Sistema → Modo ambiente</i>; o nome muda por fabricante). Com o app 1.12 ou mais novo, ligar a TV pelo controle já volta sozinho para o Mídia Indoor em poucos segundos (o app fica com um serviço leve sempre ativo; se alguém sair do app com a TV ligada, ele volta em até 3 minutos).</li>
+    <li>Se o modo ambiente ou um "protetor" com fotos continuar aparecendo por cima do app, desligue pelo notebook:
+      <pre class="cmd">adb shell pm disable-user --user 0 com.google.android.apps.tv.dreamx</pre>
+      (modo ambiente do Google TV) e, em TV de loja com <b>modo demonstração</b> (ex.: TCL, imagens de frutas/paisagens), desligue no menu <i>Modo demonstração</i> e também:
+      <pre class="cmd">adb shell pm disable-user --user 0 fusion.android.tv.demo</pre>
+      Para descobrir o que está por cima: <code>adb shell dumpsys activity activities | findstr ResumedActivity</code>.</li>
     <li>Testar o reinício. A TV desliga e liga sozinha, e o app tem de <b>abrir sozinho</b> e voltar a passar:
       <pre class="cmd">adb reboot</pre></li>
     <li>Ao final, <b>desligar a Depuração por rede / sem fio</b> nas Opções do desenvolvedor. Ligada, qualquer um na rede do cliente consegue controlar a TV. Para atualizar o app depois, religue só durante a atualização.</li>
