@@ -30,7 +30,7 @@ const XML = '<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.po
   '<emit><CNPJ>46469501000112</CNPJ><xNome>LINUM ROUPAS DE LINHO LTDA</xNome><xFant>LINUM</xFant><enderEmit><xLgr>Rua Teste</xLgr><nro>10</nro><xBairro>Ipanema</xBairro><xMun>Rio de Janeiro</xMun><UF>RJ</UF></enderEmit><IE>12345678</IE></emit>' +
   '<dest><CPF>12345678909</CPF></dest>' +
   '<det nItem="1"><prod><cProd>A25</cProd><xProd>NOTA FISCAL EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL</xProd><uCom>UN</uCom><qCom>1.0000</qCom><vUnCom>849.0000000000</vUnCom><vProd>849.00</vProd></prod></det>' +
-  '<total><ICMSTot><vProd>849.00</vProd><vDesc>0.00</vDesc><vNF>849.00</vNF><vTotTrib>286.40</vTotTrib></ICMSTot></total>' +
+  '<total><ICMSTot><vProd>949.00</vProd><vDesc>100.00</vDesc><vNF>849.00</vNF><vTotTrib>286.40</vTotTrib></ICMSTot></total>' +
   '<pag><detPag><tPag>17</tPag><vPag>49.00</vPag></detPag><detPag><tPag>03</tPag><vPag>800.00</vPag></detPag></pag><infAdic><infCpl>Venda nº 5 - Loja Ipanema</infCpl></infAdic></infNFe>' +
   '<infNFeSupl><qrCode>https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode?p=' + CHAVE + '|3|2</qrCode><urlChave>www.fazenda.rj.gov.br/nfce/consulta</urlChave></infNFeSupl></NFe>' +
   '<protNFe versao="4.00"><infProt><chNFe>' + CHAVE + '</chNFe><dhRecbto>2026-12-01T15:30:05-03:00</dhRecbto><nProt>333260000000001</nProt><cStat>100</cStat></infProt></protNFe></nfeProc>';
@@ -260,6 +260,7 @@ async function abrirBoleta(pg, id) {
     ok(t.includes('Pix') && t.includes('Cartão de crédito') && t.includes('849,00') && t.includes('123.456.789-09') && t.includes('333260000000001'), 'DANFE: pagamentos, total, CPF e protocolo');
     ok((await pop.locator('img').getAttribute('src')).startsWith('data:image'), 'DANFE com a imagem do QR Code');
     ok(t.includes('Tributos totais incidentes (Lei Federal 12.741/2012)') && t.includes('286,40'), '2.75 DANFE: tributos aproximados (Lei 12.741)');
+    ok(/Valor total R\$\s*949,00/.test(t) && /Desconto R\$\s*100,00/.test(t), '2.76 DANFE: valor total e desconto da NOTA (não da 1ª peça)');
     ok((await pg.evaluate(() => window.__qr)).endsWith(CHAVE + '|3|2'), 'QR Code com a URL da SEFAZ e a chave (versão 3)');
     if (SAIDA) await pop.screenshot({ path: path.join(SAIDA, 'nfce_danfe.png'), fullPage: true });
     await pop.close();
@@ -271,6 +272,7 @@ async function abrirBoleta(pg, id) {
     ok(pv.includes('Pix') && pv.includes('Cartão de crédito') && pv.includes('849,00') && pv.includes('123.456.789-09') && pv.includes('333260000000001'), '2.74 térmica: pagamentos, total, CPF e protocolo');
     ok(await pg.locator('#tmprev img').count() === 1, '2.74 térmica: prévia com o QR Code');
     ok(pv.includes('12.741/2012') && pv.includes('286,40'), '2.75 térmica: tributos aproximados');
+    ok(/Valor total R\$\s+949,00/.test(pv) && /Desconto R\$\s+100,00/.test(pv), '2.76 térmica: valor total e desconto da NOTA');
     ok(!(await pg.locator('#tmprev').innerText()).split('\n').some(l => l.length > 48), '2.74 térmica: nenhuma linha passa de 48 colunas');
     await print(pg, 'nfce_termica');
     await pg.click('#tmimp'); await pg.waitForFunction(() => /Impresso/.test(document.getElementById('tmimp').textContent), null, { timeout: 5000 }).catch(() => {});
