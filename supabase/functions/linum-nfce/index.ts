@@ -114,6 +114,9 @@ servir(async (req, quem) => {
 
     let m: N.NFCeMontada, nfe: string;
     const dhEmi = N.dhBrasilia();
+    // 2.80: crédito de troca/devolução usado na venda = desconto; a nota sai só da diferença paga
+    const cr = N.creditoComoDesconto(Number(v.desconto ?? 0), Number(v.credito_usado ?? 0),
+      ((v.pagamentos ?? []) as J[]).map((x) => ({ forma: String(x.forma), valor: Number(x.valor) })));
     try {
       m = N.montarInfNFe({
         ambiente: amb, serie: Number(nf.serie), numero: Number(nf.numero), cnf: String(nf.cnf), dhEmi,
@@ -123,10 +126,10 @@ servir(async (req, quem) => {
           quantidade: Number(i.quantidade), preco_tabela: Number(i.preco_tabela), valor_total: Number(i.valor_total), revenda: !!i.revenda,
           ibpt: i.ibpt ? { federal: Number(i.ibpt.federal), estadual: Number(i.ibpt.estadual), municipal: Number(i.ibpt.municipal) } : null })),
         ibpt: p.ibpt ? { fonte: String(p.ibpt.fonte ?? ""), chave: String(p.ibpt.chave ?? ""), versao: String(p.ibpt.versao ?? "") } : null,
-        desconto_geral: Number(v.desconto ?? 0),
-        pagamentos: ((v.pagamentos ?? []) as J[]).map((x) => ({ forma: String(x.forma), valor: Number(x.valor) })),
+        desconto_geral: cr.desconto_geral,
+        pagamentos: cr.pagamentos,
         resp_tec: null,   // responsável técnico (infRespTec): só se o RJ exigir (rejeição 972) — aí entra com o telefone real da Nervia
-        info_adicional: [nf.obs_nota, `Venda nº ${v.id}`, v.loja ? `Loja ${v.loja}` : "", cfg.info_adicional].filter(Boolean).join(" - "),   // obs_nota sai na nota; obs_interna nunca
+        info_adicional: [nf.obs_nota, `Venda nº ${v.id}`, v.loja ? `Loja ${v.loja}` : "", cr.texto, cfg.info_adicional].filter(Boolean).join(" - "),   // obs_nota sai na nota; obs_interna nunca
       });
       nfe = await N.assinarNFe(g, m);
     } catch (e) {

@@ -163,6 +163,19 @@ export function tributos(d: DadosNFCe, rat = ratear(d.itens, d.desconto_geral)) 
 }
 const brl = (n: number) => v2(n).replace(".", ",");
 
+/** Venda com crédito de troca/devolução (2.80, decisão do Marco): a peça devolvida já teve nota na compra original, então a nota
+ *  sai só da diferença paga — o crédito usado vira DESCONTO (soma ao desconto geral) e o pagamento "crédito em loja" sai da nota.
+ *  Venda paga inteira com crédito não tem nota (recusada antes, no banco). */
+export function creditoComoDesconto(descontoGeral: number, creditoUsado: number, pagamentos: PagVenda[]) {
+  const cred = Math.max(0, cent(creditoUsado || 0));
+  if (!cred) return { desconto_geral: descontoGeral, pagamentos, texto: "" };
+  return {
+    desconto_geral: (cent(descontoGeral || 0) + cred) / 100,
+    pagamentos: pagamentos.filter((p) => p.forma !== "credito_loja"),
+    texto: `Desconto de R$ ${v2(cred / 100).replace(".", ",")} referente a credito de troca/devolucao (peca ja faturada na compra original)`,
+  };
+}
+
 // ------------------------------------------------------------------ montagem
 export interface NFCeMontada { chave: string; infNFe: string; vNF: number; qrCode: string; urlChave: string; vTotTrib: number | null }
 

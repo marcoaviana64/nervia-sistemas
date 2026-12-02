@@ -273,6 +273,15 @@ async function abrirBoleta(pg, id) {
     ok((await pg.locator('.vrow[data-v="5"] td').first().innerText()).includes('NF teste') && !(await pg.locator('.vrow[data-v="6"] td').first().innerText()).includes('NF'),
       '2.77: lista de vendas marca a venda com nota autorizada (NF teste em homologação)');
     await abrirBoleta(pg, 5);
+    // 2.80: venda paga com crédito de troca não emite nota
+    await pg.evaluate(() => { window.__S.vendas.find(v => v.id === 6).credito_usado = 849; });
+    await abrirBoleta(pg, 6);
+    ok((await pg.locator('#vnfce').innerText()).includes('paga inteira com crédito') && await pg.locator('#nfemitir').count() === 0, '2.80: venda paga inteira com crédito de troca não mostra Emitir NFC-e');
+    await pg.evaluate(() => { window.__S.vendas.find(v => v.id === 6).credito_usado = 300; });
+    await abrirBoleta(pg, 6);
+    ok((await pg.locator('#vnfce').innerText()).replace(/\u00a0/g, ' ').includes('só da diferença paga (R$ 549,00)') && await pg.locator('#nfemitir').count() === 1, '2.80: paga em parte com crédito: emite, só da diferença');
+    await pg.evaluate(() => { window.__S.vendas.find(v => v.id === 6).credito_usado = 0; });
+    await abrirBoleta(pg, 5);
     { const v2 = await pagina(ctx, 'vendedora'); await v2.pg.evaluate(n => { window.__S.nfce = n; }, await pg.evaluate(() => window.__S.nfce)); await vendas(v2.pg);
       ok((await v2.pg.locator('.vrow[data-v="5"] td').first().innerText()).includes('NF teste'), '2.78: a vendedora também vê a etiqueta NF na venda dela');
       await v2.pg.close(); }
