@@ -254,13 +254,14 @@
     <li>Na aba <b>Vendas</b>, clique em <b>+ Troca / devolução</b>. Escolha a <b>loja</b>: a peça devolvida volta ao estoque dessa loja.</li>
     <li><b>Peça que a cliente devolve</b>: em <b>Venda do sistema</b>, digite o número da venda (Nº na lista de vendas), clique em <b>Buscar venda</b> e em <b>Devolver</b> na peça. O valor é o <b>líquido</b> que a cliente pagou pela peça (com a promoção, o desconto da peça e a parte dela no desconto geral da venda), e cada peça só pode ser devolvida uma vez. Se a compra foi antes do sistema, use <b>Compra antiga</b>: busque a peça e informe o valor.</li>
     <li><b>Cliente</b>: vem da venda; na compra antiga, busque ou cadastre. Sem a cliente não há crédito.</li>
+    <li><b>Peça que a pessoa ganhou de presente</b>: marque <b>Foi presente</b>. A tela tira quem comprou e pede quem trouxe a peça: busque ou clique em <b>+ Novo cliente</b> e cadastre nome e telefone. O crédito fica na conta dela, que passa a ser <b>possível cliente</b> ("Ganhou de presente"), com o contato registrado no histórico e o próximo contato marcado para daqui a 7 dias. Quem comprou não muda. É uma chance de conquistar uma cliente nova.</li>
     <li><b>O que fazer com o valor</b>: <b>Crédito na conta da cliente</b> (padrão) ou, se combinado, devolver em dinheiro, Pix ou estorno no cartão.</li>
     <li>Clique em <b>Registrar devolução</b>. Ela aparece em <b>Trocas e devoluções do período</b> (Nº T…). A comissão da venda original não muda.</li>
     <li>Se a cliente vai levar outra peça agora, clique em <b>Nova venda usando o crédito</b>: a venda abre com a cliente e o crédito marcado. Adicione as peças; o sistema mostra <b>A pagar agora</b> (total menos o crédito) e o <b>Valor da nota fiscal</b>. Escolha a forma de pagamento da diferença e registre.</li>
     <li>Em qualquer venda, ao escolher uma cliente com saldo aparece <b>Usar o crédito da cliente</b>. Dá para usar só uma parte (escreva o valor). O que não for usado continua na conta.</li>
     <li><b>Nota fiscal</b> (preparado para quando a Nervia emitir): a peça devolvida já teve nota na primeira compra, então a nota da nova venda é só do valor pago a mais (total − crédito). A boleta mostra esse valor.</li>
     <li><b>Comissão</b>: na venda com crédito, a comissão é só sobre o valor pago a mais (o crédito veio de uma venda que já teve comissão).</li>
-    <li>Na aba <b>Clientes</b>, quem tem saldo aparece com a etiqueta <b>crédito R$ …</b>; na ficha, <b>Crédito na conta</b> mostra o saldo e o <b>extrato</b> (devoluções, uso em vendas, cancelamentos, ajustes). O <b>Dono</b> pode <b>Ajustar crédito</b> com motivo, por exemplo para lançar um vale-troca de papel.</li>
+    <li>Na aba <b>Clientes</b>, quem tem saldo aparece com a etiqueta <b>crédito R$ …</b>; na ficha, <b>Crédito na conta</b> mostra o saldo e o <b>extrato</b> (devoluções, uso em vendas, cancelamentos, ajustes). O <b>Dono</b> pode <b>Ajustar crédito</b> com motivo, por exemplo para lançar um vale-troca de papel, e <b>Transferir crédito</b> para outra cliente (por exemplo, um presente trocado em que o crédito ficou com quem comprou): escolha ou cadastre quem recebe, o valor e o motivo. A transferência aparece no extrato das duas.</li>
     <li>Só o <b>Dono</b> cancela: <b>cancelar a devolução</b> tira o crédito da conta e a peça sai de novo do estoque (não dá se a cliente já usou o crédito: cancele antes a venda que usou); <b>cancelar a venda</b> que usou crédito devolve o crédito para a conta.</li>
   </ol>
 
@@ -425,6 +426,27 @@
   <p>Em <b>Lançamentos</b>, marque um ou vários e clique em <b>Classificar marcados</b>. Marque <b>Criar regra</b> para que os próximos extratos com o mesmo trecho (o CPF/CNPJ é o mais seguro) já venham classificados. As regras ficam em Importar extratos → Regras de classificação (editar, desativar, excluir). Um Pix do Itaú para a sócia é <b>Transferência Interna</b> só quando o mesmo valor chega no Nubank; sem retorno, é <b>Retirada</b>.</p>
   <p><b>+ Fora do banco</b>: para o que não passa pelo extrato (ex.: a sócia pagou uma conta da Linum com dinheiro dela = classe Aportes). <b>Excluir</b> (clique no lançamento) só com motivo, por exemplo uma transferência que falhou e foi estornada. Tudo fica no registro de auditoria.</p>
 
+  <h2 id="nfce">7a1b. Nota fiscal da venda (NFC-e) (Dono)</h2>
+  <p>A nota fiscal de consumidor sai da própria venda: abra a venda (aba Vendas) e use o quadro <b>Nota fiscal (NFC-e)</b>. Por enquanto só a Dona e a equipe Nervia emitem, e o sistema começa no ambiente de <b>homologação</b> (teste da SEFAZ, sem valor fiscal). A troca para <b>produção</b> é feita em Configurar NFC-e, depois dos testes e da conferência do contador.</p>
+  <ol>
+    <li>Antes da primeira nota: <b>Configurar NFC-e</b> → preencha inscrição estadual, razão social e endereço da loja, confira CFOP, CSOSN e a série (tem de ser diferente da série usada no outro sistema) e clique em <b>Testar conexão com a SEFAZ</b>.</li>
+    <li>Cada peça da venda precisa ter a <b>classificação tributária (NCM)</b> no cadastro (Produtos → Editar peça). Sem ela, o sistema avisa quais peças faltam e não gasta número.</li>
+    <li>Na venda, informe o <b>CPF</b> só se a cliente pedir (a nota pode sair sem nenhum dado da cliente; venda de R$ 10.000 ou mais sem CPF pede confirmação, porque a regra geral exige o CPF). Se quiser, escreva a <b>Observação na nota</b> (sai impressa) e a <b>Observação interna</b> (só a Linum vê; dá para editar depois em "editar"). Clique em <b>Emitir NFC-e</b>. Autorizada, aparecem o número, o protocolo e os botões <b>Imprimir na térmica</b> (a nota com o QR Code na impressora térmica por Bluetooth, na mesma janela do extrato: escolha “YY0808” na primeira vez; também tem “Imprimir pelo navegador (80 mm)”), <b>DANFE (página)</b> e <b>XML</b>.</li>
+    <li>Recusada: a mensagem da SEFAZ aparece com o código; corrija (cadastro, configuração) e clique em <b>Tentar de novo</b>, que usa o mesmo número. Sem resposta da SEFAZ: clique em <b>Consultar na SEFAZ</b> ou tente de novo; o sistema confere antes se a nota já tinha sido autorizada.</li>
+    <li><b>Cancelar</b>: só nota autorizada, com motivo de 15 letras ou mais; a SEFAZ só aceita logo depois da emissão. Cancelada, a venda pode ter outra nota.</li>
+    <li><b>Inutilizar número</b>: quando uma nota recusada ou sem resposta NÃO vai mais sair com aquele número, clique em <b>Inutilizar número</b> na própria nota (ou em Configurar NFC-e → Inutilizar números) e escreva o motivo (15 letras ou mais). O sistema confere antes na SEFAZ se a nota não chegou a ser autorizada. Depois, a venda pode emitir de novo com outro número. Número pulado sem nota no sistema: Configurar NFC-e → <b>Inutilizar faixa na SEFAZ</b> (do nº, até o nº, série e motivo). Regra geral: inutilizar até o dia 10 do mês seguinte. Não se desfaz.</li>
+  </ol>
+  <h3>Tributos aproximados (tabela do IBPT)</h3>
+  <p>A Lei 12.741/2012 manda a nota mostrar o valor aproximado dos impostos. O sistema calcula com a tabela do IBPT e imprime na nota "Trib aprox R$ … Federal, R$ … Estadual e R$ … Municipal" e a linha "Tributos totais incidentes".</p>
+  <ol>
+    <li>Entre no site do IBPT (<b>deolhonoimposto.ibpt.org.br</b>), faça o cadastro, inclua a empresa pelo <b>CNPJ da Linum</b> e peça a tabela. O link chega por e-mail e aparece no site.</li>
+    <li>Descompacte e guarde o arquivo do RJ (<b>TabelaIBPTaxRJ…csv</b>).</li>
+    <li>No Linum: venda → <b>Configurar NFC-e</b> → <b>Tributos aproximados</b> → escolha o arquivo → <b>Importar tabela do IBPT</b>. Aparecem a versão, a validade e quantos NCMs vieram.</li>
+    <li>A tabela vale um semestre: quando aparecer "vence em … dias" ou "vencida", baixe a nova e importe de novo.</li>
+  </ol>
+  <p>Em produção a nota não sai sem a tabela. Em homologação (testes), sem tabela a nota sai sem os tributos.</p>
+  <p><b>Venda com crédito de troca/devolução:</b> a peça devolvida já teve nota na compra original. Se a venda foi paga <b>inteira</b> com o crédito, não se emite nota (o quadro avisa). Se a cliente pagou uma diferença, a nota sai <b>só da diferença</b>: o crédito entra como desconto. Devolução com nota ainda é feita à mão. Tudo fica no registro de auditoria.</p>
+
   <h2 id="horarios">7a2. Horário de trabalho (Dono)</h2>
   <p>Cada pessoa da equipe só consegue abrir o Sistema Linum no horário de trabalho dela, de qualquer aparelho. Fora dele nada abre: nem estoque, nem vendas, nem clientes, e a tentativa fica registrada na auditoria com o endereço (IP) de onde veio. O Dono não tem restrição.</p>
   <ol>
@@ -495,6 +517,15 @@
   <h2 id="problemas">8. Mensagens e o que fazer</h2>
   <table>
     <tr><th>Mensagem</th><th>O que fazer</th></tr>
+    <tr><td>Peças sem NCM (classifique em Produtos → Editar peça → Classificação tributária)</td><td>NFC-e: abra cada peça listada e escolha a classificação; depois emita de novo.</td></tr>
+    <tr><td>Configuração da NFC-e incompleta: falta …</td><td>NFC-e: Configurar NFC-e e preencha o campo indicado.</td></tr>
+    <tr><td>SEFAZ recusou: (código) …</td><td>NFC-e: a mensagem diz o que está errado (cadastro ou configuração). Corrija e clique em Tentar de novo. Se não entender, mande o código à Nervia.</td></tr>
+    <tr><td>Para emitir em produção, importe a tabela do IBPT</td><td>NFC-e: Configurar NFC-e → Tributos aproximados → importe o arquivo do RJ baixado no site do IBPT.</td></tr>
+    <tr><td>A tabela do IBPT importada não tem o NCM …</td><td>NFC-e: a classificação da peça tem um NCM que a tabela não tem. Confira a classificação (Produtos → Editar peça) ou importe a tabela nova.</td></tr>
+    <tr><td>Este arquivo é a tabela do SP; escolha a do RJ</td><td>Tributos aproximados: o arquivo é de outro estado. Escolha o TabelaIBPTaxRJ….</td></tr>
+    <tr><td>A nota estava autorizada na SEFAZ: não foi inutilizada</td><td>Inutilizar número: a nota tinha sido autorizada; ela passa a aparecer como autorizada. Nada a fazer.</td></tr>
+    <tr><td>SEFAZ recusou a inutilização: (código) …</td><td>Inutilizar: confira série e números (não podem ter nota autorizada). Se não entender, mande o código à Nervia.</td></tr>
+    <tr><td>A SEFAZ não respondeu</td><td>NFC-e: espere um pouco e clique em Tentar de novo (ou Consultar na SEFAZ). Aos domingos de 7h às 9h a SEFAZ pode estar em manutenção.</td></tr>
     <tr><td>Entre na Área do Cliente para ver o estoque</td><td>A sessão expirou: entre de novo em nervia.com.br/cliente.</td></tr>
     <tr><td>Não foi possível gerar o PDF: não foi possível carregar o gerador de PDF</td><td>Etiquetas: o gerador vem da internet. Confira a conexão e clique de novo em Gerar PDF.</td></tr>
     <tr><td>O código de barras só pode ter letras sem acento, números e símbolos simples</td><td>Etiqueta à mão: tire acentos e "ç" do código, ou deixe o código em branco.</td></tr>

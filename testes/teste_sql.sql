@@ -4679,6 +4679,220 @@ select pg_temp.ok((select count(distinct acao) = 6 from auditoria where acao lik
 set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
 select lin_ger_pagar_importar('{"origem":"nfe","contas":[{"chave":"nfe|EMI|1","fornecedor":"Linho Emissão","documento":"9","parcela":"1/1","vencimento":"2026-12-20","valor":10,"emissao":"2026-11-20"}]}');
 select pg_temp.ok((select emissao = '2026-11-20' from lin_ger_pagar where chave = 'nfe|EMI|1'), 'linum pagar 2.71: grava a emissão da NF');
+
+-- ======================================================== Linum 2.72: NFC-e (homologação primeiro)
+reset role;
+create temp table nfce_ids as select (select max(id) from lin_vendas where cancelada_em is null
+  and exists (select 1 from lin_venda_itens i where i.venda_id = lin_vendas.id and i.variante_id is not null)) as venda;
+grant select on nfce_ids to authenticated;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000c', (select venda from nfce_ids), '')$$, 'Somente o Dono', 'nfce: vendedora não emite');
+update lin_produtos set classificacao_id = null where id in (select va.produto_id from lin_venda_itens i join lin_variantes va on va.id = i.variante_id where i.venda_id = (select venda from nfce_ids));
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '')$$, 'sem NCM', 'nfce: peça sem NCM recusada antes de reservar número');
+select pg_temp.ok((select proximo_homolog = 1 from lin_nfce_config), 'nfce: recusa não gasta número');
+update lin_produtos set classificacao_id = (select id from lin_classificacoes where length(ncm) = 8 order by ordem limit 1)
+  where id in (select va.produto_id from lin_venda_itens i join lin_variantes va on va.id = i.variante_id where i.venda_id = (select venda from nfce_ids));
+update lin_venda_itens set variante_id = (select variante_id from lin_venda_itens where venda_id = (select venda from nfce_ids) and variante_id is not null limit 1)
+  where venda_id = (select venda from nfce_ids) and variante_id is null;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '123')$$, '11 dígitos', 'nfce: CPF errado');
+create temp table nfce_p as select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '123.456.789-09') as j;
+select pg_temp.ok((select (j #>> '{nfce,numero}')::int = 1 and (j #>> '{nfce,serie}')::int = 2 and (j #>> '{nfce,ambiente}')::int = 2
+  and length(j #>> '{nfce,cnf}') = 8 and j #>> '{nfce,dest_cpf}' = '12345678909' and jsonb_array_length(j -> 'itens') > 0
+  and (j #>> '{itens,0,ncm}') ~ '^\d{8}$' from nfce_p), 'nfce: reserva o nº 1 da série 2 em homologação, com itens e NCM');
+select pg_temp.ok((select proximo_homolog = 2 and proximo_producao = 1 from lin_nfce_config), 'nfce: próximo número de homologação sobe; produção não');
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{nfce,numero}')::int = 1), 'nfce: tentativa sem resposta usa o mesmo número');
+select pg_temp.ok((select tentativas = 2 and cnf = (select j #>> '{nfce,cnf}' from nfce_p) from lin_nfce where venda_id = (select venda from nfce_ids)), 'nfce: mesmo cNF na nova tentativa');
+select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from lin_nfce where venda_id = (select venda from nfce_ids)),
+  '{"situacao":"rejeitada","cstat":"778","xmotivo":"Rejeição: NCM inexistente","chave":"33261246469501000112650020000000011123456789"}');
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{nfce,anterior}') = 'rejeitada'), 'nfce: rejeitada tenta de novo com o mesmo número');
+select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from lin_nfce where venda_id = (select venda from nfce_ids)),
+  '{"situacao":"autorizada","cstat":"100","xmotivo":"Autorizado o uso da NF-e","protocolo":"333260000000001","chave":"33261246469501000112650020000000011123456789","xml":"<nfeProc/>","valor":"10"}');
+select pg_temp.ok((select situacao = 'autorizada' and protocolo = '333260000000001' and autorizada_em is not null from lin_nfce where venda_id = (select venda from nfce_ids)), 'nfce: grava a autorização');
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '')$$, 'já tem NFC-e autorizada', 'nfce: não emite duas vezes a mesma venda');
+select pg_temp.erro2($$select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from lin_nfce where venda_id = (select venda from nfce_ids)), '{"situacao":"rejeitada"}')$$, 'já autorizada', 'nfce: autorizada não volta a rejeitada');
+select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from lin_nfce where venda_id = (select venda from nfce_ids)),
+  '{"situacao":"cancelada","protocolo":"333260000000002","motivo":"Cliente pediu com outro CPF"}');
+select pg_temp.ok((select situacao = 'cancelada' and cancel_protocolo = '333260000000002' from lin_nfce where venda_id = (select venda from nfce_ids)), 'nfce: grava o cancelamento');
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{nfce,numero}')::int = 2), 'nfce: depois de cancelada, nova nota com o número seguinte');
+select pg_temp.erro2('delete from lin_nfce', 'não se apaga', 'nfce: nota não se apaga');
+select pg_temp.ok((select count(distinct acao) = 3 from auditoria where acao in ('linum_nfce_rejeitada', 'linum_nfce_autorizada', 'linum_nfce_cancelada')), 'nfce: auditoria de rejeição, autorização e cancelamento');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.ok((select count(*) = 2 from lin_nfce), 'nfce: Dono vê as notas');
+select pg_temp.erro2($$select lin_nfce_config_salvar('{"proximo_homolog":1}')$$, 'não pode voltar', 'nfce: número não volta para trás');
+select pg_temp.erro2($$select lin_nfce_config_salvar('{"ambiente":1}')$$, 'preencha IE', 'nfce: produção exige IE e endereço');
+select pg_temp.erro2($$select lin_nfce_config_salvar('{"uf":"SP"}')$$, 'só sai pelo RJ', 'nfce: só RJ');
+select lin_nfce_config_salvar('{"ie":"12.345.678","razao":"LINUM ROUPAS DE LINHO LTDA","logradouro":"Rua Teste","numero":"10","bairro":"Ipanema","cep":"22410-000"}');
+select pg_temp.ok((select ie = '12345678' and cep = '22410000' and ambiente = 2 from lin_nfce_config), 'nfce: Dono salva a configuração (só dígitos)');
+select pg_temp.erro2('update lin_nfce_config set ambiente = 1', 'permission', 'nfce: tela não altera a configuração direto');
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', 1, '')$$, 'permission', 'nfce: tela não chama a função da emissão');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select count(*) = 0 from lin_nfce) and (select count(*) = 0 from lin_nfce_config), 'nfce: vendedora não vê notas nem configuração');
+select pg_temp.erro2($$select lin_nfce_config_salvar('{"ie":"1"}')$$, 'Somente o Dono', 'nfce: vendedora não configura');
+reset role;
+select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'linum_nfce_config'), 'nfce: auditoria da configuração');
+-- 2.73: observações
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '', '  Troca em   30 dias ', 'cliente pediu por WhatsApp')
+  #>> '{nfce,obs_nota}') = 'Troca em 30 dias'), 'nfce 2.73: observação na nota vai para a função (espaços limpos)');
+select pg_temp.ok((select obs_interna = 'cliente pediu por WhatsApp' from lin_nfce where venda_id = (select venda from nfce_ids) and situacao <> 'cancelada'), 'nfce 2.73: observação interna gravada');
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{nfce,numero}') is not null), 'nfce 2.73: chamada antiga (3 argumentos) continua valendo');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select lin_nfce_obs_salvar((select max(id) from lin_nfce), 'levou a nota impressa');
+select pg_temp.ok((select obs_interna = 'levou a nota impressa' from lin_nfce where id = (select max(id) from lin_nfce)), 'nfce 2.73: Dono edita a observação interna');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select lin_nfce_obs_salvar(1, 'x')$$, 'Somente o Dono', 'nfce 2.73: vendedora não edita a observação');
+reset role;
+select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'linum_nfce_obs'), 'nfce 2.73: auditoria da observação interna');
+-- 2.73: CFOP produção própria × revenda
+select pg_temp.ok((select bool_and(revenda) from lin_classificacoes where tipo_peca ilike 'Bolsa%' or tipo_peca ilike 'Bijuteria%')
+  and (select not bool_or(revenda) from lin_classificacoes where grupo like 'Feminino%'), 'nfce cfop: bolsa e bijuteria = revenda; roupas = produção própria');
+select pg_temp.ok((select cfop = '5101' and cfop_revenda = '5102' from lin_nfce_config), 'nfce cfop: produção própria 5101 e revenda 5102');
+update lin_produtos set classificacao_id = (select id from lin_classificacoes where tipo_peca ilike 'Bolsa%' order by ordem limit 1)
+  where id = (select va.produto_id from lin_venda_itens i join lin_variantes va on va.id = i.variante_id where i.venda_id = (select venda from nfce_ids) limit 1);
+select pg_temp.ok((select bool_or((x->>'revenda')::boolean) from jsonb_array_elements(_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') -> 'itens') x),
+  'nfce cfop: peça com classificação de revenda vai marcada para a nota');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.erro2($$select lin_nfce_config_salvar('{"cfop_revenda":"6102"}')$$, 'começando por 5', 'nfce cfop: só CFOP de venda dentro do estado');
+select lin_nfce_config_salvar('{"cfop_revenda":"5405"}');
+select pg_temp.ok((select cfop_revenda = '5405' from lin_nfce_config), 'nfce cfop: Dono troca o CFOP de revenda');
+reset role;
+-- ======================================================== Linum 2.75: tributos aproximados (IBPT) e inutilização
+select pg_temp.ok((select j -> 'ibpt' = 'null'::jsonb and j #> '{itens,0,ibpt}' = 'null'::jsonb
+  from (select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') j) x), 'nfce ibpt: homologação sem tabela sai sem os tributos');
+update lin_nfce_config set ambiente = 1;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '')$$, 'importe a tabela do IBPT', 'nfce ibpt: produção exige a tabela');
+select pg_temp.ok((select proximo_producao = 1 from lin_nfce_config), 'nfce ibpt: recusa não gasta número de produção');
+update lin_nfce_config set ambiente = 2;
+create temp table ibpt_linhas as select jsonb_agg(jsonb_build_array(g::text, '', 'Produto ' || g, 13.45, 15.45, 20, 0)) as l from generate_series(10000000, 10000149) g;
+grant select on ibpt_linhas to authenticated;
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.erro2($$select lin_ibpt_importar(jsonb_build_object('uf','SP','chave','A1','vigencia_inicio','2026-11-01','vigencia_fim','2027-04-30','linhas',(select l from ibpt_linhas)))$$, 'tem de ser a do RJ', 'nfce ibpt: só a tabela do RJ');
+select pg_temp.erro2($$select lin_ibpt_importar('{"uf":"RJ","chave":"A1","vigencia_inicio":"2026-11-01","vigencia_fim":"2027-04-30","linhas":[["62063000","","x",1,1,1,0]]}')$$, 'poucas linhas', 'nfce ibpt: arquivo com poucas linhas recusado');
+select pg_temp.erro2($$select lin_ibpt_importar(jsonb_build_object('uf','RJ','chave','','vigencia_inicio','2026-11-01','vigencia_fim','2027-04-30','linhas',(select l from ibpt_linhas)))$$, 'sem a chave', 'nfce ibpt: exige a chave do IBPT');
+select pg_temp.ok((select jsonb_array_length(lin_ibpt_importar(jsonb_build_object('uf','RJ','versao','26.2.A','chave','A1B2C3','fonte','IBPT/empresometro.com.br',
+  'vigencia_inicio','2026-11-01','vigencia_fim','2027-04-30','linhas',(select l from ibpt_linhas))) -> 'ncm_sem_aliquota') > 0), 'nfce ibpt: importa e avisa os NCMs das peças que a tabela não tem');
+select pg_temp.ok((select count(*) = 150 from lin_ibpt), 'nfce ibpt: Dono vê a tabela importada');
+reset role;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '')$$, 'não tem o NCM', 'nfce ibpt: NCM fora da tabela recusado antes de enviar');
+insert into ibpt_linhas select jsonb_agg(jsonb_build_array(regexp_replace(ncm, '\D', '', 'g'), '', 'Roupa', 13.45, 15.45, 20, 0))
+  from (select distinct ncm from lin_classificacoes where length(regexp_replace(ncm, '\D', '', 'g')) = 8) n;
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select lin_ibpt_importar(jsonb_build_object('uf','RJ','versao','26.2.B','chave','A1B2C3','fonte','IBPT/empresometro.com.br','vigencia_inicio','2026-11-01',
+  'vigencia_fim','2027-04-30','linhas',(select jsonb_agg(e) from ibpt_linhas, jsonb_array_elements(l) e)));
+reset role;
+select pg_temp.ok((select j #>> '{ibpt,chave}' = 'A1B2C3' and j #>> '{ibpt,versao}' = '26.2.B' and (j #>> '{itens,0,ibpt,federal}')::numeric = 13.45
+  and (j #>> '{itens,0,ibpt,estadual}')::numeric = 20
+  from (select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') j) x), 'nfce ibpt: peças levam as alíquotas e a chave da tabela');
+update lin_nfce_config set origem = '1';
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{itens,0,ibpt,federal}')::numeric = 15.45),
+  'nfce ibpt: mercadoria importada usa a alíquota federal de importados');
+update lin_nfce_config set origem = '0';
+select pg_temp.ok((select count(*) = 2 from auditoria where acao = 'linum_ibpt_importado'), 'nfce ibpt: auditoria da importação');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c'); set role authenticated;
+select pg_temp.ok((select count(*) = 0 from lin_ibpt), 'nfce ibpt: vendedora não vê a tabela');
+select pg_temp.erro2($$select lin_ibpt_importar('{}')$$, 'Somente o Dono', 'nfce ibpt: vendedora não importa');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, 50, 50, 'motivo comprido o bastante')$$, 'permission', 'nfce inut: tela não chama a reserva da inutilização');
+reset role;
+-- inutilização da nota recusada
+create temp table inut_n as select id, numero from lin_nfce where venda_id = (select venda from nfce_ids) and situacao = 'enviando';
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), null, null, null, 'Nota recusada pela SEFAZ no teste')$$, 'sendo enviada', 'nfce inut: nota ainda enviando não inutiliza');
+select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), '{"situacao":"rejeitada","cstat":"778","xmotivo":"teste"}');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000c', (select id from inut_n), null, null, null, 'Nota recusada pela SEFAZ no teste')$$, 'Somente o Dono', 'nfce inut: vendedora não inutiliza');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), null, null, null, 'curta')$$, '15 caracteres', 'nfce inut: justificativa com 15 caracteres');
+create temp table inut_p as select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), null, null, null, '  Nota   recusada pela SEFAZ no teste') j;
+select pg_temp.ok((select (j #>> '{inut,ini}')::int = (select numero from inut_n) and (j #>> '{inut,fim}')::int = (select numero from inut_n)
+  and j #>> '{inut,motivo}' = 'Nota recusada pela SEFAZ no teste' from inut_p), 'nfce inut: pedido com o número da nota recusada');
+select _lin_nfce_inut_gravar('00000000-0000-0000-0000-00000000000b', (select (j #>> '{inut,id}')::bigint from inut_p), '{"situacao":"homologada","cstat":"102","protocolo":"333260000000009","xml":"<procInutNFe/>"}');
+select pg_temp.ok((select situacao = 'inutilizada' and inut_id is not null from lin_nfce where id = (select id from inut_n)), 'nfce inut: nota fica inutilizada');
+select pg_temp.erro2($$select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), '{"situacao":"autorizada"}')$$, 'inutilizado', 'nfce inut: número inutilizado não vira nota');
+select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{nfce,numero}')::int > (select numero from inut_n)),
+  'nfce inut: a venda emite de novo com outro número');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', (select id from inut_n), null, null, null, 'Nota recusada pela SEFAZ de novo')$$, 'recusada ou sem resposta', 'nfce inut: inutilizada não inutiliza de novo');
+-- faixa sem nota no sistema
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, 1, 3, 'Faixa com notas do sistema dentro')$$, 'Há nota do sistema', 'nfce inut: faixa com nota do sistema recusada');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, 500, 501, 'Faixa longe do próximo número')$$, 'passa muito', 'nfce inut: faixa longe do próximo número recusada');
+create temp table inut_prox as select proximo_homolog as p from lin_nfce_config;
+create temp table inut_f as select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, (select p from inut_prox), (select p + 2 from inut_prox), 'Números pulados por engano no teste') j;
+select pg_temp.ok((select proximo_homolog = (select p + 3 from inut_prox) from lin_nfce_config), 'nfce inut: faixa que alcança o próximo número reserva os números');
+select _lin_nfce_inut_gravar('00000000-0000-0000-0000-00000000000b', (select (j #>> '{inut,id}')::bigint from inut_f), '{"situacao":"rejeitada","cstat":"241","xmotivo":"teste"}');
+create temp table inut_f2 as select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, (select p from inut_prox), (select p + 2 from inut_prox), 'Números pulados por engano no teste') j;
+select pg_temp.ok((select count(*) = 1 from inut_f2), 'nfce inut: recusada pode pedir de novo');
+select _lin_nfce_inut_gravar('00000000-0000-0000-0000-00000000000b', (select (j #>> '{inut,id}')::bigint from inut_f2), '{"situacao":"homologada","cstat":"102","protocolo":"333260000000010"}');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, (select p + 1 from inut_prox), (select p + 1 from inut_prox), 'Número já inutilizado antes')$$, 'já foi inutilizada', 'nfce inut: não inutiliza duas vezes');
+select pg_temp.erro2($$select _lin_nfce_inut_gravar('00000000-0000-0000-0000-00000000000b', (select (j #>> '{inut,id}')::bigint from inut_f2), '{"situacao":"rejeitada"}')$$, 'já homologada', 'nfce inut: homologada não muda');
+select pg_temp.erro2('delete from lin_nfce_inut', 'não se apaga', 'nfce inut: pedido de inutilização não se apaga');
+select pg_temp.ok((select count(*) = 2 from auditoria where acao = 'linum_nfce_inutilizada') and (select count(*) = 1 from auditoria where acao = 'linum_nfce_inutilizacao_recusada'),
+  'nfce inut: auditoria das inutilizações e da recusa');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.ok((select count(*) = 3 from lin_nfce_inut), 'nfce inut: Dono vê os pedidos');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select count(*) = 0 from lin_nfce_inut), 'nfce inut: vendedora não vê os pedidos');
+reset role;
+-- ======================================================== Linum 2.78: etiqueta NF na lista de vendas (toda a equipe)
+select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from lin_nfce where venda_id = (select venda from nfce_ids) and situacao = 'enviando'),
+  '{"situacao":"autorizada","cstat":"100","protocolo":"333260000000011"}');
+create temp table nf_outra as select max(id) as venda from lin_vendas where id <> (select venda from nfce_ids);
+grant select on nf_outra to authenticated;
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.ok((select count(*) = 1 from lin_vendas_com_nf(array[(select venda from nfce_ids), (select venda from nf_outra)])),
+  'nfce 2.78: Dono vê qual venda tem NF (só a que tem)');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select count(*) from lin_vendas_com_nf(array[(select venda from nfce_ids)])) =
+  (select count(*) from lin_vendas where id = (select venda from nfce_ids)), 'nfce 2.78: vendedora vê a marca só nas vendas que ela vê');
+select pg_temp.ok((select count(*) = 0 from lin_nfce), 'nfce 2.78: vendedora continua sem ler as notas');
+reset role;
+select pg_temp.erro2($$set role anon; select * from lin_vendas_com_nf(array[1::bigint])$$, 'permission', 'nfce 2.78: sem login não consulta');
+reset role;
+-- ======================================================== Linum 2.79: troca de presente e transferência de crédito
+insert into lin_clientes (id, nome, telefone, criado_nome) values ('c0000000-0000-0000-0000-0000000000a1', 'Compradora Presente', '21900000001', 't'),
+  ('c0000000-0000-0000-0000-0000000000a2', 'Ganhou Presente', '21900000002', 't');
+insert into lin_trocas (loja_id, atendente_id, atendente_nome, cliente_id, venda_id, valor_devolvido, diferenca, devolucao_forma, criado_por)
+select v.loja_id, '00000000-0000-0000-0000-00000000000c', 'Vendedora', 'c0000000-0000-0000-0000-0000000000a2', v.id, 100, -100, 'credito_loja', '00000000-0000-0000-0000-00000000000c'
+from lin_vendas v where v.id = (select venda from nfce_ids);
+create temp table pres as select max(id) as t from lin_trocas; grant select on pres to authenticated;
+insert into lin_troca_itens (troca_id, tipo, variante_id, referencia, descricao, cor, tamanho, quantidade, valor_unitario, valor_total)
+select (select t from pres), 'devolvida', i.variante_id, i.referencia, i.descricao, i.cor, i.tamanho, 1, 100, 100 from lin_venda_itens i where i.venda_id = (select venda from nfce_ids) limit 1;
+insert into lin_creditos (cliente_id, tipo, valor, troca_id, observacao) values ('c0000000-0000-0000-0000-0000000000a2', 'devolucao', 100, (select t from pres), 'teste');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.erro2($$select lin_troca_presente((select t from pres))$$, 'Só quem registrou', 'linum 2.79: outra pessoa não marca o presente');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select lin_troca_presente((select t from pres));
+select lin_troca_presente((select t from pres));
+reset role;
+select pg_temp.ok((select origem = 'Ganhou de presente' and situacao = 'possivel' and proximo_contato = (now() at time zone 'America/Sao_Paulo')::date + 7
+   from lin_clientes where id = 'c0000000-0000-0000-0000-0000000000a2')
+  and (select count(*) = 1 from lin_contatos where cliente_id = 'c0000000-0000-0000-0000-0000000000a2' and texto like '%ganhou de presente (troca T%')
+  and (select count(*) = 1 from auditoria where acao = 'linum_troca_presente'),
+  'linum 2.79: presente vira possível cliente com contato (uma vez só, mesmo chamando duas vezes) e auditoria');
+-- transferência
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 10, 'teste de transf')$$, 'Somente o Dono', 'linum 2.79: só o Dono transfere crédito');
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.erro2($$select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 150, 'teste de transf')$$, 'tem só R$ 100,00', 'linum 2.79: não transfere mais que o saldo');
+select pg_temp.erro2($$select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a2', 10, 'teste de transf')$$, 'outra pessoa', 'linum 2.79: não transfere para a mesma cliente');
+select pg_temp.erro2($$select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 10, 'x')$$, 'motivo', 'linum 2.79: transferência exige motivo');
+select pg_temp.ok((select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 60, 'presente trocado') = 60), 'linum 2.79: devolve o saldo de quem recebe');
+select pg_temp.ok((select lin_credito_transferir('c0000000-0000-0000-0000-0000000000a2', 'c0000000-0000-0000-0000-0000000000a1', 40, 'resto do presente') = 100), 'linum 2.79: pode transferir em partes (o índice de operação não barra)');
+reset role;
+select pg_temp.ok(public.lin_cliente_saldo('c0000000-0000-0000-0000-0000000000a2') = 0 and public.lin_cliente_saldo('c0000000-0000-0000-0000-0000000000a1') = 100
+  and (select count(*) = 4 from lin_creditos where tipo = 'transferencia') and (select count(*) = 2 from auditoria where acao = 'linum_credito_transferido'),
+  'linum 2.79: saldos certos, extrato das duas e auditoria');
+-- ======================================================== Linum 2.80: venda com crédito de troca não emite NFC-e
+-- a1 (Compradora Presente) tem R$ 100 de crédito (2.79): venda de R$ 100 paga inteira com crédito e outra com parte
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+create temp table vcred as select lin_venda_registrar(jsonb_build_object('loja_id', (select loja_id from lin_vendas where id = (select venda from nfce_ids)),
+  'cliente_id', 'c0000000-0000-0000-0000-0000000000a1',
+  'itens', jsonb_build_array(jsonb_build_object('variante_id', (select variante_id from lin_venda_itens where venda_id = (select venda from nfce_ids) limit 1), 'quantidade', 1, 'valor_unitario', 100)),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'credito_loja', 'valor', 60), jsonb_build_object('forma', 'pix', 'valor', 40)))) as parte,
+  null::bigint as inteira;
+update vcred set inteira = lin_venda_registrar(jsonb_build_object('loja_id', (select loja_id from lin_vendas where id = (select venda from nfce_ids)),
+  'cliente_id', 'c0000000-0000-0000-0000-0000000000a1',
+  'itens', jsonb_build_array(jsonb_build_object('variante_id', (select variante_id from lin_venda_itens where venda_id = (select venda from nfce_ids) limit 1), 'quantidade', 1, 'valor_unitario', 40)),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'credito_loja', 'valor', 40))));
+reset role;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select inteira from vcred), '')$$,
+  'paga inteira com crédito', 'nfce 2.80: venda paga inteira com crédito de troca/devolução não emite nota');
+select pg_temp.ok((select (j #>> '{venda,credito_usado}')::numeric = 60 and (j #>> '{venda,valor_total}')::numeric = 100
+  from (select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select parte from vcred), '') j) x),
+  'nfce 2.80: paga em parte com crédito: emite e a função recebe o crédito usado (vira desconto na nota)');
 reset role;
 reset request.jwt.claim.sub;
 -- ---------------------------------------------------------------- Buscador 1.11 / Painel 1.3: leves (totais no servidor)

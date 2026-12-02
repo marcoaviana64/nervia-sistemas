@@ -23,6 +23,7 @@
 <script src="gerencial-pagar.js"></script>
 <script src="/moeda.js"></script>
 <script src="termica.js"></script>
+<script src="nfce.js"></script>
 <script src="promocoes.js"></script>
 <script src="inicio.js"></script>
 <style>
@@ -1044,11 +1045,15 @@ function periodoPadrao() {
 async function telaVendas() {
   periodoPadrao();
   $("tela").innerHTML = '<div class="card">Carregando…</div>';
-  let semCli = [];
+  let semCli = [], nfs = [];
   try { await Promise.all([carregarVendas(), carregarTrocas(), carregarVisitas(), carregarClientes(), carregarVendedoras(),
     sb.rpc("lin_vendas_sem_cliente", { p_dias: 60 }).then(r => { semCli = r.error ? [] : r.data || []; })]); }
   catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  // 2.78: vendas com nota fiscal (NFC-e) autorizada, para a etiqueta "NF" — toda a equipe, nas vendas que já vê
+  if (VENDAS.length) { const r = await sb.rpc("lin_vendas_com_nf", { p_vendas: VENDAS.map(v => v.id) }); nfs = r.error ? [] : r.data || []; }
   const ok = VENDAS.filter(v => !v.cancelada_em);
+  const nfTag = v => nfs.filter(x => x.venda_id === v.id).sort((a, b) => a.ambiente - b.ambiente).slice(0, 1)
+    .map(x => ` <span class="tag ${x.ambiente === 1 ? "ok" : "fora"}" title="Nota fiscal (NFC-e) autorizada${x.ambiente === 2 ? " em homologação (teste, sem valor fiscal)" : ""}">${x.ambiente === 1 ? "NF" : "NF teste"}</span>`).join("");
   const pecas = ITENS.filter(i => ok.some(v => v.id === i.venda_id)).reduce((s, i) => s + i.quantidade, 0);
   const total = ok.reduce((s, v) => s + Number(v.valor_total), 0);
   const grupo = (chave, nome) => { const m = {}; ok.forEach(v => { const k = chave(v); m[k] = m[k] || { nome: nome(v), n: 0, t: 0, c: 0 }; m[k].n++; m[k].t += Number(v.valor_total); m[k].c += Number(v.comissao_valor || 0); });
@@ -1081,7 +1086,7 @@ async function telaVendas() {
       ${semCli.map(x => `<div class="vlin"><span>Nº ${x.id} · ${dataBR(x.data)} · ${esc(loja(x.loja_id).nome)} · ${esc(x.vendedora_nome)} · <span class="mut">${esc(x.pecas)}</span></span><button type="button" class="lnk" data-semcli="${x.id}">Colocar cliente</button></div>`).join("")}</div>` : ""}
     <div class="card"><div class="tw"><table><thead><tr><th>Nº</th><th>Data</th><th>Loja</th><th>Vendedora</th><th>Cliente</th><th>Peças</th><th>Pagamento</th><th class="num">Total</th></tr></thead><tbody>
       ${VENDAS.length ? VENDAS.map(v => { const its = ITENS.filter(i => i.venda_id === v.id), c = cliente(v.cliente_id);
-        return `<tr class="vrow ${v.cancelada_em ? "cancelada" : ""}" data-v="${v.id}" style="cursor:pointer"><td>${v.id}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td>
+        return `<tr class="vrow ${v.cancelada_em ? "cancelada" : ""}" data-v="${v.id}" style="cursor:pointer"><td>${v.id}${nfTag(v)}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td>
           <td>${esc(v.vendedora_nome)}</td><td>${c ? esc(c.nome) : '<span class="mut">—</span>'}</td>
           <td>${esc(its.map(i => `${i.quantidade > 1 ? i.quantidade + "× " : ""}${i.referencia} ${i.cor} ${i.tamanho}`).join(", "))}</td>
           <td>${esc(pagTxt(v))}</td><td class="num">${v.cancelada_em ? '<span class="tag">cancelada</span> ' : ""}${brl(v.valor_total)}</td></tr>`; }).join("")
@@ -1125,6 +1130,7 @@ function verVenda(id, abrirCv) {
     </div>
     ${v.observacao ? `<div class="campo"><b>Observações:</b> ${esc(v.observacao)}</div>` : ""}
     <div id="vajustes"></div>
+    <div id="vnfce"></div>
     <div class="mut campo">Registrada por ${esc(v.criado_nome)} em ${new Date(v.criado_em).toLocaleString("pt-BR", { timeZone: TZ })}</div>
     ${v.cancelada_em ? `<div class="msg err">Cancelada por ${esc(v.cancelada_nome || "")} em ${new Date(v.cancelada_em).toLocaleString("pt-BR", { timeZone: TZ })}: ${esc(v.motivo_cancelamento)}</div>` : ""}
     <div id="verr"></div>
@@ -1142,6 +1148,7 @@ function verVenda(id, abrirCv) {
   $("vfechar").onclick = () => $("dlg").close();
   $("vimp").onclick = () => imprimirVenda(v, its, c);
   $("vterm").onclick = () => extratoVenda(v, its, c);
+  if (dono() && window.nfcePainel) nfcePainel(v, c, $("vnfce"), () => verVenda(id));   // NFC-e (2.72): só a Dona/admin
   f.querySelectorAll("[data-ajuste]").forEach(b => b.onclick = () => novoAjuste(v, its.find(i => i.id === +b.dataset.ajuste), () => verVenda(id)));
   sb.from("lin_ajustes").select("*").eq("venda_id", v.id).order("id").then(({ data }) => {
     if (!data || !data.length || !$("vajustes")) return;
@@ -1747,7 +1754,7 @@ async function novaTroca() {
   $("dlg").classList.add("largo");
   const { data: { session } } = await sb.auth.getSession();
   const eu = session.user.id;
-  const TR = { data: hoje(), loja: (dono() && FV.loja) || MINHA_LOJA || (LOJAS[0] || {}).id, at: eu, modo: "venda", venda: null, cliente: null,
+  const TR = { data: hoje(), loja: (dono() && FV.loja) || MINHA_LOJA || (LOJAS[0] || {}).id, at: eu, modo: "venda", venda: null, cliente: null, presente: false,
                dev: [], novas: [], forma: "pix", parcelas: "1", devForma: "credito_loja", obs: "", pagModo: null };
   const f = $("dlgf");
   const disp = vid => qtd(vid, TR.loja);
@@ -1774,7 +1781,10 @@ async function novaTroca() {
     <div class="caixa"><h4>Peça que a cliente devolve</h4>
       <div class="opcoes"><button type="button" class="pilula on" data-modo="venda">Venda do sistema</button><button type="button" class="pilula" data-modo="avulsa">Compra antiga (sem venda no sistema)</button></div>
       <div id="trdevbox" class="campo"></div><div id="trdev" class="campo"></div></div>
-    <div class="caixa"><h4>Cliente</h4><div id="trcli"></div></div>
+    <div class="caixa"><h4>Cliente</h4>
+      <label class="chk" style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" id="trpres" style="width:auto;flex:none;margin:0"> Foi presente: quem trouxe a peça é outra pessoa (o crédito fica com ela)</label>
+      <div id="trpresinfo" class="mut" style="font-size:12px;margin-bottom:6px" hidden>Cadastre quem trouxe a peça (nome e telefone): ela entra como possível cliente, com o contato marcado para daqui a 7 dias. Quem comprou não muda.</div>
+      <div id="trcli"></div></div>
     <div class="caixa"><h4>Valor devolvido</h4>
       <div class="vlin"><span>Peças devolvidas</span><b id="trvdev"></b></div>
       <div id="trpag"></div><div id="trsaldo" class="mut"></div></div>
@@ -1822,7 +1832,7 @@ async function novaTroca() {
             ${i.trocavel > 0 ? `<button type="button" class="lnk" data-devv="${x}">Devolver</button>` : ""}</div>`).join("")}` : ""}`;
       $("trvbusca").onclick = async () => {
         try { TR.venda = checar(await sb.rpc("lin_venda_trocavel", { p_venda: Number(soDig($("trvnum").value)) })); TR.dev = [];
-          if (!TR.cliente && TR.venda.cliente_id) { if (!cliente(TR.venda.cliente_id)) await carregarClientes(); TR.cliente = cliente(TR.venda.cliente_id) || null; }
+          if (!TR.presente && !TR.cliente && TR.venda.cliente_id) { if (!cliente(TR.venda.cliente_id)) await carregarClientes(); TR.cliente = cliente(TR.venda.cliente_id) || null; }
           $("trerr").innerHTML = ""; desenhar(); }
         catch (e) { $("trerr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
       };
@@ -1870,23 +1880,35 @@ async function novaTroca() {
   $("trloja").onchange = e => { TR.loja = e.target.value; desenhar(); };
   if ($("trat")) $("trat").onchange = e => TR.at = e.target.value;
   $("trobs").oninput = e => TR.obs = e.target.value;
+  $("trpres").onchange = e => {
+    TR.presente = e.target.checked; $("trpresinfo").hidden = !TR.presente;
+    if (TR.presente && TR.cliente && TR.venda && TR.cliente.id === TR.venda.cliente_id) { TR.cliente = null; desenharCliente(); saldoCli(); }
+  };
   $("trx").onclick = () => $("dlg").close();
   $("trok").onclick = async () => {
     const erro = t => { $("trerr").innerHTML = `<div class="msg err">${esc(t)}</div>`; $("trerr").scrollIntoView({ block: "nearest" }); };
     if (!TR.dev.length) return erro("Informe a peça que a cliente devolve.");
     const dif = r2(somaNov() - somaDev());
+    if (TR.presente && !TR.cliente) return erro("Foi presente: cadastre (ou escolha) quem trouxe a peça.");
     if (TR.devForma === "credito_loja" && !TR.cliente) return erro("Para gerar crédito, informe a cliente (ou escolha devolver em dinheiro, Pix ou estorno).");
+    if (TR.presente && TR.venda && TR.cliente.id === TR.venda.cliente_id) return erro("Foi presente: a cliente da troca é quem trouxe a peça, não quem comprou. Troque a cliente.");
     $("trok").disabled = true; $("trok").textContent = "Registrando…";
     try {
       const id = checar(await sb.rpc("lin_troca_registrar", { p: { loja_id: TR.loja, atendente_id: TR.at, cliente_id: TR.cliente ? TR.cliente.id : null,
-        venda_id: TR.modo === "venda" && TR.venda ? TR.venda.venda : null, data: TR.data, observacao: TR.obs.trim(), devolucao_forma: dif < 0 ? TR.devForma : null,
+        venda_id: TR.modo === "venda" && TR.venda ? TR.venda.venda : null, data: TR.data,
+        observacao: (TR.presente && !/presente/i.test(TR.obs) ? "Peça recebida de presente. " : "") + TR.obs.trim(), devolucao_forma: dif < 0 ? TR.devForma : null,
         devolvidas: TR.dev.map(i => ({ variante_id: i.vid, quantidade: Number(i.q), valor_unitario: numBR(i.vu) || 0 })),
         novas: [], pagamentos: [] } }));
+      // 2.79: presente = quem trouxe vira possível cliente, com o contato no histórico
+      let avisoPres = "";
+      if (TR.presente) { try { checar(await sb.rpc("lin_troca_presente", { p_troca: id })); avisoPres = `<p class="mut">${esc(TR.cliente.nome)} ficou como possível cliente (ganhou de presente), com o contato marcado para daqui a 7 dias.</p>`; }
+        catch (e) { avisoPres = `<div class="msg err">A troca foi registrada, mas o registro do presente no histórico da cliente falhou: ${esc(e.message)}</div>`; } }
       await carregar();
       if (VISTA === "vendas") await telaVendas();
       const cred = TR.devForma === "credito_loja";
       f.innerHTML = `<h3>Devolução T${id} registrada</h3>
         <p>As peças voltaram ao estoque de ${esc(loja(TR.loja).nome)}.${cred ? ` <b>${brl(-dif)}</b> entraram como crédito na conta de <b>${esc(TR.cliente.nome)}</b> (saldo agora: <b>${brl(r2((TR.saldo || 0) - dif))}</b>).` : ` Devolver ${brl(-dif)} à cliente (${esc(DEVOLUCAO[TR.devForma] || "")}).`}</p>
+        ${avisoPres}
         ${cred ? '<p class="mut">A cliente vai levar outra peça agora? Faça a nova venda usando o crédito. Se não, o saldo fica na conta para quando ela quiser.</p>' : ""}
         <div class="acoes"><button type="button" class="bt" id="trfim">Fechar</button>${cred ? '<button type="button" class="bt pri" id="trvenda">Nova venda usando o crédito</button>' : ""}</div>`;
       $("trfim").onclick = () => $("dlg").close();
@@ -1965,7 +1987,7 @@ function editarCliente(c, depois, crm = false) {
 const valorVenda = x => { if (!x.venda_id || x.resultado !== "comprou" || !dono()) return ""; const v = VENDAS.find(y => y.id === x.venda_id);
   return v ? ` <b>· ${brl(v.valor_total)}</b>` : ""; };
 // ficha do cliente: dados, compras, histórico de contatos e "Registrar contato"
-const CRED_TIPO = { devolucao: "Devolução (crédito)", venda: "Usado na venda", venda_cancelada: "Venda cancelada (crédito volta)", devolucao_cancelada: "Devolução cancelada", ajuste: "Ajuste do Dono" };
+const CRED_TIPO = { devolucao: "Devolução (crédito)", venda: "Usado na venda", venda_cancelada: "Venda cancelada (crédito volta)", devolucao_cancelada: "Devolução cancelada", ajuste: "Ajuste do Dono", transferencia: "Transferência entre clientes" };
 async function fichaCliente(id) {
   const f = $("dlgf"), c = cliente(id); if (!c) return;
   $("dlg").classList.add("largo");
@@ -1986,7 +2008,7 @@ async function fichaCliente(id) {
       <span class="acs">${wa ? `<a class="lnk" id="fcwa" href="${esc(wa)}" target="_blank" rel="noopener">Abrir WhatsApp</a>` : ""}<button type="button" class="lnk" id="fced">Editar dados</button></span></div>
     <div class="vlin"><span>${cp.n ? `${n(cp.n)} compra(s) · ${brl(cp.tot)} · última em ${dataBR(cp.ult)}` : "Nenhuma compra registrada"}${dono() ? "" : ' <span class="mut">(compras que você registrou)</span>'}</span></div>
     <div class="vlin"><span>Crédito na conta: <b id="fccred">${brl(cred.saldo)}</b>${cred.extrato.length ? ` <button type="button" class="lnk" id="fcext">ver extrato (${cred.extrato.length})</button>` : ""}</span>
-      <span class="acs">${Number(cred.saldo) > 0 ? '<button type="button" class="lnk" id="fcvenda">Nova venda usando o crédito</button>' : ""}${dono() ? '<button type="button" class="lnk" id="fcajus">Ajustar crédito</button>' : ""}</span></div>
+      <span class="acs">${Number(cred.saldo) > 0 ? '<button type="button" class="lnk" id="fcvenda">Nova venda usando o crédito</button>' : ""}${dono() ? '<button type="button" class="lnk" id="fcajus">Ajustar crédito</button>' : ""}${dono() && Number(cred.saldo) > 0 ? '<button type="button" class="lnk" id="fctransf">Transferir crédito</button>' : ""}</span></div>
     <div id="fcextrato" class="oculto"><div class="tw"><table><thead><tr><th>Quando</th><th>O quê</th><th>Loja</th><th>Quem</th><th class="num">Valor</th></tr></thead><tbody>
       ${cred.extrato.map(x => `<tr><td>${quando(x.em)}</td><td>${esc(CRED_TIPO[x.tipo] || x.tipo)}${x.observacao ? `<br><span class="mut">${esc(x.observacao)}</span>` : ""}</td><td>${esc(x.loja || "—")}</td><td>${esc(x.por || "—")}</td>
         <td class="num" style="color:${Number(x.valor) < 0 ? "var(--crit)" : "inherit"}">${Number(x.valor) > 0 ? "+" : "−"} ${brl(Math.abs(x.valor))}</td></tr>`).join("")}</tbody></table></div></div>
@@ -2016,6 +2038,39 @@ async function fichaCliente(id) {
     if (motivo === null) return;
     try { checar(await sb.rpc("lin_credito_ajustar", { p_cliente: id, p_valor: Number(numBR(v)), p_motivo: motivo })); await fichaCliente(id); msg("ok", "Crédito ajustado."); }
     catch (e) { msg("err", e.message); }
+  };
+  // 2.79: transferir o crédito para outra cliente (ex.: presente trocado e o crédito ficou com quem comprou) — só o Dono
+  if ($("fctransf")) $("fctransf").onclick = () => {
+    const g = $("dlg2f"); let para = null;
+    g.innerHTML = `<h3>Transferir crédito de ${esc(c.nome)}</h3>
+      <div class="mut">Saldo de ${esc(c.nome.split(" ")[0])}: <b>${brl(cred.saldo)}</b>. O crédito sai da conta dela e entra na conta da cliente escolhida; fica no extrato das duas e na auditoria.</div>
+      <div class="campo"><label for="tfq">Para quem</label><input id="tfq" type="search" placeholder="Nome e/ou telefone" autocomplete="off"><div id="tfres"></div></div>
+      <div class="duas"><div><label for="tfval">Valor</label><input id="tfval" data-moeda inputmode="decimal" value="${moeda(cred.saldo)}"></div>
+        <div><label for="tfmot">Motivo</label><input id="tfmot" maxlength="300" placeholder="Ex.: peça de presente trocada na T1"></div></div>
+      <div id="tferr"></div>
+      <div class="acoes"><button type="button" class="bt" id="tfx">Voltar</button><button type="button" class="bt pri" id="tfok">Transferir</button></div>`;
+    const escolha = () => { $("tfres").innerHTML = para ? `<div class="vlin"><span><b>${esc(para.nome)}</b>${para.telefone ? " · " + esc(fone(para.telefone)) : ""}</span><button type="button" class="lnk" id="tftroca">Trocar</button></div>` : "";
+      if (para) $("tftroca").onclick = () => { para = null; $("tfq").value = ""; escolha(); }; };
+    $("tfq").oninput = () => {
+      para = null; const t = $("tfq").value.trim(); const l = t.length < 2 ? [] : buscarClientes(t, 6).filter(x => x.id !== id);
+      $("tfres").innerHTML = l.map(x => `<div class="vlin"><span><b>${esc(x.nome)}</b>${x.telefone ? " · " + esc(fone(x.telefone)) : ""}</span><button type="button" class="lnk" data-tfcli="${x.id}">Escolher</button></div>`).join("")
+        + (t.length >= 2 ? `<div class="vlin"><span class="mut">${l.length ? "Não é nenhuma dessas?" : "Cliente não encontrada."}</span><button type="button" class="lnk" id="tfnovo">+ Cadastrar cliente</button></div>` : "");
+      $("tfres").querySelectorAll("[data-tfcli]").forEach(b => b.onclick = () => { para = cliente(b.dataset.tfcli); escolha(); });
+      if ($("tfnovo")) $("tfnovo").onclick = () => editarCliente(clienteDigitado(t), novo => { para = novo; escolha(); });
+    };
+    $("tfx").onclick = () => $("dlg2").close();
+    $("tfok").onclick = async () => {
+      const err = t => { $("tferr").innerHTML = `<div class="msg err">${esc(t)}</div>`; };
+      if (!para) return err("Escolha (ou cadastre) a cliente que recebe o crédito.");
+      const val = numBR($("tfval").value);
+      if (!(val > 0)) return err("Informe o valor a transferir.");
+      if ($("tfmot").value.trim().length < 5) return err("Informe o motivo da transferência.");
+      $("tfok").disabled = true;
+      try { checar(await sb.rpc("lin_credito_transferir", { p_de: id, p_para: para.id, p_valor: val, p_motivo: $("tfmot").value.trim() }));
+        $("dlg2").close(); await fichaCliente(id); msg("ok", `${brl(val)} transferidos para ${para.nome}.`); }
+      catch (e) { err(e.message); $("tfok").disabled = false; }
+    };
+    if (!$("dlg2").open) $("dlg2").showModal();
   };
   $("fced").onclick = () => editarCliente(c, () => { fichaCliente(id); listaClientes(); kpisClientes(); }, true);
   f.querySelectorAll("[data-dias]").forEach(b => b.onclick = () => { $("ctprox").value = b.dataset.dias ? somaDias(hoje(), Number(b.dataset.dias)) : ""; });

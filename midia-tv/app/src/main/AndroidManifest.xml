@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- atualização pedida pelo painel (2.7): abrir a tela de instalação do APK baixado -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 1.12: serviço em primeiro plano que mantém o app vivo e o reabre quando a TV liga pelo controle (Guarda.kt) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- TV: sem tela de toque e sem exigir controle; também roda em TV box e celular/tablet (para testes) -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -45,6 +48,14 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <service
+            android:name=".Guarda"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Painel de sinalização digital (quiosque): mantém o app na tela da TV da loja" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.arquivos"

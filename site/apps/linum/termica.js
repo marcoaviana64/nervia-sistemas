@@ -309,6 +309,7 @@ function termBytes(L, cfg) {
   const cmd = (...x) => b.push(...x), txt = t => b.push(...enc.encode(termLimpo(t, cfg.acentos)));
   cmd(0x1b, 0x40);
   for (const l of L) {
+    if (l.qr) { b.push(...termQrBytes(l.qr, cfg)); continue; }
     cmd(0x1b, 0x61, l.c ? 1 : 0); cmd(0x1b, 0x45, l.b ? 1 : 0);
     if (l.g) {
       cmd(0x1d, 0x21, 0x11);   // letra dupla = metade das colunas
@@ -319,6 +320,39 @@ function termBytes(L, cfg) {
   }
   cmd(0x1b, 0x45, 0, 0x1b, 0x61, 0, 0x1b, 0x64, 4);
   return new Uint8Array(b);
+}
+
+// QR Code (2.74, DANFE NFC-e): impresso como IMAGEM (GS v 0, raster), que toda impressora ESC/POS aceita — o comando
+// próprio de QR (GS ( k) não existe em parte das impressoras baratas. Precisa da biblioteca qrcode-generator já carregada
+// (window.qrcode). A imagem já vem centralizada (margem branca à esquerda) e vai em faixas de 48 linhas.
+function termQrMatriz(texto) {
+  if (!window.qrcode) throw new Error("O gerador de QR Code não carregou (sem internet?).");
+  const q = qrcode(0, "M"); q.addData(texto); q.make();
+  return q;
+}
+function termQrBytes(texto, cfg) {
+  const q = termQrMatriz(texto), n = q.getModuleCount(), borda = 4;
+  const papel = cfg.colunas <= 32 ? 384 : 576;            // pontos por linha: 58 mm = 384, 80 mm = 576
+  const mod = Math.max(3, Math.min(6, Math.floor(papel * 0.62 / (n + 2 * borda))));
+  const lado = (n + 2 * borda) * mod, esq = Math.max(0, Math.floor((papel - lado) / 2 / 8)) * 8;
+  const largura = esq + lado, bytesLinha = Math.ceil(largura / 8);
+  const linhas = [];
+  for (let y = 0; y < lado; y++) {
+    const r = new Uint8Array(bytesLinha), my = Math.floor(y / mod) - borda;
+    for (let x = 0; x < lado; x++) {
+      const mx = Math.floor(x / mod) - borda;
+      if (my >= 0 && my < n && mx >= 0 && mx < n && q.isDark(my, mx)) { const px = esq + x; r[px >> 3] |= 0x80 >> (px & 7); }
+    }
+    linhas.push(r);
+  }
+  const out = [0x1b, 0x61, 0];
+  for (let i = 0; i < linhas.length; i += 48) {
+    const faixa = linhas.slice(i, i + 48), h = faixa.length;
+    out.push(0x1d, 0x76, 0x30, 0, bytesLinha & 255, bytesLinha >> 8, h & 255, h >> 8);
+    faixa.forEach(r => out.push(...r));
+  }
+  out.push(0x0a);
+  return out;
 }
 
 function termTeste(cfg) {
@@ -333,6 +367,10 @@ function termTeste(cfg) {
 function termHtml(L, cfg) {
   const w = cfg.colunas;
   return L.map(l => {
+    if (l.qr) {
+      let src = ""; try { src = termQrMatriz(l.qr).createDataURL(3, 12); } catch {}
+      return `<div style="text-align:center;white-space:normal">${src ? `<img alt="QR Code" src="${src}" style="width:36mm;height:36mm;image-rendering:pixelated">` : "[QR Code]"}</div>`;
+    }
     let t = termLimpo(l.g && !l.c ? termGrande(l.t, w) : l.t, cfg.acentos);
     if (l.c) t = " ".repeat(Math.max(0, Math.floor(((l.g ? Math.floor(w / 2) : w) - t.length) / 2))) + t;   // na letra dupla o espaço também é duplo
     return `<div class="${l.b ? "b " : ""}${l.g ? "g" : ""}">${esc(t) || "&nbsp;"}</div>`;

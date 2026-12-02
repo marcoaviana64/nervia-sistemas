@@ -94,6 +94,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         montarTela()
+        Guarda.ligar(this)   // 1.12: mantém o app vivo e o traz de volta quando a TV liga pelo controle
         escopo.launch { principal() }
     }
 
@@ -102,6 +103,13 @@ class MainActivity : Activity() {
         telaCheia()
         atual?.let { exibicoes.iniciar(it) }   // voltou à tela: o que está passando volta a contar
         Relancar.cancelar(this)
+        Estado.emFrente = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Estado.emFrente = false
+        Estado.saiuEm = android.os.SystemClock.elapsedRealtime()
     }
 
     override fun onStop() {

@@ -243,13 +243,14 @@
     <tr><td>+ Troca / devolução</td><td>Na aba Vendas, ao lado de + Nova venda.</td></tr>
     <tr><td>Loja da troca</td><td>A peça devolvida volta ao estoque desta loja.</td></tr>
     <tr><td>Venda do sistema</td><td>Número da venda → Buscar venda → Devolver na peça. Valor = o que a cliente pagou; cada peça só se devolve uma vez. A cliente vem da venda.</td></tr>
+    <tr><td>Foi presente</td><td>Marque quando quem trouxe a peça <b>ganhou de presente</b>: sai quem comprou e você cadastra (ou escolhe) quem trouxe. O crédito fica com ela, que vira possível cliente com contato marcado em 7 dias.</td></tr>
     <tr><td>Compra antiga</td><td>Sem venda no sistema: busque a peça e informe o valor; informe a cliente.</td></tr>
     <tr><td>O que fazer com o valor</td><td><b>Crédito na conta da cliente</b> (padrão; exige a cliente) ou devolver em dinheiro, Pix ou estorno no cartão.</td></tr>
     <tr><td>Nova venda usando o crédito</td><td>Aparece depois da devolução com crédito: abre a venda já com a cliente e o crédito.</td></tr>
     <tr><td>Usar o crédito da cliente (na venda)</td><td>Aparece quando a cliente escolhida tem saldo; pode usar só uma parte. Compra maior: paga a diferença. Menor: o saldo fica na conta.</td></tr>
     <tr><td>Valor da nota fiscal</td><td>Total da venda menos o crédito usado (a peça devolvida já teve nota). Aparece na venda e na boleta.</td></tr>
     <tr><td>Comissão</td><td>Só sobre o que a cliente pagou a mais; o crédito não gera comissão de novo. A devolução não muda a comissão da venda original.</td></tr>
-    <tr><td>Ficha da cliente → Crédito na conta</td><td>Saldo, extrato e "Nova venda usando o crédito". <span class="eq">DONO</span> Ajustar crédito (ex.: vale-troca de papel), com motivo.</td></tr>
+    <tr><td>Ficha da cliente → Crédito na conta</td><td>Saldo, extrato e "Nova venda usando o crédito". <span class="eq">DONO</span> Ajustar crédito (ex.: vale-troca de papel), com motivo. <b>Transferir crédito</b> para outra cliente (ex.: presente trocado com o crédito na conta de quem comprou), com motivo.</td></tr>
     <tr><td>Cancelar devolução <span class="eq">DONO</span></td><td>Com motivo; a peça sai de novo e o crédito sai da conta. Não dá se o crédito já foi usado: cancele antes a venda que usou.</td></tr>
     <tr><td>Cancelar venda com crédito <span class="eq">DONO</span></td><td>O crédito usado volta para a conta da cliente.</td></tr>
   </table>
@@ -319,6 +320,25 @@
     <tr><td>Por pessoa</td><td>Vendas, valor pago, % e comissão de cada pessoa; clique para ver as vendas dela.</td></tr>
     <tr><td>Últimos 12 meses</td><td>Comissão de cada pessoa mês a mês, até o mês escolhido.</td></tr>
     <tr><td>Baixar CSV · Imprimir</td><td>Vendas do mês com a comissão de cada uma (planilha) ou a página impressa, já com o detalhe aberto.</td></tr>
+  </table>
+
+  <h2>Nota fiscal (NFC-e) na venda <span class="eq">DONO</span></h2>
+  <table>
+    <tr><td>Nota fiscal (NFC-e)</td><td>Quadro dentro da venda. Etiqueta "homologação" = teste da SEFAZ, sem valor fiscal; "produção" = nota de verdade.</td></tr>
+    <tr><td>CPF na nota</td><td>Opcional: só se a cliente pedir. Vem o CPF do cadastro dela. Venda de R$ 10.000 ou mais sem CPF pede confirmação.</td></tr>
+    <tr><td>Observação na nota</td><td>Sai impressa na nota (ex.: prazo de troca).</td></tr>
+    <tr><td>Observação interna · editar</td><td>Só a Linum vê; não vai para a SEFAZ. Pode ser mudada depois.</td></tr>
+    <tr><td>Emitir NFC-e · Tentar de novo</td><td>Envia à SEFAZ. Recusada ou sem resposta: corrija o motivo e tente de novo (usa o mesmo número).</td></tr>
+    <tr><td>Venda com crédito de troca</td><td>Paga inteira com o crédito: sem nota (já saiu na compra original). Paga em parte: a nota sai só da diferença, com o crédito como desconto.</td></tr>
+    <tr><td>Etiqueta NF na lista de vendas</td><td>A venda já tem nota fiscal autorizada (NF teste = homologação). Toda a equipe vê, nas vendas que já vê.</td></tr>
+    <tr><td>Imprimir na térmica</td><td>Imprime a nota com o QR Code na impressora térmica (Bluetooth), igual ao extrato da venda.</td></tr>
+    <tr><td>DANFE (página) · XML</td><td>Abre a nota em página de 80 mm para imprimir pelo navegador, ou baixa o arquivo da nota.</td></tr>
+    <tr><td>Cancelar</td><td>Motivo com 15 letras ou mais. A SEFAZ só aceita logo depois da emissão. Depois de cancelada, pode emitir outra.</td></tr>
+    <tr><td>Consultar na SEFAZ</td><td>Para a tentativa que ficou "sem resposta": confere se a nota chegou a ser autorizada.</td></tr>
+    <tr><td>Inutilizar número</td><td>Nota recusada que não vai mais sair com aquele número: avisa a SEFAZ (motivo com 15 letras). A venda pode emitir de novo com outro número.</td></tr>
+    <tr><td>Tributos aproximados (IBPT)</td><td>Em Configurar NFC-e: importar o arquivo do RJ baixado no site do IBPT (CNPJ da Linum). Vale um semestre. Obrigatório em produção.</td></tr>
+    <tr><td>Inutilizar faixa na SEFAZ</td><td>Em Configurar NFC-e: números pulados sem nota (do nº, até o nº, série, motivo). Até o dia 10 do mês seguinte. Não se desfaz.</td></tr>
+    <tr><td>Configurar NFC-e</td><td>Dados da loja (IE, razão social, endereço), CFOP da produção própria (roupas, 5101) e da revenda (bolsas e bijuteria, 5102 — vem da classificação da peça), CSOSN, série e números, ambiente; "Testar conexão com a SEFAZ".</td></tr>
   </table>
 
   <h2>Lucro <span class="eq">DONO</span></h2>
