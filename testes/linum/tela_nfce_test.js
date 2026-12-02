@@ -128,14 +128,14 @@ async function pagina(ctx, papel) {
   return { pg, erros };
 }
 async function vendas(pg) {
-  await pg.evaluate(() => { const d = document.getElementById('dlg2'); if (d.open) d.close(); });
+  await pg.evaluate(() => { for (const i of ['dlg2', 'dlg']) { const d = document.getElementById(i); if (d.open) d.close(); } });
   await pg.click('.barra .grupo[data-g="vendas"]'); await pg.waitForTimeout(150);
   await pg.click('#abaVendas'); await pg.waitForSelector('#vnova'); await pg.waitForTimeout(200);
 }
 const print = async (pg, nome) => { if (SAIDA) await pg.screenshot({ path: path.join(SAIDA, nome + '.png'), fullPage: true }); };
 const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filter(x => x[0] === fn); return l.length ? l[l.length - 1][1] : null; }, fn);
 async function vendas(pg) {
-  await pg.evaluate(() => { const d = document.getElementById('dlg2'); if (d.open) d.close(); });
+  await pg.evaluate(() => { for (const i of ['dlg2', 'dlg']) { const d = document.getElementById(i); if (d.open) d.close(); } });
   await pg.click('.barra .grupo[data-g="vendas"]'); await pg.waitForTimeout(150);
   await pg.click('#abaVendas'); await pg.waitForSelector('#vnova'); await pg.waitForTimeout(200);
 }
@@ -175,6 +175,8 @@ async function abrirBoleta(pg, id) {
     const v = await pagina(ctx, 'vendedora');
     await abrirBoleta(v.pg, 5);
     ok(await v.pg.locator('#vnfce').innerText() === '', 'vendedora: boleta sem o quadro da NFC-e');
+    await vendas(v.pg);
+    ok(!(await v.pg.locator('.vrow').first().innerText()).includes('NF'), '2.77: vendedora não vê a etiqueta NF');
     ok(v.erros.length === 0, 'sem erro de JavaScript (vendedora) ' + v.erros.join(' | '));
 
     const { pg, erros } = await pagina(ctx, 'dono');
@@ -264,6 +266,11 @@ async function abrirBoleta(pg, id) {
     ok((await pg.evaluate(() => window.__qr)).endsWith(CHAVE + '|3|2'), 'QR Code com a URL da SEFAZ e a chave (versão 3)');
     if (SAIDA) await pop.screenshot({ path: path.join(SAIDA, 'nfce_danfe.png'), fullPage: true });
     await pop.close();
+    // 2.77: etiqueta NF na lista de vendas
+    await vendas(pg);
+    ok((await pg.locator('.vrow[data-v="5"] td').first().innerText()).includes('NF teste') && !(await pg.locator('.vrow[data-v="6"] td').first().innerText()).includes('NF'),
+      '2.77: lista de vendas marca a venda com nota autorizada (NF teste em homologação)');
+    await abrirBoleta(pg, 5);
     // 2.74: DANFE na impressora térmica (Bluetooth), como o extrato
     await pg.evaluate(BT_FALSO);
     await pg.click('[data-nfterm]'); await pg.waitForSelector('#dlg2[open] #tmprev');

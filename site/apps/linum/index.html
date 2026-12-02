@@ -1045,11 +1045,15 @@ function periodoPadrao() {
 async function telaVendas() {
   periodoPadrao();
   $("tela").innerHTML = '<div class="card">Carregando…</div>';
-  let semCli = [];
+  let semCli = [], nfs = [];
   try { await Promise.all([carregarVendas(), carregarTrocas(), carregarVisitas(), carregarClientes(), carregarVendedoras(),
-    sb.rpc("lin_vendas_sem_cliente", { p_dias: 60 }).then(r => { semCli = r.error ? [] : r.data || []; })]); }
+    sb.rpc("lin_vendas_sem_cliente", { p_dias: 60 }).then(r => { semCli = r.error ? [] : r.data || []; }),
+    // 2.77: notas fiscais (NFC-e) autorizadas, para a etiqueta "NF" na lista (só o Dono lê as notas)
+    dono() ? sb.from("lin_nfce").select("venda_id, ambiente, serie, numero").eq("situacao", "autorizada").then(r => { nfs = r.error ? [] : r.data || []; }) : null]); }
   catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   const ok = VENDAS.filter(v => !v.cancelada_em);
+  const nfTag = v => nfs.filter(x => x.venda_id === v.id).sort((a, b) => a.ambiente - b.ambiente).slice(0, 1)
+    .map(x => ` <span class="tag ${x.ambiente === 1 ? "ok" : "fora"}" title="NFC-e nº ${x.numero} série ${x.serie} autorizada${x.ambiente === 2 ? " em homologação (teste, sem valor fiscal)" : ""}">${x.ambiente === 1 ? "NF" : "NF teste"}</span>`).join("");
   const pecas = ITENS.filter(i => ok.some(v => v.id === i.venda_id)).reduce((s, i) => s + i.quantidade, 0);
   const total = ok.reduce((s, v) => s + Number(v.valor_total), 0);
   const grupo = (chave, nome) => { const m = {}; ok.forEach(v => { const k = chave(v); m[k] = m[k] || { nome: nome(v), n: 0, t: 0, c: 0 }; m[k].n++; m[k].t += Number(v.valor_total); m[k].c += Number(v.comissao_valor || 0); });
@@ -1082,7 +1086,7 @@ async function telaVendas() {
       ${semCli.map(x => `<div class="vlin"><span>Nº ${x.id} · ${dataBR(x.data)} · ${esc(loja(x.loja_id).nome)} · ${esc(x.vendedora_nome)} · <span class="mut">${esc(x.pecas)}</span></span><button type="button" class="lnk" data-semcli="${x.id}">Colocar cliente</button></div>`).join("")}</div>` : ""}
     <div class="card"><div class="tw"><table><thead><tr><th>Nº</th><th>Data</th><th>Loja</th><th>Vendedora</th><th>Cliente</th><th>Peças</th><th>Pagamento</th><th class="num">Total</th></tr></thead><tbody>
       ${VENDAS.length ? VENDAS.map(v => { const its = ITENS.filter(i => i.venda_id === v.id), c = cliente(v.cliente_id);
-        return `<tr class="vrow ${v.cancelada_em ? "cancelada" : ""}" data-v="${v.id}" style="cursor:pointer"><td>${v.id}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td>
+        return `<tr class="vrow ${v.cancelada_em ? "cancelada" : ""}" data-v="${v.id}" style="cursor:pointer"><td>${v.id}${nfTag(v)}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td>
           <td>${esc(v.vendedora_nome)}</td><td>${c ? esc(c.nome) : '<span class="mut">—</span>'}</td>
           <td>${esc(its.map(i => `${i.quantidade > 1 ? i.quantidade + "× " : ""}${i.referencia} ${i.cor} ${i.tamanho}`).join(", "))}</td>
           <td>${esc(pagTxt(v))}</td><td class="num">${v.cancelada_em ? '<span class="tag">cancelada</span> ' : ""}${brl(v.valor_total)}</td></tr>`; }).join("")
