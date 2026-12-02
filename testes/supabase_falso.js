@@ -152,8 +152,45 @@
     return `<?xml version="1.0" encoding="utf-8"?><NFSe versao="1.01" xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe Id="NFS33045572${n.emit_cnpj}000000000${String(n.numero).padStart(6, "0")}26011040620492"><xLocEmi>Rio de Janeiro</xLocEmi><xLocPrestacao>Rio de Janeiro</xLocPrestacao><nNFSe>${n.numero}</nNFSe><cLocIncid>3304557</cLocIncid><xLocIncid>Rio de Janeiro</xLocIncid><xTribNac>Provimento de acesso à internet</xTribNac><cStat>100</cStat><dhProc>${n.data_emissao}</dhProc><nDFSe>16347980</nDFSe><emit><CNPJ>${n.emit_cnpj}</CNPJ><xNome>${n.emit_nome}</xNome><enderNac><xLgr>RIO BRANCO</xLgr><nro>81</nro><xBairro>CENTRO</xBairro><cMun>3304557</cMun><UF>RJ</UF><CEP>20040004</CEP></enderNac><fone>2121224203</fone><email>FINANCEIRO@EXEMPLO.COM.BR</email></emit><valores><vBC>${n.valor.toFixed(2)}</vBC><pAliqAplic>5.00</pAliqAplic><vISSQN>${(n.valor * .05).toFixed(2)}</vISSQN><vLiq>${n.valor.toFixed(2)}</vLiq></valores><DPS versao="1.00"><infDPS Id="DPS1"><tpAmb>1</tpAmb><dhEmi>${n.data_emissao}</dhEmi><serie>00001</serie><nDPS>2953923</nDPS><dCompet>${n.data_emissao.slice(0, 10)}</dCompet><cLocEmi>3304557</cLocEmi><prest><CNPJ>${n.emit_cnpj}</CNPJ><regTrib><opSimpNac>3</opSimpNac><regEspTrib>0</regEspTrib></regTrib></prest><toma><CNPJ>${n.dest_cnpj}</CNPJ><xNome>${n.dest_nome}</xNome><end><endNac><cMun>3304557</cMun><CEP>22763070</CEP></endNac><xLgr>RUA GEOVANI DE CASTRO</xLgr><nro>90</nro><xBairro>FREGUESIA</xBairro></end></toma><serv><locPrest><cLocPrestacao>3304557</cLocPrestacao></locPrest><cServ><cTribNac>010701</cTribNac><xDescServ>LINK DEDICADO 500 MEGA - OUTUBRO/2026</xDescServ></cServ></serv><valores><vServPrest><vServ>${n.valor.toFixed(2)}</vServ></vServPrest><trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib><vTotTrib><vTotTribFed>0.00</vTotTribFed><vTotTribEst>0.00</vTotTribEst><vTotTribMun>${(n.valor * .05).toFixed(2)}</vTotTribMun></vTotTrib></totTrib></trib></valores></infDPS></DPS></infNFSe></NFSe>`;
   }
 
+
+  // Buscador 1.11 e Painel 1.3: totais e páginas "no servidor" (mesmas regras de nf_buscador_resumo e nf_painel_*)
+  const rpc = async (nome, p = {}) => {
+    window.__chamadas.push(["rpc:" + nome, p]);
+    if (nome === "apps_vitrine") return { data: [], error: null };
+    if (!["nf_painel_totais", "nf_painel_notas", "nf_buscador_resumo"].includes(nome)) return { data: null, error: { message: "função não imitada: " + nome } };
+    if (!pode(p.p_cnpj)) return { data: null, error: { message: "Sem acesso a esta empresa." } };
+    const diaBR = (iso) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+    const outra = (n) => (n.papel === "emitida" ? [n.dest_cnpj || "", n.dest_nome || ""] : [n.emit_cnpj || "", n.emit_nome || ""]);
+    const daEmpresa = db.nf_notas.filter((n) => n.cnpj_consulta === p.p_cnpj && n.data_emissao);
+    if (nome === "nf_buscador_resumo") {
+      const q = (p.p_q || "").trim().toLowerCase(), so = q.replace(/[./-]/g, "");
+      const l = daEmpresa.filter((n) => (!p.p_tipo || n.tipo === p.p_tipo) && (!p.p_papel || n.papel === p.p_papel) && (!p.p_situacao || n.situacao === p.p_situacao)
+        && (!p.p_de || diaBR(n.data_emissao) >= p.p_de) && (!p.p_ate || diaBR(n.data_emissao) <= p.p_ate)
+        && (!q || (n.emit_nome || "").toLowerCase().includes(q) || (n.emit_cnpj || "").includes(so) || n.chave.includes(so) || (n.numero || "").toLowerCase().includes(q)));
+      return { data: { notas: l.length, total: l.filter((n) => n.situacao !== "Cancelada").reduce((s, n) => s + n.valor, 0),
+        pendentes: l.filter((n) => n.tipo === "NFE" && !n.completo && !n.manifestada && n.situacao !== "Cancelada").length }, error: null };
+    }
+    const l = daEmpresa.map((n) => ({ n, d: diaBR(n.data_emissao) })).filter(({ n, d }) => (!p.p_de || d >= p.p_de) && (!p.p_ate || d <= p.p_ate)
+      && (!p.p_mes || +d.slice(5, 7) === p.p_mes) && (!p.p_tipo || n.tipo === p.p_tipo) && (p.p_canceladas || n.situacao !== "Cancelada"));
+    if (nome === "nf_painel_notas") {
+      const out = l.filter(({ n }) => n.papel === p.p_papel && (!p.p_parte || (outra(n)[0] || outra(n)[1] || "—") === p.p_parte))
+        .sort((x, y) => (x.n.data_emissao < y.n.data_emissao ? 1 : x.n.data_emissao > y.n.data_emissao ? -1 : y.n.id - x.n.id))
+        .slice(p.p_desde || 0, (p.p_desde || 0) + Math.min(p.p_limite || 100, 1000))
+        .map(({ n, d }) => ({ id: n.id, tipo: n.tipo, numero: n.numero, chave: n.chave, doc: outra(n)[0], nome: outra(n)[1], dia: d, valor: n.valor, situacao: n.situacao }));
+      return { data: out, error: null };
+    }
+    const g = new Map();
+    for (const { n, d } of l) {
+      const [doc, nm] = outra(n), k = [d.slice(0, 7), n.tipo, n.papel, doc, nm].join("|");
+      const x = g.get(k) || g.set(k, [d.slice(0, 7), n.tipo, n.papel, doc, nm, 0, 0, ""]).get(k);
+      x[5]++; x[6] = Math.round((x[6] + n.valor) * 100) / 100; if (d > x[7]) x[7] = d;
+    }
+    return { data: { anos: [...new Set(daEmpresa.map((n) => +diaBR(n.data_emissao).slice(0, 4)))].sort((a, b) => b - a),
+      papeis: [...new Set(daEmpresa.map((n) => n.papel))], grupos: [...g.values()] }, error: null };
+  };
   window.supabase = { createClient: () => ({
     from: consulta,
+    rpc,
     auth: {
       getSession: async () => ({ data: { session: logado ? { user: eu } : null } }),
       signInWithPassword: async () => ({ error: { message: "Invalid login credentials" } }), signOut: async () => ({}),

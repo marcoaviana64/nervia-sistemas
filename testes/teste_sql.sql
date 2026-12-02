@@ -4681,4 +4681,58 @@ select lin_ger_pagar_importar('{"origem":"nfe","contas":[{"chave":"nfe|EMI|1","f
 select pg_temp.ok((select emissao = '2026-11-20' from lin_ger_pagar where chave = 'nfe|EMI|1'), 'linum pagar 2.71: grava a emissão da NF');
 reset role;
 reset request.jwt.claim.sub;
+-- ---------------------------------------------------------------- Buscador 1.11 / Painel 1.3: leves (totais no servidor)
+reset role;
+reset request.jwt.claim.sub;
+insert into nf_empresas (cnpj, nome) values ('88888888000188', 'Leve Ltda');
+insert into nf_acessos values ('00000000-0000-0000-0000-0000000a0001', '88888888000188');
+insert into nf_notas (cnpj_consulta, tipo, chave, emit_cnpj, emit_nome, dest_cnpj, dest_nome, data_emissao, valor, situacao, papel, completo) values
+  ('88888888000188', 'NFE',  'LV1', '55555555000155', 'Fornecedor A', '88888888000188', 'Leve Ltda', '2026-10-05 12:00-03', 100, 'Autorizada', 'recebida', false),
+  ('88888888000188', 'NFE',  'LV2', '55555555000155', 'Fornecedor A', '88888888000188', 'Leve Ltda', '2026-11-01 01:00-03', 50,  'Autorizada', 'recebida', true),
+  ('88888888000188', 'NFSE', 'LV3', '66666666000166', 'Fornecedor B', '88888888000188', 'Leve Ltda', '2026-11-10 12:00-03', 30,  'Cancelada',  'recebida', true),
+  ('88888888000188', 'NFSE', 'LV4', '88888888000188', 'Aviso Ltda', null, 'Cliente sem doc', '2026-11-12 12:00-03', 70, 'Autorizada', 'emitida', true),
+  ('77777777000178', 'NFE',  'LV5', '55555555000155', 'Fornecedor A', '77777777000178', 'Aviso Longe', '2026-11-12 12:00-03', 999, 'Autorizada', 'recebida', true);
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-0000000a0001');
+select pg_temp.ok((select jsonb_array_length(nf_painel_totais('88888888000188') -> 'grupos') = 3), 'leve: painel devolve grupos mês × tipo × papel × outra parte (sem a cancelada)');
+select pg_temp.ok((select g -> 0 = '"2026-11"' and (g ->> 6)::numeric = 50 from jsonb_array_elements(nf_painel_totais('88888888000188') -> 'grupos') g where g ->> 2 = 'recebida' and g ->> 0 = '2026-11'),
+  'leve: o mês é o de Brasília (01/11 01h de Brasília = novembro)');
+select pg_temp.ok((select jsonb_array_length(nf_painel_totais('88888888000188', p_canceladas => true) -> 'grupos') = 4), 'leve: com canceladas entra a cancelada');
+select pg_temp.ok((select jsonb_array_length(nf_painel_totais('88888888000188', '2026-11-01', '2026-11-30') -> 'grupos') = 2)
+  and (select jsonb_array_length(nf_painel_totais('88888888000188', p_mes => 10) -> 'grupos') = 1)
+  and (select jsonb_array_length(nf_painel_totais('88888888000188', p_tipo => 'NFE') -> 'grupos') = 2), 'leve: período, mês de todos os anos e tipo filtram no servidor');
+select pg_temp.ok((select nf_painel_totais('88888888000188') -> 'anos' = '[2026]'::jsonb), 'leve: anos com nota da empresa');
+select pg_temp.ok((select (g ->> 3) is null and g ->> 4 = 'Cliente sem doc' from jsonb_array_elements(nf_painel_totais('88888888000188') -> 'grupos') g where g ->> 2 = 'emitida'), 'leve: venda agrupa pelo cliente');
+select pg_temp.erro2($$select nf_painel_totais('77777777000178')$$, 'Sem acesso a esta empresa', 'leve: painel recusa empresa que o login não vê');
+select pg_temp.erro2($$select * from nf_painel_notas('77777777000178', 'recebida')$$, 'Sem acesso a esta empresa', 'leve: notas recusam empresa que o login não vê');
+select pg_temp.ok((select count(*) = 2 from nf_painel_notas('88888888000188', 'recebida')) and (select count(*) = 1 from nf_painel_notas('88888888000188', 'recebida', p_limite => 1))
+  and (select chave = 'LV1' from nf_painel_notas('88888888000188', 'recebida', p_limite => 1, p_desde => 1)), 'leve: notas do filtro em páginas, mais recentes primeiro');
+select pg_temp.ok((select count(*) = 1 from nf_painel_notas('88888888000188', 'emitida', p_parte => 'Cliente sem doc'))
+  and (select count(*) = 0 from nf_painel_notas('88888888000188', 'recebida', p_parte => '66666666000166'))
+  and (select count(*) = 1 from nf_painel_notas('88888888000188', 'recebida', p_parte => '66666666000166', p_canceladas => true)), 'leve: filtro por fornecedor/cliente (documento ou nome)');
+select pg_temp.ok((select r ->> 'notas' = '3' and (r ->> 'total')::numeric = 150 and r ->> 'pendentes' = '1' from nf_buscador_resumo('88888888000188', p_papel => 'recebida') r),
+  'leve: resumo do Buscador (notas, total sem canceladas, NF-e só resumo)');
+select pg_temp.ok((select nf_buscador_resumo('88888888000188', p_q => 'fornecedor b') ->> 'notas' = '1')
+  and (select nf_buscador_resumo('88888888000188', p_de => '2026-11-01', p_ate => '2026-11-01') ->> 'notas' = '1'), 'leve: resumo com busca por texto e De/Até de Brasília');
+select pg_temp.erro2($$select nf_buscador_resumo('77777777000178')$$, 'Sem acesso a esta empresa', 'leve: resumo recusa empresa que o login não vê');
+select pg_temp.erro2($$select nf_guardar_emitidas('88888888000188', false)$$, 'Somente a equipe Nervia', 'leve: cliente não muda "Guardar NFS-e emitidas"');
+select pg_temp.erro2($$update nf_empresas set guardar_nfse_emitidas = false where cnpj = '88888888000188'$$, 'permission denied', 'leve: a tela não grava a coluna direto');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.ok((select nf_painel_totais('77777777000178') -> 'grupos' ->> 0 is not null), 'leve: equipe Nervia vê qualquer empresa');
+select nf_guardar_emitidas('88888888000188', false);
+select nf_guardar_emitidas('88888888000188', false);
+reset role;
+select pg_temp.ok((select not guardar_nfse_emitidas from nf_empresas where cnpj = '88888888000188')
+  and (select count(*) = 1 from auditoria where acao = 'nf_guardar_emitidas_alterado' and cnpj = '88888888000188' and detalhes = '{"antes": true, "depois": false}'::jsonb),
+  'leve: equipe Nervia desliga "Guardar NFS-e emitidas", com auditoria (sem repetir quando nada muda)');
+select pg_temp.ok((select bool_and(guardar_nfse_emitidas) from nf_empresas where cnpj <> '88888888000188'), 'leve: as outras empresas continuam guardando (padrão sim)');
+do $$ begin
+  set local role anon;
+  perform nf_painel_totais('88888888000188');
+  raise exception 'devia recusar';
+exception when insufficient_privilege then null;
+end $$;
+select pg_temp.ok(true, 'leve: sem login não chama os totais');
+reset role;
+reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'

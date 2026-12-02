@@ -27,14 +27,14 @@ async function comCertificado<T>(cnpj: string, tipo: "nfe" | "nfse", fn: (http: 
   }
 }
 
-async function rodar(cnpj: string, tipo: "nfe" | "nfse" | "recuperar", prazoMs: number): Promise<sefaz.Resultado> {
+async function rodar(cnpj: string, tipo: "nfe" | "nfse" | "recuperar", prazoMs: number, carga = false): Promise<sefaz.Resultado> {
   const { data: travou } = await sb.rpc("nf_travar_empresa", { p_cnpj: cnpj });
   if (!travou) return { ok: false, mensagem: "Já existe uma busca em andamento para esta empresa." };
   try {
     return await comCertificado(cnpj, tipo === "nfse" ? "nfse" : "nfe", async (http) =>
       tipo === "nfe" ? sefaz.sincronizar(banco, http, cnpj, { prazoMs })
         : tipo === "recuperar" ? (await sefaz.recuperarAnteriores(banco, http, cnpj)) ?? { ok: true, mensagem: "Nada a recuperar." }
-        : adn.sincronizar(banco, http, cnpj, { prazoMs })
+        : adn.sincronizar(banco, http, cnpj, carga ? { prazoMs, registrarACada: 10, rotulo: "busca extra" } : { prazoMs })
     );
   } catch (e) {
     const msg = `${mensagemDeRede(e)} [${VERSAO}]`;
@@ -68,14 +68,17 @@ async function rodarTodas() {
   }
 }
 
-/** Carga inicial de NFS-e (cron "nf-carga", a cada 10 min): só as empresas cuja última busca de NFS-e parou no meio. */
+/** Carga inicial de NFS-e (cron "nf-carga", a cada 10 min): só as empresas cuja última busca de NFS-e parou no meio.
+ *  Cada rodada fica no histórico da empresa (nf_log, "busca extra"): é por ele que nf_nfse_atrasadas sabe quando parar.
+ *  Prazo menor que o da busca horária (até ~70 s por empresa) para terminar e gravar o histórico bem antes do limite
+ *  da função; no meio, o andamento é gravado a cada 10 lotes (500 documentos). */
 async function rodarCarga() {
-  const inicio = Date.now(), LIMITE = 120_000;
+  const inicio = Date.now(), LIMITE = 80_000;
   const { data } = await sb.rpc("nf_nfse_atrasadas");
   for (const cnpj of (data ?? []) as string[]) {
     const resta = LIMITE - (Date.now() - inicio);
     if (resta < 15_000) break;
-    await rodar(cnpj, "nfse", resta - 10_000);
+    await rodar(cnpj, "nfse", Math.min(resta - 10_000, 70_000), true);
   }
 }
 

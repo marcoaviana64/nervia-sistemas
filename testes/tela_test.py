@@ -378,25 +378,28 @@ with sync_playwright() as p:
     # ---------------- Painel de Notas
     pg, erros = nova(b)
     pg.goto("http://127.0.0.1:8811/apps/painel-nf/?papel=admin&painel=1"); pg.wait_for_selector("#painel:not(.oculto)")
+    # 1.3: uma empresa por vez (sem "Todas"); os totais vêm do servidor
+    assert pg.locator("#fEmpresa option").count() == 2 and "Todas" not in pg.inner_text("#fEmpresa")
+    pg.select_option("#fEmpresa", "11111111000111"); pg.wait_for_timeout(200)
     k = pg.inner_text("#kpis")
-    # compras sem canceladas: (1840,90+389,70+1000+5320)*2 + 800+1200+1000 = 20101,20
-    assert "20.101,20" in k, k
+    # compras sem canceladas da Nervia: 1840,90+389,70+1000+5320 + 800+1200+1000 = 11550,60
+    assert "11.550,60" in k, k
     assert pg.locator("#tbForn tr").count() == 4, pg.inner_text("#tbForn")
-    pg.select_option("#fAno", "2025"); pg.wait_for_timeout(100)
+    pg.select_option("#fAno", "2025"); pg.wait_for_timeout(200)
     assert "2.000,00" in pg.inner_text("#kpis") and pg.locator("#tbForn tr").count() == 1
-    pg.select_option("#fMes", "12"); pg.wait_for_timeout(100)
+    pg.select_option("#fMes", "12"); pg.wait_for_timeout(200)
     k = pg.inner_text("#kpis"); assert "1.200,00" in k and "800,00" in k, k   # comparação com nov/2025
-    pg.click("text=Limpar filtros"); pg.wait_for_timeout(100)
-    pg.locator("#tbForn tr", has_text="KALUNGA").click(); pg.wait_for_timeout(100)
-    assert pg.input_value("#fForn").startswith("KALUNGA") and pg.locator("#tbNotas tr").count() == 4
-    pg.fill("#fForn", ""); pg.dispatch_event("#fForn", "input"); pg.wait_for_timeout(100)
-    pg.select_option("#fEmpresa", "22222222000122"); pg.wait_for_timeout(100)
+    pg.click("text=Limpar filtros"); pg.wait_for_timeout(200)
+    pg.locator("#tbForn tr", has_text="KALUNGA").click(); pg.wait_for_timeout(300)
+    assert pg.input_value("#fForn").startswith("KALUNGA") and pg.locator("#tbNotas tr").count() == 3
+    pg.fill("#fForn", ""); pg.dispatch_event("#fForn", "input"); pg.wait_for_timeout(200)
+    pg.select_option("#fEmpresa", "22222222000122"); pg.wait_for_timeout(200)
     assert "8.550,60" in pg.inner_text("#kpis")
-    pg.select_option("#fCanc", "dentro"); pg.wait_for_timeout(100)
+    pg.select_option("#fCanc", "dentro"); pg.wait_for_timeout(200)
     assert "9.162,60" in pg.inner_text("#kpis")
-    pg.select_option("#fEmpresa", ""); pg.select_option("#fCanc", "fora")
-    pg.fill("#fDe", "2026-09-01"); pg.dispatch_event("#fDe", "change"); pg.fill("#fAte", "2026-09-30"); pg.dispatch_event("#fAte", "change"); pg.wait_for_timeout(100)
-    assert pg.input_value("#fAno") == "" and "11.640,00" in pg.inner_text("#kpis"), pg.inner_text("#kpis")
+    pg.select_option("#fEmpresa", "11111111000111"); pg.select_option("#fCanc", "fora")
+    pg.fill("#fDe", "2026-09-01"); pg.dispatch_event("#fDe", "change"); pg.fill("#fAte", "2026-09-30"); pg.dispatch_event("#fAte", "change"); pg.wait_for_timeout(200)
+    assert pg.input_value("#fAno") == "" and "6.320,00" in pg.inner_text("#kpis"), pg.inner_text("#kpis")
     assert pg.locator("#fPapel").is_visible() and "vendas" in pg.inner_text(".topo").lower(), "visões Vendas e Compras × Vendas"
     with pg.expect_download() as d:
         pg.click("text=Exportar CSV")

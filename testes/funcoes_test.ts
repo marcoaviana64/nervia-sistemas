@@ -2,7 +2,7 @@
 // Rodar (na pasta do projeto):  deno test -A testes/funcoes_test.ts
 // Antes, gere os certificados de teste:  python3 testes/gerar_fixtures.py   (e: pip install pyopenssl)
 import nodeAssert from "node:assert/strict";
-const assert = (c: unknown, m?: string) => nodeAssert.ok(c, m);
+const assert = (c: unknown, m = "") => nodeAssert.ok(c, m);
 const assertEquals = (a: unknown, b: unknown) => nodeAssert.deepStrictEqual(a, b);
 const assertRejects = (f: () => Promise<unknown>, _t?: unknown, msg?: string) =>
   nodeAssert.rejects(f, (e: Error) => !msg || e.message.includes(msg));
@@ -299,6 +299,28 @@ Deno.test("NFS-e (ADN): lote grande gravado em paralelo, cancelamento depois da 
   assertEquals(e.ult_nsu_nfse, 61);
   assertEquals(notas.get("NFSE" + ch(1))!.situacao, "Cancelada");
   assertEquals(notas.get("NFSE" + ch(60))!.papel, "emitida");
+});
+
+Deno.test("NFS-e (ADN): \"Guardar NFS-e emitidas\" desligado passa pelas emitidas sem gravar; busca extra deixa o andamento no histórico", async () => {
+  const { b, e, notas, arquivos, log } = bancoFalso({ guardar_nfse_emitidas: false });
+  const ch = (i: number) => "3304557" + String(i).padStart(43, "0");
+  const xmlN = (i: number, prest: string) => `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse" versao="1.00"><infNFSe Id="NFS${ch(i)}"><nNFSe>${i}</nNFSe><emit><CNPJ>${prest}</CNPJ><xNome>P</xNome></emit><DPS><infDPS Id="DPS${i}"><dhEmi>2026-01-02T10:00:00-03:00</dhEmi><prest><CNPJ>${prest}</CNPJ></prest><toma><CNPJ>${prest === CNPJ ? "99999999000199" : CNPJ}</CNPJ></toma><valores><vServPrest><vServ>10.00</vServ></vServPrest></valores></infDPS></DPS></infNFSe></NFSe>`;
+  const lote = async (de: number) => JSON.stringify({ StatusProcessamento: "DOCUMENTOS_LOCALIZADOS", LoteDFe: await Promise.all([0, 1].map(async (k) =>
+    ({ NSU: de + k, ChaveAcesso: ch(de + k), TipoDocumento: "NFSE", ArquivoXml: await gzB64(xmlN(de + k, k ? "33333333000133" : CNPJ)) }))) });
+  const l1 = await lote(1), l2 = await lote(3);
+  const vazio = JSON.stringify({ StatusProcessamento: "NENHUM_DOCUMENTO_LOCALIZADO", LoteDFe: [] });
+  const { http } = httpFalso([() => new Response(l1), () => new Response(l2), () => new Response(vazio, { status: 404 })]);
+  const r = await adn.sincronizar(b, http, CNPJ, { pausaMs: 0, registrarACada: 1, rotulo: "busca extra" });
+  assertEquals([r.resumo!.nova, r.resumo!.pulada], [2, 2]);
+  assertEquals([...notas.values()].map((n) => n.papel), ["recebida", "recebida"]);
+  assert(![...arquivos.keys()].some((k) => k.includes(ch(1)) || k.includes(ch(3))), "XML das emitidas não é guardado");
+  assertEquals(e.ult_nsu_nfse, 4);
+  assert(log[0].startsWith("NFSE: Baixado até o NSU 2; a busca continua (busca extra)."), log[0]);
+  assert(log.at(-1)!.startsWith("NFSE: Sincronização concluída (busca extra)."), log.at(-1));
+  // padrão (guardar sim): grava as emitidas como antes
+  const z = bancoFalso();
+  await adn.sincronizar(z.b, httpFalso([() => new Response(l1), () => new Response(vazio, { status: 404 })]).http, CNPJ, { pausaMs: 0 });
+  assertEquals(z.notas.size, 2);
 });
 
 Deno.test("Ponte SEFAZ (OpenSSL): funções → ponte → servidor que exige certificado", async () => {
