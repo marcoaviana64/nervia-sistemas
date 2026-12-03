@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corrida online — demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,400;0,600;0,700;0,900;1,700;1,900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade de corrida, animado, direto, em português
+   IDEA: o próprio jogo dentro de uma "caixa" de fliperama; abaixo, o álbum de cartas dos pilotos
+   PICTURE: a pista 3D low-poly jogável, com placar, minimapa e velocímetro
+   COLOUR and TYPE: asfalto grafite, céu azul, zebra vermelha; cartas por raridade. Titillium Web
+   LAYOUT: jogo em cima (largura total), cartas em grade, cadastro, depois "como seria de verdade" */
+:root{color-scheme:light dark;--bg:light-dark(#eef1f5,#12151b);--ink:light-dark(#141821,#eef1f6);--soft:light-dark(#5b6474,#9aa5b8);--card:light-dark(#fff,#1b2029);--line:light-dark(#d9dee7,#2b3240);--red:#ff3b2f;--sky:#2f8cff;--go:#4fe06a;--asf:#1d2129}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Titillium Web",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,4vw,52px) max(4vw,14px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-weight:900;font-style:italic;line-height:1.05;text-wrap:balance;margin:0 0 8px}
+h1{font-size:clamp(28px,4vw,44px)}h2{font-size:clamp(26px,3vw,36px)}
+.lead{color:var(--soft);max-width:70ch;margin:0 0 18px}
+.top{background:var(--asf);color:#fff;padding-bottom:0}
+.top .lead{color:#b9c3d4}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-style:italic;font-size:22px;letter-spacing:.5px;margin-bottom:14px}
+.brand b{color:var(--red)}.brand .tag{font:600 13px "Titillium Web";font-style:normal;background:#ffffff1a;border-radius:99px;padding:2px 10px;color:#cfd7e4}
+.stage{position:relative;height:clamp(440px,66vh,660px);border-radius:26px 26px 0 0;overflow:hidden;background:#7fb6ee;box-shadow:0 -1px 0 #ffffff22}
+.stage>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;inset:0;pointer-events:none;color:#fff;font-weight:700}
+.pos{position:absolute;left:16px;top:10px;font:italic 900 54px/1 "Titillium Web";text-shadow:0 3px 0 #0006}.pos small{font-size:24px;opacity:.8}
+.box{background:#141b2ee6;border-radius:12px;padding:6px 12px}
+.lap{position:absolute;left:14px;top:72px;display:flex;gap:18px;width:220px;justify-content:space-between;font-size:17px}.lap span{opacity:.7;font-weight:600}
+.board{position:absolute;left:14px;top:110px;width:220px;padding:6px 0;font-size:14px}
+.board div{display:grid;grid-template-columns:4px 22px 1fr auto;gap:6px;align-items:center;padding:1px 10px}
+.board i{height:14px;border-radius:2px}.board .me{background:#ffd23f;color:#111}
+.track{position:absolute;left:14px;top:var(--tt,326px);width:220px;font-size:14px}
+.mini{position:absolute;right:14px;top:12px;width:150px;height:130px}
+.speed{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);text-align:center;text-shadow:0 2px 0 #0007}
+.speed b{display:block;font:italic 900 52px/1 "Titillium Web"}.speed small{letter-spacing:2px;font-size:12px}
+.bar{width:220px;height:7px;background:#ffffff40;border-radius:9px;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,#4fe06a,#ffd23f,#ff3b2f)}
+.ov{position:absolute;inset:0;display:grid;place-items:center;background:#0b1020b0;color:#fff;pointer-events:auto;padding:14px}
+.ov[hidden]{display:none}
+.panel{background:#151c30;border:1px solid #ffffff22;border-radius:20px;padding:18px 20px;width:min(560px,100%);max-height:100%;overflow:auto;box-shadow:0 20px 60px #0008}
+.panel h3{margin:0 0 4px;font:italic 900 26px/1.1 "Titillium Web"}.panel p{margin:0 0 12px;color:#b9c3d4;font-size:15px}
+.seats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+.seat{border:1px dashed #ffffff33;border-radius:12px;padding:6px;text-align:center;font-size:12px;min-height:94px;color:#8d99ad}
+.seat svg{width:46px;height:46px;display:block;margin:0 auto 2px}.seat.on{border:1px solid #ffffff44;background:#ffffff10;color:#fff}.seat.eu{border-color:#ffd23f}
+.btn{font:700 17px "Titillium Web";border:0;border-radius:14px;padding:11px 22px;min-height:46px;cursor:pointer;background:var(--go);color:#08240f;box-shadow:0 4px 0 #2a9a3e}
+.btn.alt{background:#ffffff1c;color:#fff;box-shadow:none}.btn:focus-visible,.card:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ffd23f;outline-offset:2px}
+.big{font:italic 900 clamp(90px,16vw,170px)/1 "Titillium Web";text-shadow:0 6px 0 #0007}
+.res{width:100%;border-collapse:collapse;font-size:15px;margin:6px 0 12px}.res td{padding:5px 6px;border-bottom:1px solid #ffffff14}.res td:last-child{text-align:right;white-space:nowrap}.res .me{color:#ffd23f}
+.pad{position:absolute;bottom:16px;display:none;gap:10px;pointer-events:auto}.pad.l{left:14px}.pad.r{right:14px}
+.pad button{width:66px;height:66px;border-radius:50%;border:2px solid #ffffff55;background:#0b1020a0;color:#fff;font:900 15px "Titillium Web";touch-action:none}
+@media (pointer:coarse){.pad{display:flex}}
+.keys{color:#b9c3d4;font-size:14px;padding:10px 0 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:14px}
+.card{--f:#8a93a5;--g:#3c4352;position:relative;border-radius:18px;padding:8px 8px 10px;background:linear-gradient(160deg,var(--f),var(--g));border:3px solid var(--f);color:#fff;cursor:pointer;text-align:left;font:inherit;box-shadow:0 6px 16px #0003;transition:transform .15s}
+.card:hover{transform:translateY(-3px)}
+.card.Raro{--f:#2fb7e0;--g:#14506e}.card.Épico{--f:#a356f0;--g:#41207a}.card.Lendário{--f:#f2c335;--g:#8a5a12}
+.card.sel{outline:4px solid var(--go);outline-offset:2px}
+.card .h{display:flex;justify-content:space-between;font-weight:700;font-size:14px;padding:0 4px}
+.card .pic{background:radial-gradient(circle at 50% 35%,#ffffff40,#0000 70%);border-radius:12px;margin:4px 0}
+.card .pic svg{display:block;width:100%;height:auto}
+.card .nm{display:flex;align-items:center;gap:6px;font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+.card .nm svg{flex:none;border-radius:2px}
+.st{display:grid;grid-template-columns:28px 1fr 22px;gap:5px;align-items:center;font-size:12px;margin-top:4px;padding:0 2px}
+.st span{height:6px;border-radius:9px;background:#0004;overflow:hidden}.st span i{display:block;height:100%;background:#fff}
+.chip{position:absolute;top:34px;right:12px;font-size:12px;font-weight:700;border-radius:99px;padding:1px 8px;background:#0006}
+.chip.up{background:var(--go);color:#08240f}.chip.dn{background:#ff6a5f}
+.xp{height:16px;border-radius:9px;background:var(--go);color:#08240f;font-size:11px;font-weight:700;text-align:center;line-height:16px;margin-top:8px;position:relative;overflow:hidden}
+.xp i{position:absolute;inset:0 auto 0 0;background:#ffffff70}.xp b{position:relative}
+.selbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:6px 0 16px}
+.selbar p{margin:0;color:var(--soft)}
+.reg{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:24px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:20px;margin-top:22px}
+.reg form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+label{font-size:14px;font-weight:600;color:var(--soft);display:grid;gap:4px}
+input,select{font:16px "Titillium Web";padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+input[type=color]{padding:3px;height:44px}
+.reg .full{grid-column:1/-1}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:14px}
+.how div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.how h3{margin:0 0 6px;font-size:19px}.how p{margin:0;color:var(--soft);font-size:15px}
+.note{font-size:14px;color:var(--soft);margin-top:18px}
+@media(max-width:700px){.board,.track{display:none}.lap{width:auto}.mini{width:110px;height:96px}.reg{grid-template-columns:1fr}.reg form{grid-template-columns:1fr}.seats{grid-template-columns:repeat(4,minmax(0,1fr))}.speed b{font-size:40px}.pos{font-size:42px}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap">
+  <div class="brand">TURBO<b>LIGA</b> <span class="tag">nome provisório · demonstração</span></div>
+  <h1>Como ficaria: corrida online no navegador, com carta para cada piloto</h1>
+  <p class="lead">Escolha um piloto lá embaixo, entre na sala e corra 3 voltas contra outros 7 jogadores. Nesta demonstração os adversários são simulados no seu navegador; na versão real seriam pessoas de verdade, cada uma no seu computador ou celular.</p>
+  <div class="stage" id="stage">
+   <div class="hud" id="hud">
+    <div class="pos" id="hPos">1<small>/8</small></div>
+    <div class="lap box"><span>VOLTA</span><b id="hLap">1/3</b><b id="hTime">0:00.00</b></div>
+    <div class="board box" id="hBoard"></div>
+    <div class="track box" id="hTrack">Circuito Serra Azul</div>
+    <canvas class="mini box" id="mini" width="300" height="260"></canvas>
+    <div class="speed"><b id="hSpd">0</b><small>KM/H</small><div class="bar"><i id="hBar" style="width:0"></i></div></div>
+    <div class="pad l"><button id="tL" aria-label="Esquerda">◀</button><button id="tR" aria-label="Direita">▶</button></div>
+    <div class="pad r"><button id="tB">FREIO</button></div>
+   </div>
+   <div class="ov" id="ov"><div class="panel" id="ovp"><h3>Carregando a pista…</h3><p>O jogo 3D está sendo baixado.</p></div></div>
+  </div>
+ </div>
+</header>
+<div class="band" style="padding-top:0;background:var(--asf);color:#fff"><div class="wrap keys">Teclado: ↑ ou W acelera · ↓ ou S freia · ← → ou A D vira. No celular: acelera sozinho, use ◀ ▶ e o freio.</div></div>
+
+<section class="band"><div class="wrap">
+ <h2>Pilotos: cada um com a sua carta</h2>
+ <p class="lead">Cada piloto cadastrado vira uma carta com raridade, nível e atributos. Os atributos mudam o carro na pista (velocidade máxima, aderência nas curvas, aceleração na largada) e cada corrida dá experiência para subir de nível.</p>
+ <div class="selbar"><p id="selTxt"></p><button class="btn" id="goRace">Correr com este piloto</button></div>
+ <div class="grid" id="grid"></div>
+ <div class="reg">
+  <form id="fReg">
+   <h2 class="full" style="font-size:26px">Cadastrar piloto</h2>
+   <label class="full">Nome do piloto<input id="rN" maxlength="18" placeholder="Ex.: Paula Torres" required></label>
+   <label>País<select id="rC"></select></label>
+   <label>Número no carro<input id="rNum" type="number" min="1" max="99" value="27"></label>
+   <label>Pele<select id="rSk"><option value="#f6d2b4">Clara</option><option value="#e2ab80" selected>Média</option><option value="#b97a52">Morena</option><option value="#7a4b2f">Escura</option></select></label>
+   <label>Cabelo<select id="rHs"><option value="0">Curto</option><option value="1">Cacheado</option><option value="2">Arrepiado</option><option value="3">Longo</option></select></label>
+   <label>Cor do cabelo<input id="rHc" type="color" value="#3b2416"></label>
+   <label>Cor do macacão<input id="rSu" type="color" value="#e0312a"></label>
+   <label>Cor de destaque<input id="rAc" type="color" value="#ffffff"></label>
+   <div class="full"><button class="btn" type="submit">Cadastrar e escolher</button></div>
+  </form>
+  <div><p style="margin:0 0 6px;color:var(--soft);font-size:14px">Prévia da carta</p><div id="prev"></div></div>
+ </div>
+</div></section>
+
+<section class="band" style="background:var(--card)"><div class="wrap">
+ <h2>O que muda na versão de verdade</h2>
+ <p class="lead">A demonstração mostra a tela e a sensação do jogo. Para virar online com várias pessoas, entram estas partes:</p>
+ <div class="how">
+  <div><h3>Salas de até 8 jogadores</h3><p>Sala pública ou com código para chamar os amigos. Cada jogador entra pelo navegador, no computador ou no celular, sem instalar nada.</p></div>
+  <div><h3>Posições em tempo real</h3><p>Cada navegador manda a posição do seu carro várias vezes por segundo e recebe a dos outros; a tela suaviza entre uma atualização e outra para o carro não "pular".</p></div>
+  <div><h3>Login e cartas guardadas</h3><p>O piloto, a carta, o nível e o histórico ficam no banco com login, como nos apps da Nervia. Resultado e experiência conferidos no servidor, para evitar trapaça.</p></div>
+  <div><h3>Ranking e temporadas</h3><p>Melhores tempos por pista, ranking semanal, cartas novas por temporada e mais pistas.</p></div>
+ </div>
+ <p class="note">Pilotos, nomes e o jogo são fictícios. Nomes, rostos ou marcas de pilotos e equipes reais só com licença dos donos. Antes de construir a versão online, conferir na documentação oficial os limites de conexões e mensagens em tempo real do serviço escolhido.</p>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* ---------- bandeiras e rostos (SVG) ---------- */
+const PA={BR:'Brasil',AR:'Argentina',PT:'Portugal',IT:'Itália',FR:'França',DE:'Alemanha',JP:'Japão',SE:'Suécia',IE:'Irlanda',CZ:'Tchéquia',IN:'Índia',CO:'Colômbia'};
+const fl=c=>{const v=(a)=>a.map((x,i)=>`<rect x="${i*10}" width="10" height="20" fill="${x}"/>`).join(''),h=(a)=>a.map((x,i)=>`<rect y="${i*20/a.length}" width="30" height="${20/a.length}" fill="${x}"/>`).join('');
+ const m={BR:`<rect width="30" height="20" fill="#1f9d4a"/><path d="M15 3L27 10 15 17 3 10z" fill="#f7d417"/><circle cx="15" cy="10" r="4" fill="#233e9b"/>`,AR:h(['#74acdf','#fff','#74acdf'])+'<circle cx="15" cy="10" r="2" fill="#f6b40e"/>',PT:'<rect width="12" height="20" fill="#046a38"/><rect x="12" width="18" height="20" fill="#da291c"/><circle cx="12" cy="10" r="3.5" fill="#ffe900"/>',IT:v(['#009246','#fff','#ce2b37']),FR:v(['#0055a4','#fff','#ef4135']),DE:h(['#111','#dd0000','#ffce00']),JP:'<rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#bc002d"/>',SE:'<rect width="30" height="20" fill="#006aa7"/><rect x="9" width="4" height="20" fill="#fecc00"/><rect y="8" width="30" height="4" fill="#fecc00"/>',IE:v(['#169b62','#fff','#ff883e']),CZ:'<rect width="30" height="10" fill="#fff"/><rect y="10" width="30" height="10" fill="#d7141a"/><path d="M0 0L14 10 0 20z" fill="#11457e"/>',IN:h(['#ff9933','#fff','#138808'])+'<circle cx="15" cy="10" r="2.2" fill="none" stroke="#000080" stroke-width=".8"/>',CO:'<rect width="30" height="10" fill="#fcd116"/><rect y="10" width="30" height="5" fill="#003893"/><rect y="15" width="30" height="5" fill="#ce1126"/>'};
+ return `<svg width="22" height="15" viewBox="0 0 30 20">${m[c]||m.BR}</svg>`;};
+const dk=(hex,f)=>{const n=parseInt(hex.slice(1),16);const r=Math.round((n>>16)*f),g=Math.round((n>>8&255)*f),b=Math.round((n&255)*f);return `rgb(${r},${g},${b})`;};
+const av=p=>{const H=p.hair,S=p.skin;let hair='';
+ if(p.hs==0)hair=`<path d="M27 46Q24 16 50 15Q77 16 73 46Q70 30 56 29Q44 34 30 32Z" fill="${H}"/>`;
+ else if(p.hs==1){for(let i=0;i<11;i++){const a=Math.PI*(1.02+i*0.096);hair+=`<circle cx="${50+25*Math.cos(a)}" cy="${40+21*Math.sin(a)}" r="9" fill="${H}"/>`}hair+=`<ellipse cx="50" cy="26" rx="20" ry="9" fill="${H}"/>`}
+ else if(p.hs==2)hair=`<path d="M27 44L26 22 33 28 36 13 43 24 50 10 56 23 64 12 66 27 74 21 73 44Q68 31 50 30Q34 31 27 44Z" fill="${H}"/>`;
+ else hair=`<path d="M25 70Q20 30 30 22Q50 6 70 22Q80 30 75 70L68 70Q71 40 64 32Q50 38 34 32Q28 42 32 70Z" fill="${H}"/>`;
+ return `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M8 100Q12 73 50 70Q88 73 92 100Z" fill="${p.suit}"/><path d="M36 72L50 100 64 72" fill="${p.acc}" opacity=".9"/><path d="M8 100Q12 73 30 71L24 100Z" fill="#0002"/><rect x="43" y="58" width="14" height="15" rx="5" fill="${dk(S,.85)}"/><circle cx="28" cy="47" r="5.5" fill="${dk(S,.9)}"/><circle cx="72" cy="47" r="5.5" fill="${dk(S,.9)}"/><ellipse cx="50" cy="44" rx="22" ry="24" fill="${S}"/><ellipse cx="44" cy="34" rx="10" ry="6" fill="#fff" opacity=".18"/>${hair}<ellipse cx="41" cy="46" rx="4.3" ry="5" fill="#fff"/><ellipse cx="59" cy="46" rx="4.3" ry="5" fill="#fff"/><circle cx="41.5" cy="47" r="2.6" fill="#2a1d14"/><circle cx="59.5" cy="47" r="2.6" fill="#2a1d14"/><circle cx="42.5" cy="46" r=".9" fill="#fff"/><circle cx="60.5" cy="46" r=".9" fill="#fff"/><path d="M36 39Q41 36 46 39M54 39Q59 36 64 39" stroke="${dk(H,.8)}" stroke-width="2.2" fill="none" stroke-linecap="round"/><circle cx="35" cy="54" r="4" fill="#ff7a7a" opacity=".25"/><circle cx="65" cy="54" r="4" fill="#ff7a7a" opacity=".25"/><path d="M43 56Q50 63 57 56" stroke="#7a3b2a" stroke-width="2.4" fill="#fff" stroke-linecap="round"/></svg>`;};
+/* ---------- pilotos (fictícios) ---------- */
+const BASE=[
+ ['Aurora Vidal','BR','#f6d2b4','#7a3e1c',3,'#e0312a','#ffd23f',7],['Davi Rocha','BR','#b97a52','#1b120c',1,'#1f9d4a','#f7d417',11],['Kenji Mori','JP','#f3d6b8','#141414',2,'#ffffff','#d61f3a',23],['Elsa Nyberg','SE','#f6d9c4','#e8c86a',3,'#1d5fd1','#fecc00',5],
+ ['Mateo Ruiz','AR','#e2ab80','#3b2416',0,'#7fc4ef','#ffffff',16],['Noah Brandt','DE','#f1cdb0','#a86a2c',0,'#222831','#ff3b2f',3],['Priya Nair','IN','#b97a52','#120c0a',3,'#ff8a1e','#138808',44],['Luca Ferri','IT','#e8b48c','#2a1b12',1,'#c3182b','#ffffff',9],
+ ['Chloé Martin','FR','#f6d2b4','#5a3420',3,'#13308f','#ff5a6a',31],['Sam Doyle','IE','#f6d9c4','#c2551f',2,'#169b62','#ff883e',12],['Iris Novak','CZ','#f1cdb0','#121212',0,'#6a2bd1','#d7141a',77],['Bruno Lima','PT','#7a4b2f','#100a06',1,'#0d6b3c','#ffe900',8],
+ ['Valentina Cruz','CO','#e2ab80','#2b170c',3,'#fcd116','#003893',21],['Tomás Ribeiro','BR','#e8b48c','#4a2c18',2,'#ff4fa3','#2a1350',14]];
+const RAR=s=>s>=258?'Lendário':s>=240?'Épico':s>=220?'Raro':'Comum';
+let seed=7;const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
+let PIL=BASE.map((b,i)=>{const vel=60+Math.round(rnd()*36),cur=60+Math.round(rnd()*36),lar=60+Math.round(rnd()*36);return{id:'b'+i,n:b[0],c:b[1],skin:b[2],hair:b[3],hs:b[4],suit:b[5],acc:b[6],num:b[7],vel,cur,lar,lv:1+Math.floor(rnd()*5),xp:Math.round(rnd()*250),forma:[1,0,-1][Math.floor(rnd()*3)]};});
+const LS='turboliga-demo';let SEL='b0';
+try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s){PIL=PIL.map(p=>Object.assign(p,(s.base||{})[p.id]||{}));(s.meus||[]).forEach(m=>PIL.unshift(m));SEL=s.sel||SEL;}}catch(e){}
+const save=()=>{try{const base={};PIL.filter(p=>p.id[0]=='b').forEach(p=>base[p.id]={lv:p.lv,xp:p.xp});localStorage.setItem(LS,JSON.stringify({base,meus:PIL.filter(p=>p.id[0]=='m'),sel:SEL}))}catch(e){}};
+const cardH=(p,sel)=>{const r=RAR(p.vel+p.cur+p.lar),fm=p.forma>0?['up','em alta']:p.forma<0?['dn','em baixa']:['','normal'];const st=(k,v)=>`<div class="st"><b>${k}</b><span><i style="width:${v}%"></i></span><b>${v}</b></div>`;
+ return `<button class="card ${r}${sel?' sel':''}" data-id="${esc(p.id)}" type="button"><div class="h"><span>${r}</span><span>Nv.${p.lv}</span></div><span class="chip ${fm[0]}">${fm[1]}</span><div class="pic">${av(p)}</div><div class="nm">${fl(p.c)}<span>${esc(p.n)}</span></div>${st('VEL',p.vel)}${st('CUR',p.cur)}${st('LAR',p.lar)}<div class="xp"><i style="width:${p.xp/3}%"></i><b>#${p.num} · ${p.xp}/300 XP</b></div></button>`;};
+const pil=id=>PIL.find(p=>p.id==id)||PIL[0];
+function renderGrid(){$('grid').innerHTML=PIL.map(p=>cardH(p,p.id==SEL)).join('');const p=pil(SEL);$('selTxt').innerHTML=`Piloto escolhido: <b>${esc(p.n)}</b> (${RAR(p.vel+p.cur+p.lar)}, nível ${p.lv}) — ${PIL.length} pilotos no álbum`;}
+$('grid').addEventListener('click',e=>{const c=e.target.closest('.card');if(!c)return;SEL=c.dataset.id;save();renderGrid();});
+$('goRace').onclick=()=>{$('stage').scrollIntoView({behavior:'smooth',block:'center'});if(G.st!='race'&&G.st!='count')lobby();};
+$('rC').innerHTML=Object.entries(PA).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+const regP=()=>({id:'m'+Date.now(),n:$('rN').value.trim()||'Novo piloto',c:$('rC').value,skin:$('rSk').value,hair:$('rHc').value,hs:+$('rHs').value,suit:$('rSu').value,acc:$('rAc').value,num:Math.max(1,Math.min(99,+$('rNum').value||1)),vel:72,cur:70,lar:68,lv:1,xp:0,forma:0});
+const prev=()=>{$('prev').innerHTML=cardH(regP(),false);};
+$('fReg').addEventListener('input',prev);
+$('fReg').addEventListener('submit',e=>{e.preventDefault();const p=regP();PIL.unshift(p);SEL=p.id;save();renderGrid();$('fReg').reset();prev();$('grid').scrollIntoView({behavior:'smooth',block:'start'});});
+renderGrid();prev();
+
+/* ---------- jogo ---------- */
+const G={st:'load'};
+const ov=$('ov'),ovp=$('ovp');
+function show(html){ovp.innerHTML=html;ov.hidden=false;}
+if(!window.THREE){show('<h3>Não foi possível carregar o jogo</h3><p>A biblioteca 3D não chegou. Recarregue a página.</p>');}
+else{
+const T3=THREE,stage=$('stage');
+const R=new T3.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=T3.PCFSoftShadowMap;
+stage.prepend(R.domElement);
+const S=new T3.Scene(),C=new T3.PerspectiveCamera(62,1,0.5,3000);
+const sky=document.createElement('canvas');sky.width=2;sky.height=256;{const g=sky.getContext('2d'),gr=g.createLinearGradient(0,0,0,256);gr.addColorStop(0,'#2a63c9');gr.addColorStop(.55,'#8ec5ff');gr.addColorStop(.8,'#dcecff');gr.addColorStop(1,'#ffe2b8');g.fillStyle=gr;g.fillRect(0,0,2,256);}
+S.background=new T3.CanvasTexture(sky);S.fog=new T3.Fog(0xd4e6f7,260,1300);
+S.add(new T3.HemisphereLight(0xcfe6ff,0x5a7a3a,0.75));
+const sun=new T3.DirectionalLight(0xfff0d6,1.05);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-45,right:45,top:45,bottom:-45,near:10,far:260});S.add(sun,sun.target);
+const sunB=new T3.Mesh(new T3.SphereGeometry(40,16,12),new T3.MeshBasicMaterial({color:0xfff6d8,fog:false}));sunB.position.set(1500,240,-900);S.add(sunB);
+const lam=c=>new T3.MeshLambertMaterial({color:c}),flat=c=>new T3.MeshLambertMaterial({color:c,flatShading:true});
+/* pista */
+const raw=[[0,0],[170,0],[250,25],[290,95],[255,160],[175,150],[120,190],[140,262],[60,300],[-60,282],[-125,215],[-90,140],[-165,92],[-175,22],[-100,-8]];
+const curve=new T3.CatmullRomCurve3(raw.map(([x,z])=>new T3.Vector3(x*1.45,0,z*1.45)),true,'centripetal');
+const N=1000,W=7,L=curve.getLength(),ds=L/N,P=[],TG=[],NM=[],K=[],VC=[],GR=26;
+for(let i=0;i<N;i++){P.push(curve.getPointAt(i/N));const t=curve.getTangentAt(i/N).setY(0).normalize();TG.push(t);NM.push(new T3.Vector3(-t.z,0,t.x));}
+const k0=P.map((_,i)=>TG[(i+1)%N].clone().sub(TG[i]).dot(NM[i])/ds);
+for(let i=0;i<N;i++){let s=0;for(let j=-8;j<=8;j++)s+=k0[(i+j+N)%N];K.push(s/17);VC.push(Math.min(90,Math.sqrt(GR/Math.max(Math.abs(K[i]),1e-4))));}
+const ribbon=(a,b,y,col,cond)=>{const pos=[],cols=[],idx=[];let v=0;for(let i=0;i<=N;i++){const j=i%N;if(cond&&!cond(j)){continue}const p=P[j],n=NM[j];pos.push(p.x+n.x*a,y,p.z+n.z*a,p.x+n.x*b,y,p.z+n.z*b);const c=new T3.Color(typeof col=='function'?col(j):col);cols.push(c.r,c.g,c.b,c.r,c.g,c.b);if(i>0&&(!cond||cond((i-1)%N)))idx.push(v-2,v-1,v,v-1,v+1,v);v+=2;}
+ const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('color',new T3.Float32BufferAttribute(cols,3));g.setIndex(idx);g.computeVertexNormals();const m=new T3.Mesh(g,new T3.MeshLambertMaterial({vertexColors:true,side:T3.DoubleSide}));m.receiveShadow=true;S.add(m);return m;};
+ribbon(-W-3,W+3,0.03,0x8f877a);ribbon(-W,W,0.06,0x3b3e46);
+ribbon(W-0.75,W-0.4,0.08,0xffffff);ribbon(-W+0.4,-W+0.75,0.08,0xffffff);
+const kerb=j=>Math.abs(K[j])>0.0045,kc=j=>Math.floor(j/3)%2?0xffffff:0xe2322a;
+ribbon(W,W+1.6,0.09,kc,kerb);ribbon(-W-1.6,-W,0.09,kc,kerb);
+const grd=new T3.Mesh(new T3.PlaneGeometry(5000,5000),lam(0x3f8a2e));grd.rotation.x=-Math.PI/2;grd.receiveShadow=true;S.add(grd);
+{const cv=document.createElement('canvas');cv.width=64;cv.height=16;const g=cv.getContext('2d');for(let x=0;x<16;x++)for(let y=0;y<4;y++){g.fillStyle=(x+y)%2?'#111':'#fff';g.fillRect(x*4,y*4,4,4);}
+ const m=new T3.Mesh(new T3.PlaneGeometry(2*W,3.5),new T3.MeshLambertMaterial({map:new T3.CanvasTexture(cv)}));m.rotation.x=-Math.PI/2;m.rotation.z=Math.atan2(TG[0].x,TG[0].z)+Math.PI/2;m.position.set(P[0].x,0.1,P[0].z);S.add(m);}
+/* arquibancada */
+{const g=new T3.Group(),t=TG[30],p=P[30],n=NM[30];g.position.set(p.x-n.x*(W+9),0,p.z-n.z*(W+9));g.rotation.y=Math.atan2(t.x,t.z);
+ const crowd=new T3.InstancedMesh(new T3.BoxGeometry(0.7,0.9,0.7),lam(0xffffff),7*80),mt=new T3.Object3D(),cl=new T3.Color();let c=0;
+ for(let r=0;r<7;r++){const st=new T3.Mesh(new T3.BoxGeometry(2.6,1.1*(r+1),80),lam(r%2?0x9aa3b2:0x8a93a2));st.position.set(r*2.6,0.55*(r+1),0);st.castShadow=true;g.add(st);
+  for(let k=0;k<80;k++){mt.position.set(r*2.6+(Math.random()-.5),1.1*(r+1)+0.45,-39.5+k+Math.random()*.3);mt.updateMatrix();crowd.setMatrixAt(c,mt.matrix);crowd.setColorAt(c,cl.setHSL(Math.random(),.75,.55));c++;}}
+ g.add(crowd);const roof=new T3.Mesh(new T3.BoxGeometry(22,0.6,84),lam(0xc8372d));roof.position.set(8,12.5,0);roof.rotation.z=0.18;roof.castShadow=true;g.add(roof);
+ for(const z of[-40,0,40]){const pl=new T3.Mesh(new T3.BoxGeometry(.5,13,.5),lam(0x555b66));pl.position.set(18,6.5,z);g.add(pl);}S.add(g);}
+/* árvores, montanhas, nuvens */
+{const cx=60,cz=210,tr=new T3.InstancedMesh(new T3.ConeGeometry(3.2,9,6),flat(0xffffff),420),tk=new T3.InstancedMesh(new T3.CylinderGeometry(.5,.6,2.4,5),lam(0x6b4a2b),420),mt=new T3.Object3D(),cl=new T3.Color();let c=0,tries=0;
+ tr.castShadow=true;
+ while(c<420&&tries<9000){tries++;const x=cx+(Math.random()-.5)*1100,z=cz+(Math.random()-.5)*900;let ok=true;for(let i=0;i<N;i+=6){const dx=P[i].x-x,dz=P[i].z-z;if(dx*dx+dz*dz<(W+11)**2){ok=false;break}}if(!ok)continue;
+  const s=.7+Math.random()*.8;mt.position.set(x,2.4*s+4.5*s,z);mt.scale.set(s,s,s);mt.updateMatrix();tr.setMatrixAt(c,mt.matrix);tr.setColorAt(c,cl.setHSL(.27+Math.random()*.08,.55,.28+Math.random()*.12));mt.position.y=1.2*s;mt.updateMatrix();tk.setMatrixAt(c,mt.matrix);c++;}
+ tr.count=tk.count=c;S.add(tr,tk);
+ for(let i=0;i<16;i++){const a=i/16*Math.PI*2+Math.random()*.2,r=950+Math.random()*250,h=160+Math.random()*260,rb=h*1.1;const m=new T3.Mesh(new T3.ConeGeometry(rb,h,7),flat(i%2?0x7f93ad:0x6f84a1));m.position.set(cx+Math.cos(a)*r,h/2-5,cz+Math.sin(a)*r);m.rotation.y=Math.random();S.add(m);
+  const sn=new T3.Mesh(new T3.ConeGeometry(rb*.28,h*.26,7),flat(0xf4f7fb));sn.position.set(m.position.x,h-h*.13-5,m.position.z);sn.rotation.y=m.rotation.y;S.add(sn);}
+ for(let i=0;i<14;i++){const g=new T3.Group();for(let k=0;k<4;k++){const b=new T3.Mesh(new T3.SphereGeometry(14+Math.random()*10,8,6),new T3.MeshLambertMaterial({color:0xffffff,emissive:0x888888,flatShading:true}));b.position.set(k*16,Math.random()*6,Math.random()*10);b.scale.y=.45;g.add(b);}g.position.set(cx+(Math.random()-.5)*1800,170+Math.random()*90,cz+(Math.random()-.5)*1600);S.add(g);}}
+/* carros */
+const tag=(txt,me)=>{const cv=document.createElement('canvas');cv.width=256;cv.height=56;const g=cv.getContext('2d');g.font='bold 30px "Titillium Web",sans-serif';const w=Math.min(250,g.measureText(txt).width+24);g.fillStyle=me?'#ffd23f':'#141b2ee0';g.beginPath();g.roundRect?g.roundRect((256-w)/2,6,w,42,10):g.rect((256-w)/2,6,w,42);g.fill();g.fillStyle=me?'#111':'#fff';g.textAlign='center';g.fillText(txt,128,38);
+ const s=new T3.Sprite(new T3.SpriteMaterial({map:new T3.CanvasTexture(cv),depthTest:false}));s.scale.set(7,1.55,1);s.position.y=3.4;return s;};
+function car(col,acc){const g=new T3.Group(),m=lam(col),a=lam(acc),dkm=lam(0x18191d);const add=(geo,mat,x,y,z)=>{const o=new T3.Mesh(geo,mat);o.position.set(x,y,z);o.castShadow=true;g.add(o);return o;};
+ add(new T3.BoxGeometry(1.05,.5,3.4),m,0,.55,0);add(new T3.BoxGeometry(.55,.32,1.5),m,0,.45,2.3);add(new T3.BoxGeometry(2.3,.1,.55),a,0,.2,3.0);
+ add(new T3.BoxGeometry(1.9,.4,1.5),m,0,.5,-.2);add(new T3.BoxGeometry(2.1,.1,.55),a,0,1.25,-1.9);add(new T3.BoxGeometry(.12,.7,.3),dkm,.6,.9,-1.9);add(new T3.BoxGeometry(.12,.7,.3),dkm,-.6,.9,-1.9);
+ add(new T3.SphereGeometry(.33,12,10),a,0,1.0,.25);add(new T3.BoxGeometry(.6,.35,.5),m,0,1.0,-.4);
+ const wh=[];for(const[x,z]of[[1.12,1.45],[-1.12,1.45],[1.12,-1.35],[-1.12,-1.35]]){const w=add(new T3.CylinderGeometry(.46,.46,z>0?.42:.55,14),dkm,x,.46,z);w.rotation.z=Math.PI/2;wh.push(w);}
+ g.userData.wh=wh;S.add(g);return g;}
+const NICK=['TurboLu','Kart_Mestre','VelozRJ','PistaQuente','Zebra22','Ronco_V8','Curvinha','RetaFinal','Vácuo99','PitStopBR'];
+let cars=[],keys={},touch={l:0,r:0,b:0},coarse=matchMedia('(pointer:coarse)').matches,t0=0,last=0,fin=0;
+const sm=s=>{const u=((s%L)+L)%L/ds,i=Math.floor(u)%N,f=u-Math.floor(u),j=(i+1)%N;return{i,p:P[i].clone().lerp(P[j],f),t:TG[i].clone().lerp(TG[j],f).normalize(),n:NM[i].clone().lerp(NM[j],f).normalize()};};
+function clear(){cars.forEach(c=>{S.remove(c.m);});cars=[];}
+function grid(players){clear();players.forEach((p,i)=>{const d=p.d,m=car(new T3.Color(d.suit).getHex(),new T3.Color(d.acc).getHex());if(!p.me)m.add(tag(p.nick));
+ cars.push({me:p.me,nick:p.nick,d,m,dist:-7-i*7.5,lat:i%2?-2.6:2.6,v:0,dd:0,lane:i%2?-2.6:2.6,
+  vmax:52+d.vel*0.16,grip:GR*(0.8+d.cur*0.0035),acc:11+d.lar*0.06,sk:p.me?1:0.88+Math.random()*0.1,ft:0});});place();}
+function place(){for(const c of cars){const q=sm(c.dist);c.m.position.copy(q.p).addScaledVector(q.n,c.lat);const f=q.t.clone().multiplyScalar(Math.max(c.v,2)).addScaledVector(q.n,c.dd);c.m.rotation.y=Math.atan2(f.x,f.z);}}
+function step(dt){
+ for(const c of cars){const q=sm(c.dist),i=q.i,k=K[i];let target;
+  if(c.me){const gas=coarse?!touch.b:(keys.ArrowUp||keys.KeyW),brk=keys.ArrowDown||keys.KeyS||touch.b,st=((keys.ArrowRight||keys.KeyD||touch.r)?1:0)-((keys.ArrowLeft||keys.KeyA||touch.l)?1:0);
+   const off=Math.abs(c.lat)>W+.3,vm=off?24:c.vmax;
+   if(G.st!='race')c.v=Math.max(0,c.v-20*dt);else if(brk)c.v=Math.max(0,c.v-32*dt);else if(gas)c.v+=c.acc*(1-c.v/vm)*dt*1.6;else c.v=Math.max(0,c.v-5*dt);
+   if(off)c.v-=Math.max(0,c.v-24)*1.6*dt;
+   c.dd=st*(5+c.v*0.14);const vc=Math.sqrt(c.grip/Math.max(Math.abs(k),1e-4));if(c.v>vc){c.dd+=-Math.sign(k)*(c.v-vc)*0.9;c.v-=(c.v-vc)*0.5*dt;}
+  }else{let tv=c.vmax*c.sk;for(let j=3;j<70;j+=3){const ii=(i+j)%N,vc=Math.sqrt(c.grip*c.sk/Math.max(Math.abs(K[ii]),1e-4));tv=Math.min(tv,Math.sqrt(vc*vc+2*26*j*ds));}
+   if(c.ft)tv=Math.min(tv,30);if(G.st!='race')tv=0;c.v+=(c.v<tv?c.acc*1.2:-26)*dt;c.v=Math.max(0,c.v);
+   for(const o of cars)if(o!==c){const g=o.dist-c.dist;if(g>0&&g<11&&Math.abs(o.lat-c.lane)<2.4&&o.v<c.v+1)c.lane=c.lane>0?-2.8:2.8;}
+   const want=c.lane+Math.max(-2.5,Math.min(2.5,K[(i+25)%N]*500));c.dd=Math.max(-6,Math.min(6,(want-c.lat)*1.6));}
+  c.lat+=c.dd*dt;c.lat=Math.max(-W-5,Math.min(W+5,c.lat));c.dist+=c.v*dt;c.m.userData.wh.forEach(w=>w.rotation.x+=c.v*dt/.46);
+  if(!c.ft&&c.dist>=3*L)c.ft=(performance.now()-t0)/1000;}
+ for(let a=0;a<cars.length;a++)for(let b=a+1;b<cars.length;b++){const A=cars[a],B=cars[b],g=B.dist-A.dist,l=B.lat-A.lat;if(Math.abs(g)<4.4&&Math.abs(l)<2.1){const p=(2.1-Math.abs(l))/2*(l>=0?1:-1);A.lat-=p;B.lat+=p;(g>0?A:B).v*=0.985;}}
+ place();}
+const fmt=s=>{s=Math.max(0,s);const m=Math.floor(s/60);return m+':'+(s%60).toFixed(2).padStart(5,'0');};
+const mini=$('mini'),mg=mini.getContext('2d');let bx=[1e9,-1e9,1e9,-1e9];P.forEach(p=>{bx=[Math.min(bx[0],p.x),Math.max(bx[1],p.x),Math.min(bx[2],p.z),Math.max(bx[3],p.z)];});
+const mp=p=>{const sc=Math.min(260/(bx[1]-bx[0]),220/(bx[3]-bx[2]));return[20+(p.x-bx[0])*sc,20+(p.z-bx[2])*sc];};
+let hudT=0;
+function hud(now){const me=cars.find(c=>c.me);if(!me)return;const ord=[...cars].sort((a,b)=>(b.ft?1e6-b.ft:b.dist)-(a.ft?1e6-a.ft:a.dist)),pos=ord.indexOf(me)+1;
+ $('hSpd').textContent=Math.round(me.v*3.6);$('hBar').style.width=Math.min(100,me.v/me.vmax*100)+'%';
+ if(now-hudT<180)return;hudT=now;$('hPos').innerHTML=pos+'<small>/'+cars.length+'</small>';$('hLap').textContent=Math.min(3,Math.max(1,Math.floor(me.dist/L)+1))+'/3';$('hTime').textContent=G.st=='race'?fmt((now-t0)/1000):'0:00.00';
+ const ld=ord[0];$('hBoard').innerHTML=ord.map((c,k)=>`<div class="${c.me?'me':''}"><i style="background:${c.d.suit}"></i><b>${k+1}</b><span>${esc(c.me?'Você':c.nick)}</span><span>${k?'+'+((ld.dist-c.dist)/Math.max(c.v,12)).toFixed(1):'LÍDER'}</span></div>`).join('');
+ $('hTrack').style.setProperty('--tt',(118+ord.length*22.5)+'px');
+ mg.clearRect(0,0,300,260);mg.lineWidth=7;mg.strokeStyle='#fff';mg.lineJoin='round';mg.beginPath();P.forEach((p,k)=>{const[x,y]=mp(p);k?mg.lineTo(x,y):mg.moveTo(x,y)});mg.closePath();mg.stroke();
+ for(const c of [...cars].sort(a=>a.me?1:-1)){const[x,y]=mp(c.m.position);mg.fillStyle=c.me?'#ffd23f':c.d.suit;mg.beginPath();mg.arc(x,y,c.me?10:7,0,7);mg.fill();mg.lineWidth=2;mg.strokeStyle='#111';mg.stroke();}}
+function cam(dt,snap){const me=cars.find(c=>c.me);if(!me)return;const q=sm(me.dist),p=me.m.position;const want=p.clone().addScaledVector(q.t,-9.5).add(new T3.Vector3(0,3.8,0));const k=snap?1:1-Math.exp(-dt*6);C.position.lerp(want,k);C.lookAt(p.clone().addScaledVector(q.t,7).add(new T3.Vector3(0,1.2,0)));
+ sun.position.copy(p).add(new T3.Vector3(70,110,-40));sun.target.position.copy(p);}
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h,false);C.aspect=w/h;C.fov=w<600?72:62;C.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(stage);resize();
+function loop(now){const dt=Math.min(.05,(now-(last||now))/1000);last=now;if(G.st=='race'||G.st=='done'||G.st=='count')step(dt);else{G.ang=(G.ang||0)+dt*.12;}
+ if(G.st=='lobby'||G.st=='load'){const p=P[30];C.position.set(p.x+Math.cos(G.ang||0)*40,14,p.z+Math.sin(G.ang||0)*40);C.lookAt(p.x,2,p.z);sun.position.set(p.x+70,110,p.z-40);sun.target.position.copy(p);}else cam(dt);
+ hud(now);if(G.st=='race'){const me=cars.find(c=>c.me);if(me.ft)done();}R.render(S,C);requestAnimationFrame(loop);}
+/* sala → largada → resultado */
+function seatH(p){return `<div class="seat on${p.me?' eu':''}">${av(p.d)}<b>${esc(p.me?'Você':p.nick)}</b><br>${esc(p.d.n.split(' ')[0])}</div>`;}
+function lobby(){if(G.timer)clearInterval(G.timer);G.st='lobby';const me=pil(SEL),pool=PIL.filter(p=>p.id!=me.id).sort(()=>Math.random()-.5),nk=[...NICK].sort(()=>Math.random()-.5);
+ const pl=[{me:1,nick:'Você',d:me}];grid(pl);
+ const draw=()=>show(`<h3>Sala pública · Circuito Serra Azul</h3><p>${pl.length<8?'Procurando jogadores… ('+pl.length+'/8)':'Sala cheia! Preparando a largada.'}</p><div class="seats">${pl.map(seatH).join('')}${'<div class="seat">vaga</div>'.repeat(8-pl.length)}</div><p style="font-size:13px">Na versão real, aqui aparecem as pessoas conectadas agora. Código da sala para convidar amigos: <b style="color:#fff">K7Q-42M</b></p>`);
+ draw();G.timer=setInterval(()=>{if(pl.length<8){pl.push({nick:nk[pl.length],d:pool[pl.length]});draw();}else{clearInterval(G.timer);G.timer=0;const ot=pl.filter(p=>!p.me).sort(()=>Math.random()-.5);ot.splice(4,0,pl[0]);grid(ot);cam(0,1);count();}},420);}
+function count(){G.st='count';let n=3;const tick=()=>{if(n>0){show(`<div class="big">${n}</div>`);ovp.style.background='none';ovp.style.border='0';ovp.style.boxShadow='none';ovp.style.textAlign='center';ov.style.background='transparent';n--;setTimeout(tick,800);}else{show('<div class="big" style="color:#4fe06a">VAI!</div>');G.st='race';t0=performance.now();setTimeout(()=>{if(G.st=='race'){ov.hidden=true;resetOv();}},700);}};tick();}
+function resetOv(){ovp.style.cssText='';ov.style.background='';}
+function done(){G.st='done';const me=cars.find(c=>c.me),ord=[...cars].sort((a,b)=>(b.ft?1e6-b.ft:b.dist)-(a.ft?1e6-a.ft:a.dist)),pos=ord.indexOf(me)+1,xp=40+(9-pos)*20;
+ const d=me.d;d.xp+=xp;let up=0;while(d.xp>=300&&d.lv<10){d.xp-=300;d.lv++;up=1;}if(d.lv>=10)d.xp=Math.min(d.xp,299);save();renderGrid();
+ setTimeout(()=>{resetOv();show(`<h3>${pos==1?'Vitória!':pos+'º lugar'}</h3><p>${esc(d.n)} ganhou <b style="color:#4fe06a">+${xp} XP</b>${up?' e subiu para o nível '+d.lv:''}.</p><table class="res">${ord.map((c,k)=>`<tr class="${c.me?'me':''}"><td>${k+1}º</td><td>${esc(c.me?'Você':c.nick)}</td><td>${esc(c.d.n)}</td><td>${c.ft?fmt(c.ft):'+'+Math.max(1,Math.ceil((3*L-c.dist)/L))+' volta'}</td></tr>`).join('')}</table><button class="btn" id="again">Correr de novo</button> <button class="btn alt" id="toCards">Ver pilotos</button>`);
+  $('again').onclick=lobby;$('toCards').onclick=()=>$('grid').scrollIntoView({behavior:'smooth'});},900);}
+addEventListener('keydown',e=>{keys[e.code]=1;if(G.st=='race'&&/Arrow/.test(e.code))e.preventDefault();});addEventListener('keyup',e=>{keys[e.code]=0;});
+for(const[id,k]of[['tL','l'],['tR','r'],['tB','b']]){const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();touch[k]=1;});for(const ev of['pointerup','pointerleave','pointercancel'])b.addEventListener(ev,()=>touch[k]=0);}
+G.st='load';show(`<h3>Pronto para correr</h3><p>Você entra numa sala com mais 7 jogadores e corre 3 voltas no Circuito Serra Azul. Piloto: <b style="color:#fff">${esc(pil(SEL).n)}</b> (troque nas cartas abaixo).</p><button class="btn" id="enter">Entrar na sala</button>`);
+$('enter').onclick=lobby;requestAnimationFrame(loop);
+}
+}
+</script>
+</body>
+</html>
