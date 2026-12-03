@@ -119,6 +119,8 @@ input[type=color]{padding:3px;height:44px}
 .rank .df{color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rank .eu{background:light-dark(#fff6d0,#3a3210)}
 .rank .vazio{text-align:center;color:var(--soft);padding:22px}
+.olho{position:relative;display:block}.olho input{width:100%;padding-right:42px!important;box-sizing:border-box}.olhoB{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;cursor:pointer;font-size:18px;line-height:1;padding:6px;opacity:.55}.olhoB.on{opacity:1}
+.admt{overflow-x:auto;margin:4px 0 10px}.admt table{border-collapse:collapse;width:100%;font-size:13px}.admt th,.admt td{text-align:left;padding:4px 6px;border-bottom:1px solid rgba(0,0,0,.1);white-space:nowrap}
 .lnk{font:inherit;border:0;background:none;color:var(--sky);cursor:pointer;padding:0;text-decoration:underline}
 .mini2{font:700 14px "Titillium Web";border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:6px 10px;cursor:pointer;white-space:nowrap;min-height:36px}
 @media(max-width:700px){.col{width:auto;right:126px}.col .pos{font-size:36px}.secs span{font-size:11px}.rank .dt,.rank .hd{display:none}.toast{font-size:15px}.toast b{font-size:26px}}
@@ -146,6 +148,7 @@ input,select,textarea{-webkit-user-select:text;user-select:text}
 .gform .erro{color:#d93a2f;font-weight:700}.gform .ok{color:#1f8a3e;font-weight:700}
 .gform .bts{display:flex;gap:8px}
 .gform[hidden]{display:none}
+.gform h4,.gform .admt{grid-column:1/-1;margin:4px 0 0}
 p.pos{margin:0 0 12px;font-size:16px}p.pos:empty{display:none}
 </style>
 </head>
@@ -375,7 +378,7 @@ async function rpc(fn,args){let r;try{r=await fetch(CFG.SUPABASE_URL+'/rest/v1/r
  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null;}catch(e){}if(!r.ok)throw new Error((j&&j.message)||('O servidor recusou o pedido ('+r.status+').'));return j;}
 const tok=()=>EU?EU.token:null;
 /* card registrado: criar, entrar (outro aparelho), atualizar com o que o servidor devolve */
-function aplicarEu(r){const ant=EU&&EU.carta;euSalvar(Object.assign({},EU,{id:r.id,apelido:r.apelido,carta:r.carta,nivel:r.nivel,xp:r.xp,corridas:r.corridas,tem_senha:r.tem_senha},r.token?{token:r.token}:{}));
+function aplicarEu(r){const ant=EU&&EU.carta;euSalvar(Object.assign({},EU,{id:r.id,apelido:r.apelido,carta:r.carta,nivel:r.nivel,xp:r.xp,corridas:r.corridas,tem_senha:r.tem_senha,admin:!!r.admin},r.token?{token:r.token}:{}));
  if(!ant)SEL='eu';syncEu();save();renderGrid();regRender();}
 async function criarCard(ap,sen,cart){const r=await rpc('cor_jogador_criar',{p_apelido:ap,p_piloto:cart||carta(regP()),p_senha:sen});aplicarEu(r);await depoisDeEntrar();return r;}
 async function entrarCard(ap,sen){const r=await rpc('cor_entrar',{p_apelido:ap,p_senha:sen});if(!r.ok)throw new Error(r.erro);euSalvar(null);aplicarEu(r);await depoisDeEntrar();return r;}
@@ -412,16 +415,18 @@ async function rkPos(){const p=$('rkPos');if(!EU){p.innerHTML='';return;}let r;t
  p.innerHTML=ps.length?esc(EU.apelido)+', sua posição ('+(RK.k=='lap'?'melhor volta':'3 voltas')+', sempre): '+ps.join(' &nbsp;|&nbsp; '):'';}
 function grRender(){[...$('rkD').children].forEach(x=>x.classList.toggle('on',x.dataset.d==RK.d));
  $('rkG').innerHTML='<option value="">Geral (todos)</option>'+GRUPOS.map(g=>`<option value="${esc(g.codigo)}"${g.codigo==RK.g?' selected':''}>Grupo: ${esc(g.nome)}</option>`).join('');
- const g=RK.g&&grAchar(RK.g);$('gInfo').innerHTML=g?`Código <b>${esc(g.codigo)}</b> · ${g.membros} ${g.membros==1?'membro':'membros'} · <button type="button" class="lnk" id="gSair">sair do grupo</button>`:'';
+ const g=RK.g&&grAchar(RK.g);$('gInfo').innerHTML=g?`Código <b>${esc(g.codigo)}</b>${g.pode_senha?` · senha <b>${g.senha?esc(g.senha):'?'}</b> · <button type="button" class="lnk" id="gSen">${g.senha?'trocar a senha':'definir nova senha'}</button>`:''} · ${g.membros} ${g.membros==1?'membro':'membros'} · <button type="button" class="lnk" id="gSair">sair do grupo</button>`:'';
+ if(g&&g.pode_senha)$('gSen').onclick=()=>grSenha(g.codigo,g.nome,async()=>{await grCarregar();grRender();});
  if(g)$('gSair').onclick=async()=>{if(!confirm('Sair do grupo '+g.nome+'?'))return;try{await rpc('cor_grupo_sair',{p_token:EU.token,p_codigo:g.codigo});}catch(e){alert(e.message);return;}
   RK.g='';localStorage.removeItem('turboliga-grupo-visto');await grCarregar();rkRender();boardData();};
- $('euInfo').innerHTML=EU?`Você joga com o seu card <b>${esc(EU.apelido)}</b> (nível ${EU.nivel||1}).${EU.tem_senha===false?` <b>O seu card ainda não tem senha</b>: <button type="button" class="lnk" id="euSenha">criar a senha do card</button> para entrar nele em outros aparelhos.`:''} <button type="button" class="lnk" id="euTroca">trocar o apelido</button>${EU.tem_senha===false?'':' · <button type="button" class="lnk" id="euSenha">trocar a senha</button>'} · <button type="button" class="lnk" id="euSair">sair deste aparelho</button>`
+ $('euInfo').innerHTML=EU?`Você joga com o seu card <b>${esc(EU.apelido)}</b> (nível ${EU.nivel||1}).${EU.tem_senha===false?` <b>O seu card ainda não tem senha</b>: <button type="button" class="lnk" id="euSenha">criar a senha do card</button> para entrar nele em outros aparelhos.`:''} <button type="button" class="lnk" id="euTroca">trocar o apelido</button>${EU.tem_senha===false?'':' · <button type="button" class="lnk" id="euSenha">trocar a senha</button>'} · <button type="button" class="lnk" id="euSair">sair deste aparelho</button>${EU.admin?' · <button type="button" class="lnk" id="euAdm">administração</button>':''}`
   :'Para registrar tempo no ranking, crie o seu card ou entre nele (com o apelido e a senha), na entrada da pista ou em "Meu card".';
  if(!EU)return;
  $('euTroca').onclick=async()=>{const n=prompt('Novo apelido (3 a 18 letras):',EU.apelido);if(!n||n.trim()==EU.apelido)return;try{const r=await rpc('cor_jogador_apelido',{p_token:EU.token,p_apelido:n});euSalvar(Object.assign({},EU,{apelido:r.apelido}));syncEu();renderGrid();regRender();rkRender();boardData();}catch(e){alert(e.message);}};
  $('euSenha').onclick=async()=>{let at=null;if(EU.tem_senha!==false){at=prompt('Senha atual do card:');if(at==null)return;}
   const n=prompt(EU.tem_senha===false?'Crie a senha do card (4 letras ou mais). Com ela você entra no card em outros aparelhos:':'Nova senha do card (4 letras ou mais). Os outros aparelhos saem do card:');if(!n)return;
   try{const r=await rpc('cor_senha',{p_token:EU.token,p_nova:n,p_atual:at});if(!r.ok)return alert(r.erro);euSalvar(Object.assign({},EU,{tem_senha:true}));grRender();alert('Senha do card salva.');}catch(e){alert(e.message);}};
+ if(EU.admin)$('euAdm').onclick=admAbrir;
  $('euSair').onclick=()=>{if(confirm(EU.tem_senha===false?'O seu card ainda não tem senha: saindo, você não consegue voltar a ele. Sair mesmo assim?':'Sair do seu card neste aparelho? Para voltar, use o apelido e a senha.'))sairCard();};}
 $('rkG').onchange=e=>{RK.g=e.target.value;try{localStorage.setItem('turboliga-grupo-visto',RK.g)}catch(x){}rkRender();boardData();};
 /* pede o apelido antes de criar ou entrar num grupo */
@@ -441,6 +446,32 @@ function grForm(tipo){const f=$('gForm');f.hidden=false;
    RK.g=r.codigo;try{localStorage.setItem('turboliga-grupo-visto',r.codigo)}catch(x){}f.hidden=true;await grCarregar();rkRender();boardData();toast2('Você entrou no grupo '+r.nome);}
   catch(x){bt.disabled=false;msg(x.message);}};}
 const toast2=t=>{setTimeout(()=>{const p=$('rkPos');p.innerHTML='<span style="color:#1f8a3e;font-weight:700">'+esc(t)+'.</span> '+p.innerHTML;},600);};
+/* nova senha (grupo ou card) num formulário com "ver senha" */
+function novaSenha(titulo,texto,max,ok){const f=$('gForm');f.hidden=false;
+ f.innerHTML=`<h3>${esc(titulo)}</h3><p>${texto}</p><label>Nova senha<input id="nsS" type="password" minlength="4" maxlength="${max}" required autocomplete="new-password"></label><div class="bts"><button class="btn" type="submit">Salvar</button><button class="btn alt" type="button" id="gfX" style="color:var(--ink)">Cancelar</button></div><p id="gfM"></p>`;
+ $('gfX').onclick=()=>{f.hidden=true;};$('nsS').focus();
+ f.onsubmit=async e=>{e.preventDefault();const bt=f.querySelector('[type=submit]');bt.disabled=true;
+  try{const m=await ok($('nsS').value);f.innerHTML=`<h3>${esc(titulo)}</h3><p><span class="ok">${m}</span></p><div class="bts"><button class="btn alt" type="button" id="gfX" style="color:var(--ink)">Fechar</button></div>`;$('gfX').onclick=()=>{f.hidden=true;};}
+  catch(x){bt.disabled=false;$('gfM').innerHTML=`<span class="erro">${esc(x.message)}</span>`;}};}
+function grSenha(cod,nome,depois){novaSenha('Senha do grupo '+nome,'Quem já está no grupo continua nele. Quem for entrar daqui em diante usa a senha nova.',40,
+ async v=>{const r=await rpc('cor_grupo_senha',{p_token:EU.token,p_codigo:cod,p_nova:v});if(depois)await depois();return `Senha do grupo ${esc(r.nome)} (${esc(r.codigo)}) agora é <b>${esc(r.senha)}</b>.`;});}
+/* administração (só o card administrador): todos os grupos e cards */
+async function admAbrir(){const f=$('gForm');f.hidden=false;f.onsubmit=e=>e.preventDefault();f.innerHTML='<h3>Administração</h3><p>Carregando…</p>';
+ let r;try{r=await rpc('cor_admin_lista',{p_token:EU.token});}catch(e){f.innerHTML=`<h3>Administração</h3><p><span class="erro">${esc(e.message)}</span></p>`;return;}
+ const dt=t=>new Date(t).toLocaleDateString('pt-BR');
+ f.innerHTML=`<h3>Administração</h3><p>Senha de grupo aparece aqui (grupo criado antes de 03/12/2026 à tarde: "?" = não dá para recuperar, defina uma nova). Senha de card nunca aparece: defina uma nova e avise o dono, que troca depois em "trocar a senha".</p>
+ <h4>Grupos (${r.grupos.length})</h4><div class="admt"><table><tr><th>Grupo</th><th>Código</th><th>Senha</th><th>Criou</th><th>Membros</th><th></th></tr>${r.grupos.map(g=>`<tr><td>${esc(g.nome)}</td><td>${esc(g.codigo)}</td><td><b>${g.senha?esc(g.senha):'?'}</b></td><td>${esc(g.criador||'')}</td><td>${g.membros}</td><td><button type="button" class="mini2" data-gs="${esc(g.codigo)}" data-gn="${esc(g.nome)}">nova senha</button></td></tr>`).join('')||'<tr><td colspan="6">Nenhum grupo.</td></tr>'}</table></div>
+ <h4>Cards (${r.cards.length})</h4><div class="admt"><table><tr><th>Apelido</th><th>Nível</th><th>Corridas</th><th>Senha</th><th>Aparelhos</th><th>Criado</th><th></th></tr>${r.cards.map(c=>`<tr><td>${esc(c.apelido)}${c.admin?' (admin)':''}</td><td>${c.nivel}</td><td>${c.corridas}</td><td>${c.tem_senha?'tem':'<b>sem senha</b>'}</td><td>${c.aparelhos}</td><td>${dt(c.criado_em)}</td><td><button type="button" class="mini2" data-cs="${esc(c.apelido)}">nova senha</button></td></tr>`).join('')}</table></div>
+ <div class="bts"><button class="btn alt" type="button" id="gfX" style="color:var(--ink)">Fechar</button></div>`;
+ $('gfX').onclick=()=>{f.hidden=true;};
+ f.querySelectorAll('[data-gs]').forEach(b=>b.onclick=()=>grSenha(b.dataset.gs,b.dataset.gn,grCarregar));
+ f.querySelectorAll('[data-cs]').forEach(b=>b.onclick=()=>novaSenha('Senha do card '+b.dataset.cs,'O card sai dos aparelhos em que está aberto. Passe a senha ao dono, que pode trocá-la depois em "trocar a senha".',60,
+  async v=>{const x=await rpc('cor_admin_card_senha',{p_token:EU.token,p_apelido:b.dataset.cs,p_nova:v});return `Senha do card ${esc(x.apelido)} definida. Ele entra com o apelido e essa senha.`;}));}
+/* botão "ver senha" em todo campo de senha */
+function olhos(){document.querySelectorAll('input[type=password]:not([data-olho])').forEach(i=>{i.dataset.olho=1;const w=document.createElement('span');w.className='olho';i.parentNode.insertBefore(w,i);w.appendChild(i);
+ const b=document.createElement('button');b.type='button';b.className='olhoB';b.title='Ver a senha digitada';b.setAttribute('aria-label','Ver a senha digitada');b.textContent='👁';
+ b.onclick=()=>{const v=i.type=='password';i.type=v?'text':'password';b.classList.toggle('on',v);b.title=v?'Esconder a senha':'Ver a senha digitada';i.focus();};w.appendChild(b);});}
+new MutationObserver(olhos).observe(document.body,{childList:true,subtree:true});olhos();
 $('gCriar').onclick=()=>grForm('criar');$('gEntrar').onclick=()=>grForm('entrar');
 $('rkP').onclick=e=>{const b=e.target.closest('button');if(!b)return;RK.p=b.dataset.p;[...$('rkP').children].forEach(x=>x.classList.toggle('on',x==b));rkRender();};
 $('rkT').onclick=e=>{const b=e.target.closest('[data-gh]');if(!b)return;G.pick=b.dataset.gh;const tr=b.closest('tr');G.pickNome=tr.querySelector('.who b').textContent+' · '+tr.querySelector('.tm').textContent;$('stage').scrollIntoView({behavior:'smooth',block:'center'});if(G.st!='race'&&G.st!='count')lobby();};
