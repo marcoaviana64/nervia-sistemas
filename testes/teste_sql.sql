@@ -5031,13 +5031,13 @@ select jsonb_agg(jsonb_build_array(round(2009.1 * i / 400, 2), -1)) as gh40 from
 select jsonb_agg(jsonb_build_array(round(1500 * i / 370, 2), 0)) as ghcurto from generate_series(0, 370) i \gset
 select jsonb_agg(jsonb_build_array(case when i = 200 then 1500 else round(2009.1 * i / 370, 2) end, 0)) as ghpulo from generate_series(0, 370) i \gset
 set role anon;
-select (public.cor_jogador_criar('Piloto Um', '{"n":"Aurora","num":7,"skin":"#AABBCC","x":"<script>","vel":80}'::jsonb)) ->> 'token' as t1 \gset
-select (public.cor_jogador_criar('Piloto Dois')) ->> 'token' as t2 \gset
-select (public.cor_jogador_criar('Piloto Tres')) ->> 'token' as t3 \gset
+select (public.cor_jogador_criar('Piloto Um', '{"n":"Aurora","num":7,"skin":"#AABBCC","x":"<script>","vel":80}'::jsonb, 'senha-um')) ->> 'token' as t1 \gset
+select (public.cor_jogador_criar('Piloto Dois', '{}', 'senha-dois')) ->> 'token' as t2 \gset
+select (public.cor_jogador_criar('Piloto Tres', '{}', 'senha-tres')) ->> 'token' as t3 \gset
 select pg_temp.ok(length(:'t1') = 64 and :'t1' ~ '^[0-9a-f]+$', 'corrida: jogador criado pelo anon recebe um token');
-select pg_temp.erro2($$select public.cor_jogador_criar('piloto um')$$, 'já está em uso', 'corrida: apelido repetido (sem diferença de maiúsculas) recusado');
-select pg_temp.erro2($$select public.cor_jogador_criar('ab')$$, 'de 3 a 18', 'corrida: apelido curto recusado');
-select pg_temp.erro2($$select public.cor_jogador_criar('<b>oi</b>')$$, 'Use só letras', 'corrida: apelido com caracteres estranhos recusado');
+select pg_temp.erro2($$select public.cor_jogador_criar('piloto um', '{}', 'abcd')$$, 'já está em uso', 'corrida: apelido repetido (sem diferença de maiúsculas) recusado');
+select pg_temp.erro2($$select public.cor_jogador_criar('ab', '{}', 'abcd')$$, 'de 3 a 18', 'corrida: apelido curto recusado');
+select pg_temp.erro2($$select public.cor_jogador_criar('<b>oi</b>', '{}', 'abcd')$$, 'Use só letras', 'corrida: apelido com caracteres estranhos recusado');
 select pg_temp.erro2($$select id from public.cor_jogadores$$, 'permission denied', 'corrida: tela não lê as tabelas cor_ direto');
 select pg_temp.erro2($$select public._cor_hash('x')$$, 'permission denied', 'corrida: funções auxiliares fechadas para a tela');
 select pg_temp.erro2($$select public.cor_jogador('00')$$, 'não encontrado', 'corrida: token inválido recusado');
@@ -5064,9 +5064,12 @@ select pg_temp.ok((public.cor_enviar(:'t2', jsonb_build_object('pista','serra-az
 select pg_temp.ok((public.cor_enviar(:'t3', jsonb_build_object('pista','serra-azul','disp','pc','voltas','[40,40.5,41]'::jsonb,'validas','[true,true,true]'::jsonb,
   'setores','[13,13,14]'::jsonb,'fantasma',:'gh40'::jsonb))) -> 'posicoes' -> 'pc' -> 'geral' = '{"pos":2,"de":2}', 'corrida: posição 2 de 2 no computador');
 reset role;
-select pg_temp.ok((select c.piloto = '{"n":"Aurora","num":7}'::jsonb from cor_corridas c join cor_jogadores j on j.id = c.jogador_id where j.apelido = 'Piloto Um')
-  and (select piloto from cor_jogadores where apelido = 'Piloto Um') = '{"n":"Aurora","num":7}'::jsonb, 'corrida: carta do piloto só com campos conhecidos');
+select pg_temp.ok((select c.piloto = '{"n":"Aurora","num":7,"skin":"#aabbcc","vel":70,"cur":70,"lar":70}'::jsonb from cor_corridas c join cor_jogadores j on j.id = c.jogador_id where j.apelido = 'Piloto Um')
+  and (select piloto from cor_jogadores where apelido = 'Piloto Um') = '{"n":"Aurora","num":7,"skin":"#aabbcc"}'::jsonb,
+  'corrida: carta só com campos conhecidos; atributos do nível, não os do navegador');
 select pg_temp.ok((select piloto from cor_jogadores where apelido = 'Piloto Dois') = '{}'::jsonb, 'corrida: carta vazia aceita');
+select pg_temp.ok((select xp from cor_jogadores where apelido = 'Piloto Um') = 100 and (select corridas from cor_jogadores where apelido = 'Piloto Um') = 1,
+  'card: corrida com volta válida e recorde pessoal dá 100 de experiência');
 update cor_jogadores set ultimo_envio = null;
 set role anon;
 -- corrida pior não troca o fantasma; melhor troca
@@ -5101,7 +5104,55 @@ select pg_temp.ok((public.cor_meus_grupos(:'t3')) = '[]'::jsonb, 'corrida: sair 
 select public.cor_jogador_apelido(:'t3', 'Piloto Três');
 select pg_temp.ok((public.cor_jogador(:'t3')) ->> 'apelido' = 'Piloto Três', 'corrida: trocar o apelido (com acento)');
 reset role;
-select pg_temp.ok((select count(*) = 0 from cor_jogadores where token_hash = :'t1') and (select count(*) = 1 from cor_jogadores where token_hash = encode(sha256(convert_to(:'t1', 'UTF8')), 'hex')),
+select pg_temp.ok((select count(*) = 0 from cor_sessoes where token_hash = :'t1') and (select count(*) = 1 from cor_sessoes where token_hash = encode(sha256(convert_to(:'t1', 'UTF8')), 'hex')),
   'corrida: só o hash do token fica no banco');
 select pg_temp.ok((select count(*) from cor_grupos where senha_hash like '%segredo1%') = 0, 'corrida: senha do grupo guardada só em hash');
+-- ---------------------------------------------------- "meu card": senha, outro aparelho, evolução no servidor
+select pg_temp.ok((select senha_hash is not null and senha_hash !~ 'senha-um' from cor_jogadores where apelido = 'Piloto Um'), 'card: senha guardada só em hash');
+set role anon;
+select pg_temp.erro2($$select public.cor_jogador_criar('Piloto Cinco', '{}', '123')$$, 'de 4 a 60', 'card: senha curta recusada');
+select pg_temp.erro2($$select public.cor_jogador_criar('Piloto Cinco', '{}', null)$$, 'de 4 a 60', 'card: card sem senha recusado');
+select pg_temp.ok((public.cor_entrar('piloto um', 'errada')) ->> 'erro' = 'Apelido ou senha errados.', 'card: senha errada não entra');
+select pg_temp.ok((public.cor_entrar('Ninguém Aqui', 'x1234')) ->> 'erro' = 'Apelido ou senha errados.', 'card: apelido inexistente, mesma mensagem');
+select (public.cor_entrar(' PILOTO  UM ', 'senha-um')) ->> 'token' as t1b \gset
+select pg_temp.ok(length(:'t1b') = 64 and :'t1b' <> :'t1', 'card: entrar em outro aparelho com apelido e senha dá um token novo');
+select pg_temp.ok((public.cor_jogador(:'t1b')) ->> 'apelido' = 'Piloto Um' and (public.cor_jogador(:'t1')) ->> 'apelido' = 'Piloto Um',
+  'card: os dois aparelhos entram no mesmo card');
+select pg_temp.ok((public.cor_jogador(:'t1b')) -> 'carta' ->> 'vel' = '70' and (public.cor_jogador(:'t1b')) ->> 'tem_senha' = 'true'
+  and ((public.cor_jogador(:'t1b')) ->> 'xp')::int > 0, 'card: o outro aparelho vê a mesma evolução (vem do servidor)');
+select public.cor_entrar('Piloto Dois', 'e1'), public.cor_entrar('Piloto Dois', 'e2'), public.cor_entrar('Piloto Dois', 'e3'),
+       public.cor_entrar('Piloto Dois', 'e4'), public.cor_entrar('Piloto Dois', 'e5');
+select pg_temp.ok((public.cor_entrar('Piloto Dois', 'senha-dois')) ->> 'erro' like 'Muitas tentativas%', 'card: 5 senhas erradas bloqueiam por 15 min');
+-- aparência: atributos mandados pelo navegador são ignorados
+select pg_temp.ok((public.cor_carta_salvar(:'t1b', '{"n":"Aurora Nova","num":9,"vel":100,"cur":100}')) -> 'carta' = '{"n":"Aurora Nova","num":9,"vel":70,"cur":70,"lar":70}'::jsonb,
+  'card: trocar a aparência não mexe nos atributos');
+reset role;
+-- subir de nível: atributos sobem iguais para todos
+update cor_jogadores set xp = 290, ultimo_envio = null where apelido = 'Piloto Três';
+set role anon;
+select public.cor_enviar(:'t3', jsonb_build_object('pista','serra-azul','disp','pc','voltas','[40,40.5,41]'::jsonb,'validas','[true,true,true]'::jsonb,
+  'setores','[13,13,14]'::jsonb,'fantasma',:'gh40'::jsonb,'piloto','{"vel":100,"cur":100,"lar":100}'::jsonb)) as r3 \gset
+select pg_temp.ok((:'r3'::jsonb) ->> 'subiu' = 'true' and (:'r3'::jsonb) -> 'eu' ->> 'nivel' = '2' and (:'r3'::jsonb) -> 'eu' ->> 'xp' = '50'
+  and (:'r3'::jsonb) ->> 'xp_ganho' = '60' and (:'r3'::jsonb) -> 'eu' -> 'carta' ->> 'vel' = '72', 'card: 300 de experiência = sobe de nível e os atributos sobem');
+reset role;
+select pg_temp.ok((select c.piloto ->> 'vel' from cor_corridas c join cor_jogadores j on j.id = c.jogador_id where j.apelido = 'Piloto Três' order by c.id desc limit 1) = '70',
+  'card: a corrida grava a carta do servidor, não a do navegador');
+-- card antigo (sem senha) cria a senha no aparelho dele; trocar a senha tira os outros aparelhos
+update cor_jogadores set senha_hash = null, senha_sal = null where apelido = 'Piloto Três';
+set role anon;
+select pg_temp.ok((public.cor_entrar('Piloto Três', 'senha-tres')) ->> 'erro' like '%ainda não tem senha%', 'card: card antigo sem senha avisa como criar');
+select pg_temp.ok((public.cor_jogador(:'t3')) ->> 'tem_senha' = 'false', 'card: card antigo aparece sem senha');
+select pg_temp.ok((public.cor_senha(:'t3', 'nova-tres')) ->> 'ok' = 'true', 'card: card antigo cria a senha sem pedir a atual');
+select (public.cor_entrar('Piloto Três', 'nova-tres')) ->> 'token' as t3b \gset
+select pg_temp.ok(length(:'t3b') = 64, 'card: depois de criar a senha entra em outro aparelho');
+select pg_temp.ok((public.cor_senha(:'t3', 'outra-tres', 'errada')) ->> 'erro' = 'A senha atual está errada.', 'card: trocar a senha exige a atual');
+select pg_temp.ok((public.cor_senha(:'t3', 'outra-tres', 'nova-tres')) ->> 'ok' = 'true', 'card: trocar a senha com a atual');
+select pg_temp.erro2(format($$select public.cor_jogador(%L)$$, :'t3b'), 'não encontrado', 'card: trocar a senha tira os outros aparelhos');
+select pg_temp.ok((public.cor_jogador(:'t3')) ->> 'apelido' = 'Piloto Três', 'card: o aparelho que trocou a senha continua');
+select public.cor_sair(:'t1b');
+select pg_temp.erro2(format($$select public.cor_jogador(%L)$$, :'t1b'), 'não encontrado', 'card: sair do card neste aparelho');
+select pg_temp.ok((public.cor_jogador(:'t1')) ->> 'apelido' = 'Piloto Um', 'card: sair num aparelho não tira os outros');
+select pg_temp.erro2($$select public._cor_senha('a', 'b')$$, 'permission denied', 'card: funções auxiliares do card fechadas para a tela');
+select pg_temp.erro2($$select token_hash from public.cor_sessoes$$, 'permission denied', 'card: tela não lê as sessões');
+reset role;
 \echo 'TODOS OS TESTES SQL OK'

@@ -61,6 +61,8 @@ h1{font-size:clamp(28px,4vw,44px)}h2{font-size:clamp(26px,3vw,36px)}
 .card:hover{transform:translateY(-3px)}
 .card.Raro{--f:#2fb7e0;--g:#14506e}.card.Épico{--f:#a356f0;--g:#41207a}.card.Lendário{--f:#f2c335;--g:#8a5a12}
 .card.sel{outline:4px solid var(--go);outline-offset:2px}
+.card.meu{--f:#4fe06a;--g:#145a2b}.card .tr{font-size:11px;font-weight:700;opacity:.75}
+.reg .msg .erro{color:#d93a2f;font-weight:700}.reg .msg .ok{color:#1f8a3e;font-weight:700}.reg .conta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.reg .conta p{grid-column:1/-1;margin:0}
 .card .h{display:flex;justify-content:space-between;font-weight:700;font-size:14px;padding:0 4px}
 .card .pic{background:radial-gradient(circle at 50% 35%,#ffffff40,#0000 70%);border-radius:12px;margin:4px 0}
 .card .pic svg{display:block;width:100%;height:auto}
@@ -199,14 +201,15 @@ p.pos{margin:0 0 12px;font-size:16px}p.pos:empty{display:none}
  <p class="note" id="euInfo"></p>
 </div></section>
 <section class="band"><div class="wrap">
- <h2>Pilotos: cada um com a sua carta</h2>
- <p class="lead">Cada piloto cadastrado vira uma carta com raridade, nível e atributos. Os atributos mudam o carro na pista (velocidade máxima, aderência nas curvas, aceleração na largada) e cada corrida dá experiência para subir de nível.</p>
- <div class="selbar"><p id="selTxt"></p><button class="btn" id="goRace">Correr com este piloto</button></div>
+ <h2>Meu card e cartas de treino</h2>
+ <p class="lead">Só o <b>seu card</b> vale para o ranking. Ele fica guardado no servidor: em qualquer aparelho você entra nele com o apelido e a senha, e ele evolui a cada corrida (os atributos dependem só do nível, iguais para todos no mesmo nível). As outras cartas são para treinar: correm na pista, mas o tempo não vai para o ranking.</p>
+ <div class="selbar"><p id="selTxt"></p><button class="btn" id="goRace">Correr com esta carta</button></div>
  <div class="grid" id="grid"></div>
  <div class="reg">
   <form id="fReg">
-   <h2 class="full" style="font-size:26px">Cadastrar piloto</h2>
-   <label class="full">Nome do piloto<input id="rN" maxlength="18" placeholder="Ex.: Paula Torres" required></label>
+   <h2 class="full" style="font-size:26px" id="rTit">Meu card</h2>
+   <div class="full conta" id="rConta"></div>
+   <label class="full">Nome do piloto no card<input id="rN" maxlength="18" placeholder="Ex.: Paula Torres"></label>
    <label>País<select id="rC"></select></label>
    <label>Número no carro<input id="rNum" type="number" min="1" max="99" value="27"></label>
    <label>Pele<select id="rSk"><option value="#f6d2b4">Clara</option><option value="#e2ab80" selected>Média</option><option value="#b97a52">Morena</option><option value="#7a4b2f">Escura</option></select></label>
@@ -214,7 +217,8 @@ p.pos{margin:0 0 12px;font-size:16px}p.pos:empty{display:none}
    <label>Cor do cabelo<input id="rHc" type="color" value="#3b2416"></label>
    <label>Cor do macacão<input id="rSu" type="color" value="#e0312a"></label>
    <label>Cor de destaque<input id="rAc" type="color" value="#ffffff"></label>
-   <div class="full"><button class="btn" type="submit">Cadastrar e escolher</button></div>
+   <div class="full"><button class="btn" type="submit" id="rOk">Criar meu card</button></div>
+   <p class="full msg" id="rMsg" style="margin:0"></p>
   </form>
   <div><p style="margin:0 0 6px;color:var(--soft);font-size:14px">Prévia da carta</p><div id="prev"></div></div>
  </div>
@@ -228,7 +232,7 @@ p.pos{margin:0 0 12px;font-size:16px}p.pos:empty{display:none}
   <div><h3>Uma gravação por corrida</h3><p>No fim da corrida vão ao servidor os tempos, os setores e o trajeto da sua melhor volta, que vira o seu fantasma no ranking. Vale o melhor tempo de cada um.</p></div>
   <div><h3>Jogo limpo</h3><p>O servidor recusa tempo abaixo do possível na pista, confere o trajeto da volta (sem cortar caminho) e limita os envios. Volta com mais de 1,5 s fora da pista não vale.</p></div>
   <div><h3>Grupos com senha</h3><p>Crie um grupo e passe o código e a senha para a turma. Cada um vê a posição no grupo e no geral, com rankings separados de celular e computador.</p></div>
-  <div><h3>Seu apelido</h3><p>Sem cadastro: o apelido fica guardado neste navegador. Em outro aparelho ou navegador, escolha outro apelido. As cartas dos pilotos também ficam só neste navegador.</p></div>
+  <div><h3>Seu card, em qualquer aparelho</h3><p>Crie o seu card com um apelido e uma senha. Em outro celular ou computador, use "Entrar no meu card" com o mesmo apelido e senha: os tempos, o nível e a experiência são os mesmos. Só o seu card grava tempo no ranking; as cartas de treino ficam só neste navegador.</p></div>
  </div>
  <p class="note">Os pilotos das cartas e o jogo são fictícios. O ranking mostra só o apelido escolhido por cada jogador. Um jogo da <a href="/">Nervia</a>.</p>
 </div></section>
@@ -260,21 +264,43 @@ const BASE=[
 const RAR=s=>s>=258?'Lendário':s>=240?'Épico':s>=220?'Raro':'Comum';
 let seed=7;const rnd=()=>((seed=seed*16807%2147483647)/2147483647);
 let PIL=BASE.map((b,i)=>{const vel=60+Math.round(rnd()*36),cur=60+Math.round(rnd()*36),lar=60+Math.round(rnd()*36);return{id:'b'+i,n:b[0],c:b[1],skin:b[2],hair:b[3],hs:b[4],suit:b[5],acc:b[6],num:b[7],vel,cur,lar,lv:1+Math.floor(rnd()*5),xp:Math.round(rnd()*250),forma:[1,0,-1][Math.floor(rnd()*3)]};});
+/* o jogador: o card registrado (servidor) + o token desta sessão guardados neste navegador (só o hash do token fica no servidor) */
+const LSJ='turboliga-jogador';let EU=null;try{EU=JSON.parse(localStorage.getItem(LSJ)||'null');}catch(e){}
+const euSalvar=j=>{EU=j;try{j?localStorage.setItem(LSJ,JSON.stringify(j)):localStorage.removeItem(LSJ);}catch(e){}};
 const LS='turboliga-demo';let SEL='b0';
 try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s){PIL=PIL.map(p=>Object.assign(p,(s.base||{})[p.id]||{}));(s.meus||[]).forEach(m=>PIL.unshift(m));SEL=s.sel||SEL;}}catch(e){}
 const save=()=>{try{const base={};PIL.filter(p=>p.id[0]=='b').forEach(p=>base[p.id]={lv:p.lv,xp:p.xp});localStorage.setItem(LS,JSON.stringify({base,meus:PIL.filter(p=>p.id[0]=='m'),sel:SEL}))}catch(e){}};
-const cardH=(p,sel)=>{const r=RAR(p.vel+p.cur+p.lar),fm=p.forma>0?['up','em alta']:p.forma<0?['dn','em baixa']:['','normal'];const st=(k,v)=>`<div class="st"><b>${k}</b><span><i style="width:${v}%"></i></span><b>${v}</b></div>`;
- return `<button class="card ${r}${sel?' sel':''}" data-id="${esc(p.id)}" type="button"><div class="h"><span>${r}</span><span>Nv.${p.lv}</span></div><span class="chip ${fm[0]}">${fm[1]}</span><div class="pic">${av(p)}</div><div class="nm">${fl(p.c)}<span>${esc(p.n)}</span></div>${st('VEL',p.vel)}${st('CUR',p.cur)}${st('LAR',p.lar)}<div class="xp"><i style="width:${p.xp/3}%"></i><b>#${p.num} · ${p.xp}/300 XP</b></div></button>`;};
+const cardH=(p,sel)=>{const meu=p.id=='eu',r=meu?'meu':RAR(p.vel+p.cur+p.lar),fm=meu?['up','ranking']:p.forma>0?['up','em alta']:p.forma<0?['dn','em baixa']:['','normal'];const st=(k,v)=>`<div class="st"><b>${k}</b><span><i style="width:${v}%"></i></span><b>${v}</b></div>`;
+ return `<button class="card ${r}${sel?' sel':''}" data-id="${esc(p.id)}" type="button"><div class="h"><span>${meu?'★ Meu card':r+' <span class="tr">· treino</span>'}</span><span>Nv.${p.lv}</span></div><span class="chip ${fm[0]}">${fm[1]}</span><div class="pic">${av(p)}</div><div class="nm">${fl(p.c)}<span>${esc(p.n)}</span></div>${st('VEL',p.vel)}${st('CUR',p.cur)}${st('LAR',p.lar)}<div class="xp"><i style="width:${p.xp/3}%"></i><b>#${p.num} · ${p.xp}/300 XP</b></div></button>`;};
 const pil=id=>PIL.find(p=>p.id==id)||PIL[0];
-function renderGrid(){$('grid').innerHTML=PIL.map(p=>cardH(p,p.id==SEL)).join('');const p=pil(SEL);$('selTxt').innerHTML=`Piloto escolhido: <b>${esc(p.n)}</b> (${RAR(p.vel+p.cur+p.lar)}, nível ${p.lv}) — ${PIL.length} pilotos no álbum`;}
-$('grid').addEventListener('click',e=>{const c=e.target.closest('.card');if(!c)return;SEL=c.dataset.id;save();renderGrid();});
+const oficial=()=>!!(EU&&SEL=='eu');
+/* o card registrado entra no álbum como a primeira carta (aparência do jogador, nível e atributos do servidor) */
+function syncEu(){PIL=PIL.filter(p=>p.id!='eu');if(EU&&EU.carta){const b=PIL.find(x=>x.id=='b0')||{};PIL.unshift(Object.assign({},b,{n:EU.apelido,c:'BR'},EU.carta,{id:'eu',lv:EU.nivel||1,xp:EU.xp||0,forma:0}));}
+ else if(SEL=='eu')SEL='b0';}
+syncEu();
+function renderGrid(){$('grid').innerHTML=PIL.map(p=>cardH(p,p.id==SEL)).join('');const p=pil(SEL);
+ $('selTxt').innerHTML=oficial()?`Correndo com o <b>seu card</b> (${esc(EU.apelido)}, nível ${p.lv}): o tempo vai para o ranking.`
+  :`Carta de treino: <b>${esc(p.n)}</b> (${RAR(p.vel+p.cur+p.lar)}, nível ${p.lv}) — o tempo <b>não</b> vai para o ranking.${EU?' Escolha o seu card (★) para registrar tempo.':' Crie o seu card abaixo para registrar tempo.'}`;}
+$('grid').addEventListener('click',e=>{const c=e.target.closest('.card');if(!c)return;SEL=c.dataset.id;save();renderGrid();if(G.st=='lobby')lobby();});
 $('goRace').onclick=()=>{$('stage').scrollIntoView({behavior:'smooth',block:'center'});if(G.st!='race'&&G.st!='count')lobby();};
 $('rC').innerHTML=Object.entries(PA).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-const regP=()=>({id:'m'+Date.now(),n:$('rN').value.trim()||'Novo piloto',c:$('rC').value,skin:$('rSk').value,hair:$('rHc').value,hs:+$('rHs').value,suit:$('rSu').value,acc:$('rAc').value,num:Math.max(1,Math.min(99,+$('rNum').value||1)),vel:72,cur:70,lar:68,lv:1,xp:0,forma:0});
+const regP=()=>({id:'eu',n:$('rN').value.trim()||(EU?EU.apelido:($('rAp')&&$('rAp').value.trim())||'Meu piloto'),c:$('rC').value,skin:$('rSk').value,hair:$('rHc').value,hs:+$('rHs').value,suit:$('rSu').value,acc:$('rAc').value,num:Math.max(1,Math.min(99,+$('rNum').value||1)),vel:70,cur:70,lar:70,lv:EU?EU.nivel||1:1,xp:EU?EU.xp||0:0,forma:0});
 const prev=()=>{$('prev').innerHTML=cardH(regP(),false);};
+const rMsg=(t,ok)=>{$('rMsg').innerHTML=t?`<span class="${ok?'ok':'erro'}">${esc(t)}</span>`:'';};
+/* sem card: apelido + senha (criar ou entrar); com card: a aparência dele */
+function regRender(){const c=EU&&EU.carta;
+ $('rTit').textContent=EU?'Meu card':'Criar o meu card';$('rOk').textContent=EU?'Salvar a aparência':'Criar meu card';
+ $('rConta').innerHTML=EU?`<p>Card de <b>${esc(EU.apelido)}</b> · nível ${EU.nivel||1} · ${EU.xp||0}/300 XP. A aparência é sua; os atributos vêm do nível.</p>`
+  :`<label>Apelido no ranking<input id="rAp" maxlength="18" placeholder="3 a 18 letras" autocomplete="username"></label><label>Senha do card<input id="rSen" type="password" maxlength="60" placeholder="4 letras ou mais" autocomplete="current-password"></label>
+   <p style="font-size:14px;color:var(--soft)">Já tem card (criado em outro aparelho)? Preencha o apelido e a senha e <button type="button" class="lnk" id="rEntrar">entre no meu card</button>.</p>`;
+ if(c){$('rN').value=c.n||'';const set=(id,v)=>{if(v!=null&&[...($(id).options||[{value:v}])].some(o=>o.value==v))$(id).value=v;};set('rC',c.c);set('rSk',c.skin);set('rHs',String(c.hs));if(c.hair)$('rHc').value=c.hair;if(c.suit)$('rSu').value=c.suit;if(c.acc)$('rAc').value=c.acc;if(c.num)$('rNum').value=c.num;}
+ if(!EU)$('rEntrar').onclick=async()=>{rMsg('');try{await entrarCard($('rAp').value,$('rSen').value);rMsg('Pronto: você entrou no seu card.',1);}catch(x){rMsg(x.message);}};
+ prev();}
 $('fReg').addEventListener('input',prev);
-$('fReg').addEventListener('submit',e=>{e.preventDefault();const p=regP();PIL.unshift(p);SEL=p.id;save();renderGrid();$('fReg').reset();prev();$('grid').scrollIntoView({behavior:'smooth',block:'start'});});
-renderGrid();prev();
+$('fReg').addEventListener('submit',async e=>{e.preventDefault();rMsg('');const bt=$('rOk');bt.disabled=true;const p=regP();
+ try{if(EU){const r=await rpc('cor_carta_salvar',{p_token:EU.token,p_piloto:carta(p)});aplicarEu(r);rMsg('Aparência do card salva.',1);}
+  else{await criarCard($('rAp').value,$('rSen').value,carta(p));rMsg('Card criado. Ele já está escolhido para correr.',1);$('grid').scrollIntoView({behavior:'smooth',block:'start'});}}
+ catch(x){rMsg(x.message);}bt.disabled=false;});
 
 /* ---------- jogo ---------- */
 const G={st:'load'};
@@ -359,11 +385,14 @@ const CFG=window.NERVIA_CONFIG||{};
 async function rpc(fn,args){let r;try{r=await fetch(CFG.SUPABASE_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CFG.SUPABASE_ANON_KEY,'Content-Type':'application/json'},body:JSON.stringify(args||{})});}
  catch(e){throw new Error('Sem conexão com o servidor. Confira a internet.');}
  const t=await r.text();let j=null;try{j=t?JSON.parse(t):null;}catch(e){}if(!r.ok)throw new Error((j&&j.message)||('O servidor recusou o pedido ('+r.status+').'));return j;}
-/* o jogador: apelido + token guardados neste navegador (só o hash do token fica no servidor) */
-const LSJ='turboliga-jogador';let EU=null;try{EU=JSON.parse(localStorage.getItem(LSJ)||'null');}catch(e){}
-const euSalvar=j=>{EU=j;try{j?localStorage.setItem(LSJ,JSON.stringify(j)):localStorage.removeItem(LSJ);}catch(e){}};
 const tok=()=>EU?EU.token:null;
-async function criarJogador(ap){const r=await rpc('cor_jogador_criar',{p_apelido:ap,p_piloto:carta(pil(SEL))});euSalvar({id:r.id,apelido:r.apelido,token:r.token});return r;}
+/* card registrado: criar, entrar (outro aparelho), atualizar com o que o servidor devolve */
+function aplicarEu(r){const ant=EU&&EU.carta;euSalvar(Object.assign({},EU,{id:r.id,apelido:r.apelido,carta:r.carta,nivel:r.nivel,xp:r.xp,corridas:r.corridas,tem_senha:r.tem_senha},r.token?{token:r.token}:{}));
+ if(!ant)SEL='eu';syncEu();save();renderGrid();regRender();}
+async function criarCard(ap,sen,cart){const r=await rpc('cor_jogador_criar',{p_apelido:ap,p_piloto:cart||carta(regP()),p_senha:sen});aplicarEu(r);await depoisDeEntrar();return r;}
+async function entrarCard(ap,sen){const r=await rpc('cor_entrar',{p_apelido:ap,p_senha:sen});if(!r.ok)throw new Error(r.erro);euSalvar(null);aplicarEu(r);await depoisDeEntrar();return r;}
+async function depoisDeEntrar(){await grCarregar();rkRender();boardData();if(G.st=='lobby')lobby();}
+function sairCard(){const t=tok();euSalvar(null);syncEu();save();renderGrid();regRender();GRUPOS=[];RK.g='';rkRender();boardData();if(G.st=='lobby')lobby();if(t)rpc('cor_sair',{p_token:t}).catch(()=>{});}
 const carta=d=>({n:d.n,c:d.c,skin:d.skin,hair:d.hair,hs:d.hs,suit:d.suit,acc:d.acc,num:d.num,vel:d.vel,cur:d.cur,lar:d.lar});
 const pilotoDe=p=>Object.assign({},PIL.find(x=>x.id=='b0'),{n:'',c:'BR'},p||{});
 /* histórico pessoal neste aparelho (para o recorde pessoal e os setores) */
@@ -373,7 +402,7 @@ const meuGh=(d=DISP)=>{try{return JSON.parse(localStorage.getItem(chGh(d))||'nul
 const quando=t=>{const d=new Date(t),h=d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),n=Math.round((new Date(HOJE.getFullYear(),HOJE.getMonth(),HOJE.getDate())-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/DIA);return n<=0?'hoje, '+h:n==1?'ontem, '+h:'há '+n+' dias';};
 /* grupos do jogador (vêm do servidor) */
 let GRUPOS=[];
-async function grCarregar(){if(!EU){GRUPOS=[];return;}try{GRUPOS=await rpc('cor_meus_grupos',{p_token:EU.token})||[];}catch(e){if(/não encontrado/i.test(e.message))euSalvar(null);GRUPOS=[];}}
+async function grCarregar(){if(!EU){GRUPOS=[];return;}try{GRUPOS=await rpc('cor_meus_grupos',{p_token:EU.token})||[];}catch(e){if(/não encontrado/i.test(e.message))sairCard();GRUPOS=[];}}
 const grAchar=c=>GRUPOS.find(g=>g.codigo==c);
 /* tabela do ranking na página */
 const RK={k:'lap',p:'tudo',d:DISP,g:localStorage.getItem('turboliga-grupo-visto')||''};let rkSeq=0;
@@ -398,12 +427,18 @@ function grRender(){[...$('rkD').children].forEach(x=>x.classList.toggle('on',x.
  const g=RK.g&&grAchar(RK.g);$('gInfo').innerHTML=g?`Código <b>${esc(g.codigo)}</b> · ${g.membros} ${g.membros==1?'membro':'membros'} · <button type="button" class="lnk" id="gSair">sair do grupo</button>`:'';
  if(g)$('gSair').onclick=async()=>{if(!confirm('Sair do grupo '+g.nome+'?'))return;try{await rpc('cor_grupo_sair',{p_token:EU.token,p_codigo:g.codigo});}catch(e){alert(e.message);return;}
   RK.g='';localStorage.removeItem('turboliga-grupo-visto');await grCarregar();rkRender();boardData();};
- $('euInfo').innerHTML=EU?`Você joga como <b>${esc(EU.apelido)}</b>. <button type="button" class="lnk" id="euTroca">trocar o apelido</button>`:'Para entrar no ranking, escolha um apelido ao entrar na pista.';
- if(EU)$('euTroca').onclick=async()=>{const n=prompt('Novo apelido (3 a 18 letras):',EU.apelido);if(!n||n.trim()==EU.apelido)return;try{const r=await rpc('cor_jogador_apelido',{p_token:EU.token,p_apelido:n});euSalvar(Object.assign({},EU,{apelido:r.apelido}));rkRender();boardData();}catch(e){alert(e.message);}};}
+ $('euInfo').innerHTML=EU?`Você joga com o seu card <b>${esc(EU.apelido)}</b> (nível ${EU.nivel||1}).${EU.tem_senha===false?` <b>O seu card ainda não tem senha</b>: <button type="button" class="lnk" id="euSenha">criar a senha do card</button> para entrar nele em outros aparelhos.`:''} <button type="button" class="lnk" id="euTroca">trocar o apelido</button>${EU.tem_senha===false?'':' · <button type="button" class="lnk" id="euSenha">trocar a senha</button>'} · <button type="button" class="lnk" id="euSair">sair deste aparelho</button>`
+  :'Para registrar tempo no ranking, crie o seu card ou entre nele (com o apelido e a senha), na entrada da pista ou em "Meu card".';
+ if(!EU)return;
+ $('euTroca').onclick=async()=>{const n=prompt('Novo apelido (3 a 18 letras):',EU.apelido);if(!n||n.trim()==EU.apelido)return;try{const r=await rpc('cor_jogador_apelido',{p_token:EU.token,p_apelido:n});euSalvar(Object.assign({},EU,{apelido:r.apelido}));syncEu();renderGrid();regRender();rkRender();boardData();}catch(e){alert(e.message);}};
+ $('euSenha').onclick=async()=>{let at=null;if(EU.tem_senha!==false){at=prompt('Senha atual do card:');if(at==null)return;}
+  const n=prompt(EU.tem_senha===false?'Crie a senha do card (4 letras ou mais). Com ela você entra no card em outros aparelhos:':'Nova senha do card (4 letras ou mais). Os outros aparelhos saem do card:');if(!n)return;
+  try{const r=await rpc('cor_senha',{p_token:EU.token,p_nova:n,p_atual:at});if(!r.ok)return alert(r.erro);euSalvar(Object.assign({},EU,{tem_senha:true}));grRender();alert('Senha do card salva.');}catch(e){alert(e.message);}};
+ $('euSair').onclick=()=>{if(confirm(EU.tem_senha===false?'O seu card ainda não tem senha: saindo, você não consegue voltar a ele. Sair mesmo assim?':'Sair do seu card neste aparelho? Para voltar, use o apelido e a senha.'))sairCard();};}
 $('rkG').onchange=e=>{RK.g=e.target.value;try{localStorage.setItem('turboliga-grupo-visto',RK.g)}catch(x){}rkRender();boardData();};
 /* pede o apelido antes de criar ou entrar num grupo */
-async function garantirEu(msgEl){if(EU)return true;const ap=prompt('Escolha o seu apelido no ranking (3 a 18 letras):');if(!ap)return false;
- try{await criarJogador(ap);return true;}catch(e){if(msgEl)msgEl.innerHTML=`<span class="erro">${esc(e.message)}</span>`;else alert(e.message);return false;}}
+async function garantirEu(msgEl){if(EU)return true;const t='Para usar grupos, crie o seu card ou entre nele (em "Meu card", mais abaixo).';
+ if(msgEl)msgEl.innerHTML=`<span class="erro">${esc(t)}</span>`;else alert(t);return false;}
 function grForm(tipo){const f=$('gForm');f.hidden=false;
  f.innerHTML=tipo=='criar'?`<h3>Criar grupo</h3><label>Nome do grupo<input id="gfN" maxlength="30" required placeholder="Ex.: Turma do escritório"></label><label>Senha para entrar<input id="gfS" type="password" minlength="4" maxlength="40" required autocomplete="new-password"></label><div class="bts"><button class="btn" type="submit">Criar</button><button class="btn alt" type="button" id="gfX" style="color:var(--ink)">Cancelar</button></div><p id="gfM">Quem quiser entrar vai precisar do código do grupo e da senha.</p>`
  :`<h3>Entrar num grupo</h3><label>Código do grupo<input id="gfC" maxlength="10" required placeholder="TL-XXXX" autocapitalize="characters"></label><label>Senha<input id="gfS" type="password" maxlength="40" required autocomplete="current-password"></label><div class="bts"><button class="btn" type="submit">Entrar</button><button class="btn alt" type="button" id="gfX" style="color:var(--ink)">Cancelar</button></div><p id="gfM">Peça o código e a senha a quem criou o grupo.</p>`;
@@ -536,12 +571,16 @@ function lobby(){$('tM').hidden=true;G.st='lobby';const op=ghostOpts();if(G.pick
  show(`<h3>Contra o relógio · Circuito Serra Azul</h3><p>Volta lançada: você sai um pouco antes da linha e o cronômetro começa ao cruzá-la. São ${VOLTAS} voltas; entram no ranking do <b style="color:#fff">${IDISP[DISP]} ${NDISP[DISP]}</b> a sua melhor volta e o tempo das ${VOLTAS} voltas. Passar mais de 1,5 s fora da pista anula a volta.</p>
  <label>Correr contra o fantasma de<select id="gSel">${op.map(o=>`<option value="${esc(o[0])}"${o[0]==G.pick?' selected':''}>${esc(o[1])}</option>`).join('')}</select></label>
  ${coarse?`<label>Direção<select id="dSel"><option value="bot"${G.dir=='bot'?' selected':''}>Setas ◀ ▶ na tela</option><option value="incl"${G.dir=='incl'?' selected':''}>Inclinar o celular (como um volante)</option><option value="arr"${G.dir=='arr'?' selected':''}>Arrastar o dedo na tela (volante virtual)</option><option value="inv"${G.dir=='inv'?' selected':''}>Inclinar o celular, invertido</option></select></label><div id="dDica"${G.dir=='bot'?' hidden':''}><label>Sensibilidade da inclinação<select id="sSel">${['','1 · suave','2','3','4 · padrão','5 · máxima'].map((t,k)=>k?`<option value="${k}"${TILT.sens==k?' selected':''}>${t}</option>`:'').join('')}</select></label><p style="font-size:13px">Segure o celular na posição de jogar: ao aparecer o VAI! essa posição vira o "reto". O ↺ também recentraliza. As setas continuam valendo.</p></div>`:''}
- ${EU?`<p>Você está no ranking como <b style="color:#fff">${esc(EU.apelido)}</b>.</p>`:`<label>Seu apelido no ranking<input id="apIn" maxlength="18" placeholder="3 a 18 letras" autocomplete="nickname"></label>`}
- <p>Piloto: <b style="color:#fff">${esc(pil(SEL).n)}</b> (troque nas cartas abaixo).</p><p id="lbErro" style="color:#ff8a80;font-weight:700" hidden></p><button class="btn" id="enter">Ir para a pista</button>`);
+ ${!EU?`<p><b style="color:#fff">Para registrar tempo no ranking, use o seu card</b> (apelido e senha; o mesmo em qualquer aparelho).</p><label>Apelido<input id="apIn" maxlength="18" placeholder="3 a 18 letras" autocomplete="username"></label><label>Senha do card<input id="apSen" type="password" maxlength="60" placeholder="4 letras ou mais" autocomplete="current-password"></label>`
+   :oficial()?`<p>Correndo com o <b style="color:#fff">seu card</b> (${esc(EU.apelido)}, nível ${EU.nivel||1}): o tempo vai para o ranking.</p>${EU.tem_senha===false?'<p style="font-size:13px">O seu card ainda não tem senha: crie em "criar a senha do card", abaixo do ranking, para entrar nele em outros aparelhos.</p>':''}`
+   :`<p><b style="color:#ffd23f">Treino</b> com ${esc(pil(SEL).n)}: esta corrida <b>não</b> vai para o ranking. <button type="button" class="lnk" id="lbMeu" style="color:#9fd8ff">Correr com o meu card</button></p>`}
+ <p id="lbErro" style="color:#ff8a80;font-weight:700" hidden></p>${EU?'<button class="btn" id="enter">Ir para a pista</button>':'<button class="btn" id="enter">Criar meu card e correr</button> <button class="btn alt" id="lbEntrar">Entrar no meu card</button> <button class="btn alt" id="lbTreino">Só treinar</button>'}`);
+ if($('lbMeu'))$('lbMeu').onclick=()=>{SEL='eu';save();renderGrid();lobby();};
  if(coarse)$('dSel').onchange=e=>{$('dDica').hidden=e.target.value=='bot';};
+ if($('lbEntrar'))$('lbEntrar').onclick=async()=>{const b=$('lbEntrar');b.disabled=true;$('lbErro').hidden=true;try{G.pick=$('gSel').value;await entrarCard($('apIn').value,$('apSen').value);}catch(e){$('lbErro').textContent=e.message;$('lbErro').hidden=false;b.disabled=false;}};
+ if($('lbTreino'))$('lbTreino').onclick=()=>{if(SEL=='eu')SEL='b0';$('enter')._treino=1;$('enter').click();};
  $('enter').onclick=async()=>{const bt=$('enter'),er=t=>{$('lbErro').textContent=t;$('lbErro').hidden=false;bt.disabled=false;};bt.disabled=true;G.pick=$('gSel').value;
-  if(!EU){const ap=$('apIn').value.trim();if(ap){try{await criarJogador(ap);grRender();rkRender();}catch(e){return er(e.message);}}
-   else if(!confirm('Sem apelido, o seu tempo não vai para o ranking. Correr assim mesmo?')){bt.disabled=false;return;}}
+  if(!EU&&!bt._treino){try{await criarCard($('apIn').value,$('apSen').value);}catch(e){return er(e.message);}G.pick=$('gSel')?$('gSel').value:G.pick;}
   try{GH=await ghostGet(G.pick);}catch(e){GH=null;toast('<b>Fantasma indisponível</b>'+esc(e.message));}if(coarse){G.dir=$('dSel').value;try{localStorage.setItem('turboliga-direcao',G.dir);}catch(x){}TILT.inv=G.dir=='inv';TILT.sens=+$('sSel').value;try{localStorage.setItem('turboliga-sens',TILT.sens);}catch(x){}usarArrasto(G.dir=='arr');if(G.dir=='incl'||G.dir=='inv')ativarTilt();else TILT.on=false;}prepara();cam(0,1);count();};}
 function count(){G.st='count';let n=3;const tick=()=>{if(G.st!='count')return;if(n>0){show(`<div class="big">${n}</div>`);ovp.style.background='none';ovp.style.border='0';ovp.style.boxShadow='none';ovp.style.textAlign='center';ov.style.background='transparent';n--;setTimeout(tick,800);}else{show('<div class="big" style="color:#4fe06a">VAI!</div>');G.st='race';centrarTilt();$('tM').hidden=false;setTimeout(()=>{if(G.st=='race'){ov.hidden=true;resetOv();}},700);}};tick();}
 function resetOv(){ovp.style.cssText='';ov.style.background='';}
@@ -549,17 +588,19 @@ function fim(){G.st='done';$('tM').hidden=true;const R=RC,mb=melhorValida(),toda
  const pbAnt=meusD().reduce((m,e)=>Math.min(m,e.lap),1e9);
  if(mb){const e={pid:d.id,disp:DISP,lap:mb.lap,sec:mb.sec,total:todasOk?total:null,dt:Date.now()};const l=meus();l.push(e);try{localStorage.setItem(LSR,JSON.stringify(l.slice(-200)));}catch(x){}
   const mg=meuGh();if(!mg||mb.lap<mg.lap){try{localStorage.setItem(chGh(DISP),JSON.stringify({pid:d.id,d:carta(d),lap:mb.lap,g:mb.g}));}catch(x){}}}
- const envio=EU&&mb?rpc('cor_enviar',{p_token:EU.token,p:{pista:PISTA,disp:DISP,voltas:R.laps.map(v=>+v.lap.toFixed(3)),validas:R.laps.map(v=>v.ok),
-   setores:mb.sec.map(x=>+x.toFixed(3)),fantasma:mb.g,piloto:carta(d)}}):null;
- const xp=mb?60+(mb.lap<pbAnt?40:0):20;d.xp+=xp;let up=0;while(d.xp>=300&&d.lv<10){d.xp-=300;d.lv++;up=1;}if(d.lv>=10)d.xp=Math.min(d.xp,299);save();renderGrid();
- setTimeout(()=>{resetOv();show(`<h3 id="fT">${!mb?'Nenhuma volta válida':envio?'Enviando ao ranking…':'Corrida concluída'}</h3><p id="fP">${mb&&!EU?'Sem apelido: este tempo ficou só neste aparelho e não foi para o ranking.':''}</p><p>${esc(d.n)} ganhou <b style="color:#4fe06a">+${xp} XP</b>${up?' e subiu para o nível '+d.lv:''}.${mb&&mb.lap<pbAnt&&pbAnt<1e9?' Novo recorde pessoal neste aparelho.':''}</p>
+ const ofc=!!(EU&&d.id=='eu');/* só o card registrado grava no ranking; carta de treino não envia */
+ const envio=ofc?rpc('cor_enviar',{p_token:EU.token,p:{pista:PISTA,disp:DISP,voltas:R.laps.map(v=>+v.lap.toFixed(3)),validas:R.laps.map(v=>v.ok),
+   setores:mb?mb.sec.map(x=>+x.toFixed(3)):null,fantasma:mb?mb.g:null}}):null;
+ let xp=0,up=0;if(!ofc){xp=mb?60+(mb.lap<pbAnt?40:0):20;d.xp+=xp;while(d.xp>=300&&d.lv<10){d.xp-=300;d.lv++;up=1;}if(d.lv>=10)d.xp=Math.min(d.xp,299);save();renderGrid();}
+ setTimeout(()=>{resetOv();show(`<h3 id="fT">${!mb?'Nenhuma volta válida':envio?'Enviando ao ranking…':'Corrida concluída'}</h3><p id="fP">${mb&&!ofc?(EU?'Treino: esta carta não vale para o ranking. Corra com o seu card (★) para registrar o tempo.':'Sem card: este tempo ficou só neste aparelho e não foi para o ranking.'):''}</p><p id="fX">${ofc?'Seu card: calculando a experiência…':`${esc(d.n)} ganhou <b style="color:#4fe06a">+${xp} XP</b>${up?' e subiu para o nível '+d.lv:''} (carta de treino).`}${mb&&mb.lap<pbAnt&&pbAnt<1e9?' Novo recorde pessoal neste aparelho.':''}</p>
  <table class="res"><tr><th>Volta</th><th>Tempo</th><th>S1</th><th>S2</th><th>S3</th></tr>${R.laps.map((v,k)=>`<tr class="${v.ok?'':'inv'}${v===mb?' me':''}"><td>${k+1}${v.ok?'':' · anulada'}</td><td>${fmt(v.lap)}</td>${v.sec.map(x=>`<td>${x.toFixed(2)}</td>`).join('')}</tr>`).join('')}<tr><td>Total</td><td colspan="4">${fmt(total)}${todasOk?'':' (não entra no ranking de 3 voltas: volta anulada)'}</td></tr></table>
  <button class="btn" id="again">Correr de novo</button> <button class="btn alt" id="toRk">Ver ranking</button>`);
   $('again').onclick=lobby;$('toRk').onclick=()=>$('rk').scrollIntoView({behavior:'smooth'});
-  if(envio)envio.then(r=>{if(G.st!='done'||!$('fT'))return;const x=(r.posicoes||{})[DISP]||{},g=x.geral;
+  if(envio)envio.then(r=>{if(r.eu){const ant=EU.nivel;aplicarEu(r.eu);if($('fX'))$('fX').innerHTML=`Seu card ganhou <b style="color:#4fe06a">+${r.xp_ganho} XP</b>${r.subiu?' e subiu para o nível '+r.eu.nivel+' (atributos maiores)':''} — nível ${r.eu.nivel}, ${r.eu.xp}/300 XP.`;}
+    if(G.st!='done'||!$('fT')||!mb)return;const x=(r.posicoes||{})[DISP]||{},g=x.geral;
     $('fT').textContent=g?(g.pos==1?'Recorde da pista!':'Você está em '+g.pos+'º no ranking geral'):'Tempo gravado';
     $('fP').innerHTML=g?`${IDISP[DISP]} Ranking do ${NDISP[DISP]}: <b style="color:#fff">${g.pos}º no geral</b> (de ${g.de})${(x.grupos||[]).filter(k=>k.posicao).map(k=>` · <b style="color:#fff">${k.posicao.pos}º</b> em ${esc(k.nome)} (de ${k.posicao.de})`).join('')}.${r.recorde_pessoal?' Esta volta virou o seu fantasma no ranking.':''}`:'';})
-   .catch(e=>{if(!$('fT'))return;$('fT').textContent='O tempo não foi para o ranking';$('fP').innerHTML=esc(e.message);})
+   .catch(e=>{if(!$('fT'))return;$('fT').textContent='O tempo não foi para o ranking';$('fP').innerHTML=esc(e.message);if($('fX'))$('fX').textContent='';})
    .finally(()=>{rkRender();boardData();});
   else{rkRender();boardData();}},1200);}
 function voltarPista(){centrarTilt();if(!me||G.st!='race')return;me.lat=Math.max(-2.5,Math.min(2.5,me.lat*0.2));me.v=Math.min(me.v,12);me.dd=0;me.fora=0;$('tV2').hidden=true;toast('<b>De volta à pista</b>o tempo fora conta para anular a volta');}
@@ -569,7 +610,8 @@ for(const id of['tL','tR','tB','tV','tM'])$(id).addEventListener('touchstart',e=
 for(const id of['tV','tV2'])$(id).addEventListener('pointerdown',e=>{e.preventDefault();voltarPista();});
 $('tM').addEventListener('click',pausar);$('tM').addEventListener('touchend',e=>{e.preventDefault();pausar();});
 $('stage').addEventListener('contextmenu',e=>e.preventDefault());$('stage').addEventListener('selectstart',e=>e.preventDefault());
-(async()=>{if(EU){try{const r=await rpc('cor_jogador',{p_token:EU.token});euSalvar(Object.assign({},EU,{apelido:r.apelido}));}catch(e){if(/não encontrado/i.test(e.message))euSalvar(null);}}
+renderGrid();regRender();
+(async()=>{if(EU){try{aplicarEu(await rpc('cor_jogador',{p_token:EU.token}));if(G.st=='lobby')lobby();}catch(e){if(/não encontrado/i.test(e.message))sairCard();}}
  await grCarregar();rkRender();await boardData();})();G.st='load';lobby();requestAnimationFrame(loop);
 }
 }
