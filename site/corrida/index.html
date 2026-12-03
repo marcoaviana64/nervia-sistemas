@@ -287,20 +287,8 @@ $('rC').innerHTML=Object.entries(PA).map(([k,v])=>`<option value="${k}">${v}</op
 const regP=()=>({id:'eu',n:$('rN').value.trim()||(EU?EU.apelido:($('rAp')&&$('rAp').value.trim())||'Meu piloto'),c:$('rC').value,skin:$('rSk').value,hair:$('rHc').value,hs:+$('rHs').value,suit:$('rSu').value,acc:$('rAc').value,num:Math.max(1,Math.min(99,+$('rNum').value||1)),vel:70,cur:70,lar:70,lv:EU?EU.nivel||1:1,xp:EU?EU.xp||0:0,forma:0});
 const prev=()=>{$('prev').innerHTML=cardH(regP(),false);};
 const rMsg=(t,ok)=>{$('rMsg').innerHTML=t?`<span class="${ok?'ok':'erro'}">${esc(t)}</span>`:'';};
-/* sem card: apelido + senha (criar ou entrar); com card: a aparência dele */
-function regRender(){const c=EU&&EU.carta;
- $('rTit').textContent=EU?'Meu card':'Criar o meu card';$('rOk').textContent=EU?'Salvar a aparência':'Criar meu card';
- $('rConta').innerHTML=EU?`<p>Card de <b>${esc(EU.apelido)}</b> · nível ${EU.nivel||1} · ${EU.xp||0}/300 XP. A aparência é sua; os atributos vêm do nível.</p>`
-  :`<label>Apelido no ranking<input id="rAp" maxlength="18" placeholder="3 a 18 letras" autocomplete="username"></label><label>Senha do card<input id="rSen" type="password" maxlength="60" placeholder="4 letras ou mais" autocomplete="current-password"></label>
-   <p style="font-size:14px;color:var(--soft)">Já tem card (criado em outro aparelho)? Preencha o apelido e a senha e <button type="button" class="lnk" id="rEntrar">entre no meu card</button>.</p>`;
- if(c){$('rN').value=c.n||'';const set=(id,v)=>{if(v!=null&&[...($(id).options||[{value:v}])].some(o=>o.value==v))$(id).value=v;};set('rC',c.c);set('rSk',c.skin);set('rHs',String(c.hs));if(c.hair)$('rHc').value=c.hair;if(c.suit)$('rSu').value=c.suit;if(c.acc)$('rAc').value=c.acc;if(c.num)$('rNum').value=c.num;}
- if(!EU)$('rEntrar').onclick=async()=>{rMsg('');try{await entrarCard($('rAp').value,$('rSen').value);rMsg('Pronto: você entrou no seu card.',1);}catch(x){rMsg(x.message);}};
- prev();}
 $('fReg').addEventListener('input',prev);
-$('fReg').addEventListener('submit',async e=>{e.preventDefault();rMsg('');const bt=$('rOk');bt.disabled=true;const p=regP();
- try{if(EU){const r=await rpc('cor_carta_salvar',{p_token:EU.token,p_piloto:carta(p)});aplicarEu(r);rMsg('Aparência do card salva.',1);}
-  else{await criarCard($('rAp').value,$('rSen').value,carta(p));rMsg('Card criado. Ele já está escolhido para correr.',1);$('grid').scrollIntoView({behavior:'smooth',block:'start'});}}
- catch(x){rMsg(x.message);}bt.disabled=false;});
+
 
 /* ---------- jogo ---------- */
 const G={st:'load'};
@@ -610,6 +598,19 @@ for(const id of['tL','tR','tB','tV','tM'])$(id).addEventListener('touchstart',e=
 for(const id of['tV','tV2'])$(id).addEventListener('pointerdown',e=>{e.preventDefault();voltarPista();});
 $('tM').addEventListener('click',pausar);$('tM').addEventListener('touchend',e=>{e.preventDefault();pausar();});
 $('stage').addEventListener('contextmenu',e=>e.preventDefault());$('stage').addEventListener('selectstart',e=>e.preventDefault());
+/* sem card: apelido + senha (criar ou entrar); com card: a aparência dele */
+function regRender(){const c=EU&&EU.carta;
+ $('rTit').textContent=EU?'Meu card':'Criar o meu card';$('rOk').textContent=EU?'Salvar a aparência':'Criar meu card';
+ $('rConta').innerHTML=EU?`<p>Card de <b>${esc(EU.apelido)}</b> · nível ${EU.nivel||1} · ${EU.xp||0}/300 XP. A aparência é sua; os atributos vêm do nível.</p>`
+  :`<label>Apelido no ranking<input id="rAp" maxlength="18" placeholder="3 a 18 letras" autocomplete="username"></label><label>Senha do card<input id="rSen" type="password" maxlength="60" placeholder="4 letras ou mais" autocomplete="current-password"></label>
+   <p style="font-size:14px;color:var(--soft)">Já tem card (criado em outro aparelho)? Preencha o apelido e a senha e <button type="button" class="lnk" id="rEntrar">entre no meu card</button>.</p>`;
+ if(c){$('rN').value=c.n||'';const set=(id,v)=>{if(v!=null&&[...($(id).options||[{value:v}])].some(o=>o.value==v))$(id).value=v;};set('rC',c.c);set('rSk',c.skin);set('rHs',String(c.hs));if(c.hair)$('rHc').value=c.hair;if(c.suit)$('rSu').value=c.suit;if(c.acc)$('rAc').value=c.acc;if(c.num)$('rNum').value=c.num;}
+ if(!EU)$('rEntrar').onclick=async()=>{rMsg('');try{await entrarCard($('rAp').value,$('rSen').value);rMsg('Pronto: você entrou no seu card.',1);}catch(x){rMsg(x.message);}};
+ prev();}
+$('fReg').addEventListener('submit',async e=>{e.preventDefault();rMsg('');const bt=$('rOk');bt.disabled=true;const p=regP();
+ try{if(EU){const r=await rpc('cor_carta_salvar',{p_token:EU.token,p_piloto:carta(p)});aplicarEu(r);rMsg('Aparência do card salva.',1);}
+  else{await criarCard($('rAp').value,$('rSen').value,carta(p));rMsg('Card criado. Ele já está escolhido para correr.',1);$('grid').scrollIntoView({behavior:'smooth',block:'start'});}}
+ catch(x){rMsg(x.message);}bt.disabled=false;});
 renderGrid();regRender();
 (async()=>{if(EU){try{aplicarEu(await rpc('cor_jogador',{p_token:EU.token}));if(G.st=='lobby')lobby();}catch(e){if(/não encontrado/i.test(e.message))sairCard();}}
  await grCarregar();rkRender();await boardData();})();G.st='load';lobby();requestAnimationFrame(loop);
