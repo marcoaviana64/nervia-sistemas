@@ -259,6 +259,7 @@ Backend: Supabase (projeto `nervia-sistemas`, org Nervia, plano Pro, região Sã
 - Cobrança por CNPJ/mês; página do cliente com a marca Nervia.
 
 ## Ideias
+- **Corrida online com cartas de piloto: ARQUIVADO em 03/12/2026** (decisão do Marco: custa muito e ainda não há receita; tempo real com 8 jogadores passa da cota do Supabase). Demo e custos em `divulgacao/arquivados/corrida-online/` (fora de `site/`, não publicada). Só um joguinho sem custo de servidor seria aceitável.
 - Aviso por WhatsApp de nota nova ou certificado perto de vencer (o e-mail já existe desde o Buscador 1.9). Aviso do prazo de ciência das NF-e "só resumo".
 - Manifestação conclusiva (confirmação/desconhecimento).
 - NFS-e de prefeituras fora do padrão nacional.
