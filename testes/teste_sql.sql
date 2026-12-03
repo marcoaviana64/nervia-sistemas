@@ -5023,4 +5023,85 @@ end $$;
 select pg_temp.ok(true, 'leve: sem login não chama os totais');
 reset role;
 reset request.jwt.claim.sub;
+
+-- ======================================================== Corrida contra o relógio (cor_)
+reset role;
+select jsonb_agg(jsonb_build_array(round(2009.1 * i / 370, 2), 0.5)) as gh37 from generate_series(0, 370) i \gset
+select jsonb_agg(jsonb_build_array(round(2009.1 * i / 400, 2), -1)) as gh40 from generate_series(0, 400) i \gset
+select jsonb_agg(jsonb_build_array(round(1500 * i / 370, 2), 0)) as ghcurto from generate_series(0, 370) i \gset
+select jsonb_agg(jsonb_build_array(case when i = 200 then 1500 else round(2009.1 * i / 370, 2) end, 0)) as ghpulo from generate_series(0, 370) i \gset
+set role anon;
+select (public.cor_jogador_criar('Piloto Um', '{"n":"Aurora","num":7,"skin":"#AABBCC","x":"<script>","vel":80}'::jsonb)) ->> 'token' as t1 \gset
+select (public.cor_jogador_criar('Piloto Dois')) ->> 'token' as t2 \gset
+select (public.cor_jogador_criar('Piloto Tres')) ->> 'token' as t3 \gset
+select pg_temp.ok(length(:'t1') = 64 and :'t1' ~ '^[0-9a-f]+$', 'corrida: jogador criado pelo anon recebe um token');
+select pg_temp.erro2($$select public.cor_jogador_criar('piloto um')$$, 'já está em uso', 'corrida: apelido repetido (sem diferença de maiúsculas) recusado');
+select pg_temp.erro2($$select public.cor_jogador_criar('ab')$$, 'de 3 a 18', 'corrida: apelido curto recusado');
+select pg_temp.erro2($$select public.cor_jogador_criar('<b>oi</b>')$$, 'Use só letras', 'corrida: apelido com caracteres estranhos recusado');
+select pg_temp.erro2($$select id from public.cor_jogadores$$, 'permission denied', 'corrida: tela não lê as tabelas cor_ direto');
+select pg_temp.erro2($$select public._cor_hash('x')$$, 'permission denied', 'corrida: funções auxiliares fechadas para a tela');
+select pg_temp.erro2($$select public.cor_jogador('00')$$, 'não encontrado', 'corrida: token inválido recusado');
+select pg_temp.ok((public.cor_jogador(:'t1')) ->> 'apelido' = 'Piloto Um', 'corrida: token encontra o jogador');
+select pg_temp.ok((public.cor_enviar(:'t1', jsonb_build_object('pista','serra-azul','disp','pc','voltas',jsonb_build_array(38.2,37.05,37.4),
+  'validas',jsonb_build_array(true,true,true),'setores',jsonb_build_array(11.6,12.4,13.05),'fantasma',:'gh37'::jsonb,
+  'piloto','{"n":"Aurora","num":7}'::jsonb))) -> 'posicoes' -> 'pc' -> 'geral' ->> 'pos' = '1', 'corrida: corrida válida gravada, 1º no ranking');
+select pg_temp.erro2(format($$select public.cor_enviar(%L, '{"pista":"serra-azul","disp":"pc","voltas":[40,40,40],"validas":[false,false,false]}')$$, :'t1'),
+  'Espere um pouco', 'corrida: limite de um envio a cada 45 s');
+select pg_temp.erro2(format($$select public.cor_enviar(%L, jsonb_build_object('pista','serra-azul','disp','pc','voltas','[20,40,40]'::jsonb,'validas','[true,true,true]'::jsonb))$$, :'t2'),
+  'impossível', 'corrida: volta abaixo do possível recusada');
+select pg_temp.erro2(format($$select public.cor_enviar(%L, jsonb_build_object('pista','serra-azul','disp','pc','voltas','[37,40,40]'::jsonb,'validas','[true,false,false]'::jsonb,'setores','[10,10,10]'::jsonb,'fantasma',%L::jsonb))$$, :'t2', :'gh37'),
+  'setores não batem', 'corrida: setores que não somam a volta recusados');
+select pg_temp.erro2(format($$select public.cor_enviar(%L, jsonb_build_object('pista','serra-azul','disp','pc','voltas','[37,40,40]'::jsonb,'validas','[true,false,false]'::jsonb,'setores','[12,12,13]'::jsonb,'fantasma',%L::jsonb))$$, :'t2', :'gh40'),
+  'não confere com o tempo', 'corrida: trajeto com número de pontos diferente do tempo recusado');
+select pg_temp.erro2(format($$select public.cor_enviar(%L, jsonb_build_object('pista','serra-azul','disp','pc','voltas','[37,40,40]'::jsonb,'validas','[true,false,false]'::jsonb,'setores','[12,12,13]'::jsonb,'fantasma',%L::jsonb))$$, :'t2', :'ghcurto'),
+  'não completa', 'corrida: trajeto que não completa a volta recusado');
+select pg_temp.erro2(format($$select public.cor_enviar(%L, jsonb_build_object('pista','serra-azul','disp','pc','voltas','[37,40,40]'::jsonb,'validas','[true,false,false]'::jsonb,'setores','[12,12,13]'::jsonb,'fantasma',%L::jsonb))$$, :'t2', :'ghpulo'),
+  'pula um trecho', 'corrida: trajeto que corta caminho recusado');
+select pg_temp.erro2(format($$select public.cor_enviar(%L, '{"pista":"outra","disp":"pc","voltas":[40,40,40],"validas":[false,false,false]}')$$, :'t2'), 'Pista desconhecida', 'corrida: pista desconhecida recusada');
+-- jogador 2: corrida com uma volta válida (sem total) no celular; jogador 3 no computador mais lento
+select pg_temp.ok((public.cor_enviar(:'t2', jsonb_build_object('pista','serra-azul','disp','cel','voltas','[40,40.5,41]'::jsonb,'validas','[true,false,false]'::jsonb,
+  'setores','[13,13,14]'::jsonb,'fantasma',:'gh40'::jsonb))) ->> 'total' is null, 'corrida: com volta inválida não há tempo total');
+select pg_temp.ok((public.cor_enviar(:'t3', jsonb_build_object('pista','serra-azul','disp','pc','voltas','[40,40.5,41]'::jsonb,'validas','[true,true,true]'::jsonb,
+  'setores','[13,13,14]'::jsonb,'fantasma',:'gh40'::jsonb))) -> 'posicoes' -> 'pc' -> 'geral' = '{"pos":2,"de":2}', 'corrida: posição 2 de 2 no computador');
+reset role;
+select pg_temp.ok((select c.piloto = '{"n":"Aurora","num":7}'::jsonb from cor_corridas c join cor_jogadores j on j.id = c.jogador_id where j.apelido = 'Piloto Um')
+  and (select piloto from cor_jogadores where apelido = 'Piloto Um') = '{"n":"Aurora","num":7}'::jsonb, 'corrida: carta do piloto só com campos conhecidos');
+select pg_temp.ok((select piloto from cor_jogadores where apelido = 'Piloto Dois') = '{}'::jsonb, 'corrida: carta vazia aceita');
+update cor_jogadores set ultimo_envio = null;
+set role anon;
+-- corrida pior não troca o fantasma; melhor troca
+select pg_temp.ok((public.cor_enviar(:'t1', jsonb_build_object('pista','serra-azul','disp','pc','voltas','[40,40.5,41]'::jsonb,'validas','[true,true,true]'::jsonb,
+  'setores','[13,13,14]'::jsonb,'fantasma',:'gh40'::jsonb))) ->> 'recorde_pessoal' = 'false', 'corrida: volta pior não troca o fantasma');
+select pg_temp.ok(((select public.cor_ranking('serra-azul', 'pc')) -> 'linhas' -> 0 ->> 'tempo')::numeric = 37.05
+  and jsonb_array_length((select public.cor_ranking('serra-azul', 'pc')) -> 'linhas') = 2, 'corrida: ranking vale o melhor tempo de cada um');
+select pg_temp.ok(((select public.cor_ranking('serra-azul', 'pc', 'total')) -> 'linhas' -> 0 ->> 'tempo')::numeric = 112.65, 'corrida: ranking de 3 voltas');
+select pg_temp.ok(jsonb_array_length((select public.cor_ranking('serra-azul', 'cel')) -> 'linhas') = 1
+  and jsonb_array_length((select public.cor_ranking('serra-azul', 'cel', 'total')) -> 'linhas') = 0, 'corrida: celular e computador em rankings separados');
+select pg_temp.ok(((select public.cor_ranking('serra-azul', 'pc', 'volta', 'dia', null, :'t3')) -> 'linhas' -> 1 ->> 'eu') = 'true', 'corrida: ranking marca a minha linha');
+select pg_temp.ok((public.cor_fantasma(((select public.cor_ranking('serra-azul', 'pc')) -> 'linhas' -> 0 ->> 'id')::uuid, 'serra-azul', 'pc')) ->> 'volta' = '37.050'
+  and jsonb_array_length((public.cor_fantasma(((select public.cor_ranking('serra-azul', 'pc')) -> 'linhas' -> 0 ->> 'id')::uuid, 'serra-azul', 'pc')) -> 'pontos') = 371,
+  'corrida: fantasma do 1º colocado disponível');
+-- grupos com senha
+select (public.cor_grupo_criar(:'t1', 'Amigos  da Pista', 'segredo1')) ->> 'codigo' as g1 \gset
+select pg_temp.ok(:'g1' ~ '^TL-[A-Z2-9]{4}$', 'corrida: grupo criado com código');
+select pg_temp.erro2(format($$select public.cor_grupo_criar(%L, 'amigos da pista', 'outra1')$$, :'t2'), 'Já existe', 'corrida: nome de grupo repetido recusado');
+select pg_temp.erro2(format($$select public.cor_grupo_criar(%L, 'Turma X', '12')$$, :'t2'), 'de 4 a 40', 'corrida: senha curta recusada');
+select pg_temp.erro2(format($$select public.cor_ranking('serra-azul', 'pc', 'volta', 'tudo', %L, %L)$$, :'g1', :'t3'), 'não está nesse grupo', 'corrida: ranking do grupo só para quem é do grupo');
+select pg_temp.ok((public.cor_grupo_entrar(:'t3', :'g1', 'errada')) ->> 'erro' = 'Senha errada.', 'corrida: senha errada não entra');
+select pg_temp.ok((public.cor_grupo_entrar(:'t3', 'TL-ZZZZ', 'x')) ->> 'erro' like 'Não existe%', 'corrida: código inexistente');
+select pg_temp.ok((public.cor_grupo_entrar(:'t3', lower(:'g1'), 'segredo1')) ->> 'ok' = 'true', 'corrida: entra com a senha certa (código sem diferença de maiúsculas)');
+select pg_temp.ok(jsonb_array_length((select public.cor_ranking('serra-azul', 'pc', 'volta', 'tudo', :'g1', :'t3')) -> 'linhas') = 2, 'corrida: ranking do grupo com os membros');
+select pg_temp.ok((public.cor_posicoes(:'t3', 'serra-azul')) -> 'pc' -> 'grupos' -> 0 -> 'posicao' = '{"pos":2,"de":2}'
+  and (public.cor_meus_grupos(:'t3')) -> 0 ->> 'membros' = '2', 'corrida: posição no geral e no grupo');
+select public.cor_grupo_entrar(:'t2', :'g1', 'e1'), public.cor_grupo_entrar(:'t2', :'g1', 'e2'), public.cor_grupo_entrar(:'t2', :'g1', 'e3'),
+       public.cor_grupo_entrar(:'t2', :'g1', 'e4'), public.cor_grupo_entrar(:'t2', :'g1', 'e5');
+select pg_temp.erro2(format($$select public.cor_grupo_entrar(%L, %L, 'segredo1')$$, :'t2', :'g1'), 'Muitas tentativas', 'corrida: 5 senhas erradas bloqueiam por 15 min');
+select public.cor_grupo_sair(:'t3', :'g1');
+select pg_temp.ok((public.cor_meus_grupos(:'t3')) = '[]'::jsonb, 'corrida: sair do grupo');
+select public.cor_jogador_apelido(:'t3', 'Piloto Três');
+select pg_temp.ok((public.cor_jogador(:'t3')) ->> 'apelido' = 'Piloto Três', 'corrida: trocar o apelido (com acento)');
+reset role;
+select pg_temp.ok((select count(*) = 0 from cor_jogadores where token_hash = :'t1') and (select count(*) = 1 from cor_jogadores where token_hash = encode(sha256(convert_to(:'t1', 'UTF8')), 'hex')),
+  'corrida: só o hash do token fica no banco');
+select pg_temp.ok((select count(*) from cor_grupos where senha_hash like '%segredo1%') = 0, 'corrida: senha do grupo guardada só em hash');
 \echo 'TODOS OS TESTES SQL OK'

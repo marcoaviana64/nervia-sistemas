@@ -56,3 +56,7 @@
   Referrer-Policy: no-referrer
 /aura/sw.js
   Cache-Control: no-cache
+
+# TurboLiga, corrida contra o relógio (site/corrida/, jogo sem link no site): fora dos buscadores
+/corrida/*
+  X-Robots-Tag: noindex, nofollow
