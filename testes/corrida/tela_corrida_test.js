@@ -21,7 +21,8 @@ async function prepararBanco() {
   const adm = new Pool({ ...PGC, database: "postgres" });
   await adm.query(`drop database if exists ${DB}`); await adm.query(`create database ${DB}`); await adm.end();
   const migs = fs.readdirSync(path.join(RAIZ, "supabase", "migrations")).filter(f => /_corrida(_\w+)?\.sql$/.test(f)).sort();
-  const sql = fs.readFileSync(path.join(RAIZ, "testes", "stubs_supabase.sql"), "utf8") + "\n" + migs.map(m => fs.readFileSync(path.join(RAIZ, "supabase", "migrations", m), "utf8")).join("\n");
+  const sql = fs.readFileSync(path.join(RAIZ, "testes", "stubs_supabase.sql"), "utf8")
+    + "\ncreate table public.auditoria (id bigint generated always as identity, user_id uuid, email text, nome text, papel text, acao text, cnpj text, detalhes jsonb, ip text, navegador text, criado_em timestamptz default now());\n" + migs.map(m => fs.readFileSync(path.join(RAIZ, "supabase", "migrations", m), "utf8")).join("\n");
   const tmp = path.join(SAIDA, "_mig.sql"); fs.writeFileSync(tmp, sql);
   execFileSync("psql", ["-h", PGC.host, "-p", String(PGC.port), "-U", PGC.user, "-d", DB, "-v", "ON_ERROR_STOP=1", "-q", "-f", tmp],
     { env: { ...process.env, PGPASSWORD: PGC.password }, stdio: ["ignore", "ignore", "pipe"] });
@@ -217,6 +218,34 @@ async function correr(pg, nome) {
     cel._resposta = "nova-cel"; await cel.click("#euSenha");
     await cel.waitForFunction(() => !/ainda não tem senha/.test(document.getElementById("euInfo").textContent));
     ok((await pool.query("select senha_hash is not null s from cor_jogadores where apelido = 'Celular Teste'")).rows[0].s, "card antigo cria a senha pela página");
+
+    // ---------- 8. ver a senha digitada; senha do grupo para quem criou; administração (card admin)
+    await pc3.fill("#apSen", "visivel1");
+    ok(await pc3.locator("#apSen").getAttribute("type") === "password", "campo de senha começa escondido");
+    await pc3.click("#apSen ~ .olhoB");
+    ok(await pc3.locator("#apSen").getAttribute("type") === "text" && await pc3.inputValue("#apSen") === "visivel1", "👁 mostra a senha digitada");
+    await pc3.click("#apSen ~ .olhoB");
+    ok(await pc3.locator("#apSen").getAttribute("type") === "password", "👁 de novo esconde a senha");
+    await pc.reload(); await pc.waitForFunction(() => /senha abcd1/.test(document.getElementById("gInfo").textContent));
+    ok(true, "quem criou o grupo vê a senha dele");
+    ok(await pc.locator("#euAdm").count() === 0, "card comum não tem administração");
+    await pool.query("update cor_jogadores set admin = true where apelido = 'Marco T.'");
+    await pc.reload(); await pc.waitForSelector("#euAdm"); await pc.click("#euAdm");
+    await pc.waitForFunction(() => /Cards \(/.test(document.getElementById("gForm").textContent));
+    const adm = await texto(pc, "#gForm");
+    ok(/Turma Teste/.test(adm) && /abcd1/.test(adm) && /Celular Teste/.test(adm) && !/nova-cel/.test(adm), "administração: grupos com a senha e cards sem a senha");
+    await pc.click('#gForm [data-cs="Celular Teste"]'); await pc.fill("#nsS", "adm-nova1");
+    await pc.click("#nsS ~ .olhoB"); ok(await pc.locator("#nsS").getAttribute("type") === "text", "👁 também na nova senha");
+    await pc.click("#gForm [type=submit]"); await pc.waitForFunction(() => /definida/.test(document.getElementById("gForm").textContent));
+    ok((await pool.query("select count(*) n from cor_sessoes s join cor_jogadores j on j.id = s.jogador_id where j.apelido = 'Celular Teste'")).rows[0].n === "0",
+      "administração: nova senha do card tira o card dos aparelhos");
+    await pc3.fill("#apIn", "Celular Teste"); await pc3.fill("#apSen", "adm-nova1"); await pc3.click("#lbEntrar");
+    await pc3.waitForFunction(() => /Celular Teste/.test(document.getElementById("euInfo").textContent));
+    ok(true, "dono entra com a senha definida pelo administrador");
+    await pc.click("#euAdm"); await pc.waitForSelector("#gForm [data-gs]"); await pc.click("#gForm [data-gs]");
+    await pc.fill("#nsS", "grupo-novo"); await pc.click("#gForm [type=submit]");
+    await pc.waitForFunction(() => /grupo-novo/.test(document.getElementById("gForm").textContent));
+    ok((await pool.query("select senha_texto from cor_grupos where nome = 'Turma Teste'")).rows[0].senha_texto === "grupo-novo", "administração: nova senha do grupo");
 
     for (const [n, p] of [["pc", pc], ["cel", cel], ["pc2", pc2], ["pc3", pc3]]) ok(!p._erros.length, "sem erros de JavaScript (" + n + ")" + (p._erros.length ? ": " + p._erros.join(" | ") : ""));
     await cel.screenshot({ path: path.join(SAIDA, "4-cel-ranking.png"), fullPage: false });

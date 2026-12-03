@@ -5155,4 +5155,31 @@ select pg_temp.ok((public.cor_jogador(:'t1')) ->> 'apelido' = 'Piloto Um', 'card
 select pg_temp.erro2($$select public._cor_senha('a', 'b')$$, 'permission denied', 'card: funções auxiliares do card fechadas para a tela');
 select pg_temp.erro2($$select token_hash from public.cor_sessoes$$, 'permission denied', 'card: tela não lê as sessões');
 reset role;
+-- TurboLiga admin (20261203000300): senha de grupo à vista para quem criou e para o admin; admin troca senha de card
+select (public.cor_grupo_criar(:'t1', 'Turma Nova', 'abc123')) ->> 'codigo' as g2 \gset
+select pg_temp.ok((select senha_texto = 'abc123' from cor_grupos where codigo = :'g2'), 'admin: grupo novo guarda a senha em texto');
+update cor_grupos set senha_texto = null where codigo = :'g1';
+update cor_jogadores set admin = true where apelido = 'Piloto Dois';
+set role anon;
+select pg_temp.ok((select e ->> 'senha' = 'abc123' and (e ->> 'pode_senha')::bool from jsonb_array_elements(public.cor_meus_grupos(:'t1')) e where e ->> 'codigo' = :'g2'),
+  'admin: quem criou vê a senha do grupo');
+select pg_temp.ok((public.cor_jogador(:'t2')) ->> 'admin' = 'true' and (public.cor_jogador(:'t3')) ->> 'admin' = 'false', 'admin: o card diz se é administrador');
+select pg_temp.erro2(format($$select public.cor_admin_lista(%L)$$, :'t3'), 'Somente o card administrador', 'admin: card comum não abre a administração');
+select pg_temp.ok((select e ->> 'senha' = 'abc123' from jsonb_array_elements((public.cor_admin_lista(:'t2')) -> 'grupos') e where e ->> 'codigo' = :'g2'),
+  'admin: administrador vê a senha de todos os grupos');
+select pg_temp.ok((select e ->> 'senha' is null from jsonb_array_elements((public.cor_admin_lista(:'t2')) -> 'grupos') e where e ->> 'codigo' = :'g1'),
+  'admin: grupo antigo aparece sem senha (não dá para recuperar)');
+select pg_temp.ok(not ((public.cor_admin_lista(:'t2')) -> 'cards')::text ~ 'senha_hash|senha-', 'admin: lista de cards não traz senha');
+select pg_temp.erro2(format($$select public.cor_grupo_senha(%L, %L, 'nova99')$$, :'t3', :'g2'), 'Só quem criou', 'admin: card comum não troca a senha do grupo dos outros');
+select pg_temp.ok((public.cor_grupo_senha(:'t2', :'g1', 'nova99')) ->> 'senha' = 'nova99', 'admin: administrador define nova senha do grupo antigo');
+select pg_temp.ok((public.cor_grupo_entrar(:'t3', :'g1', 'nova99')) ->> 'ok' = 'true', 'admin: entra no grupo com a senha nova');
+select pg_temp.ok((public.cor_grupo_senha(:'t1', :'g2', 'outra77')) ->> 'senha' = 'outra77', 'admin: quem criou troca a senha do grupo');
+select pg_temp.erro2(format($$select public.cor_admin_card_senha(%L, 'Piloto Um', 'nova-um')$$, :'t3'), 'Somente o card administrador', 'admin: card comum não troca senha de card');
+select pg_temp.ok((public.cor_admin_card_senha(:'t2', 'piloto um', 'nova-um')) ->> 'apelido' = 'Piloto Um', 'admin: administrador define nova senha de card');
+select pg_temp.erro2(format($$select public.cor_jogador(%L)$$, :'t1'), 'não encontrado', 'admin: nova senha tira o card dos aparelhos');
+select pg_temp.ok((public.cor_entrar('Piloto Um', 'nova-um')) ->> 'ok' = 'true', 'admin: dono entra com a senha nova');
+select pg_temp.erro2($$select public._cor_admin('x')$$, 'permission denied', 'admin: funções auxiliares fechadas para a tela');
+reset role;
+select pg_temp.ok((select count(*) = 2 from auditoria where acao in ('corrida_grupo_senha_admin', 'corrida_card_senha_admin') and detalhes::text !~ 'nova'),
+  'admin: ações do administrador na auditoria, sem a senha');
 \echo 'TODOS OS TESTES SQL OK'
