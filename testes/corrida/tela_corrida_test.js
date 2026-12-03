@@ -20,8 +20,8 @@ const ok = (c, nome) => { if (c) { oks++; console.log("ok  " + nome); } else { f
 async function prepararBanco() {
   const adm = new Pool({ ...PGC, database: "postgres" });
   await adm.query(`drop database if exists ${DB}`); await adm.query(`create database ${DB}`); await adm.end();
-  const mig = fs.readdirSync(path.join(RAIZ, "supabase", "migrations")).find(f => /_corrida\.sql$/.test(f));
-  const sql = fs.readFileSync(path.join(RAIZ, "testes", "stubs_supabase.sql"), "utf8") + "\n" + fs.readFileSync(path.join(RAIZ, "supabase", "migrations", mig), "utf8");
+  const migs = fs.readdirSync(path.join(RAIZ, "supabase", "migrations")).filter(f => /_corrida(_\w+)?\.sql$/.test(f)).sort();
+  const sql = fs.readFileSync(path.join(RAIZ, "testes", "stubs_supabase.sql"), "utf8") + "\n" + migs.map(m => fs.readFileSync(path.join(RAIZ, "supabase", "migrations", m), "utf8")).join("\n");
   const tmp = path.join(SAIDA, "_mig.sql"); fs.writeFileSync(tmp, sql);
   execFileSync("psql", ["-h", PGC.host, "-p", String(PGC.port), "-U", PGC.user, "-d", DB, "-v", "ON_ERROR_STOP=1", "-q", "-f", tmp],
     { env: { ...process.env, PGPASSWORD: PGC.password }, stdio: ["ignore", "ignore", "pipe"] });
@@ -105,14 +105,19 @@ async function correr(pg, nome) {
     await pc.waitForSelector("#enter");
     await pc.waitForFunction(() => /Seja o primeiro/.test(document.getElementById("rkT").textContent));
     ok(true, "ranking vazio pede o primeiro tempo");
-    ok(await pc.locator("#apIn").count() === 1, "sem apelido: a entrada da pista pede o apelido");
+    ok(await pc.locator("#apIn").count() === 1 && await pc.locator("#apSen").count() === 1 && await pc.locator("#lbEntrar").count() === 1,
+      "sem card: a entrada da pista pede apelido e senha (criar ou entrar no card)");
     await pc.waitForFunction(() => [...document.querySelectorAll("#gSel option")].some(o => o.value === "robo"));
     ok(true, "robô de treino aparece entre os fantasmas");
-    await pc.fill("#apIn", "ab"); await pc.click("#enter");
+    await pc.fill("#apIn", "ab"); await pc.fill("#apSen", "senha1"); await pc.click("#enter");
     await pc.waitForSelector("#lbErro:not([hidden])");
     ok(/3 a 18/.test(await texto(pc, "#lbErro")), "apelido curto: o erro do servidor aparece na tela");
-    await pc.fill("#apIn", "Marco Teste"); await pc.selectOption("#gSel", "robo"); await pc.click("#enter");
+    await pc.fill("#apIn", "Marco Teste"); await pc.fill("#apSen", "12"); await pc.click("#enter");
+    await pc.waitForFunction(() => /de 4 a 60/.test(document.getElementById("lbErro").textContent));
+    ok(true, "senha curta do card recusada");
+    await pc.fill("#apSen", "senha1"); await pc.selectOption("#gSel", "robo"); await pc.click("#enter");
     const r1 = await correr(pc, "1-pc-fim");
+    ok(/\+100 XP/.test(await texto(pc, "#fX")) && /nível 1, 100\/300/.test(await texto(pc, "#fX")), "card: experiência calculada pelo servidor (" + await texto(pc, "#fX") + ")");
     ok(/Recorde da pista/.test(r1.titulo) && /1º no geral/.test(r1.info) && /de 1/.test(r1.info), "1ª corrida gravada: recorde da pista, 1º de 1 (" + r1.titulo + ")");
     await pc.waitForFunction(() => /Marco Teste/.test(document.getElementById("rkT").textContent));
     ok(/1º no geral/.test(await texto(pc, "#rkPos")), "posição do jogador aparece acima do ranking");
@@ -121,7 +126,7 @@ async function correr(pg, nome) {
     ok(banco1.rows.length === 1 && banco1.rows[0].disp === "pc" && +banco1.rows[0].volta > 30 && banco1.rows[0].total && banco1.rows[0].n > 300,
       "no banco: corrida do computador com volta, total e fantasma (" + JSON.stringify(banco1.rows[0]) + ")");
     const tok = await pc.evaluate(() => JSON.parse(localStorage.getItem("turboliga-jogador")));
-    ok(tok && /^[0-9a-f]{64}$/.test(tok.token) && (await pool.query("select count(*) n from cor_jogadores where token_hash = $1", [tok.token])).rows[0].n === "0",
+    ok(tok && /^[0-9a-f]{64}$/.test(tok.token) && (await pool.query("select count(*) n from cor_sessoes where token_hash = $1", [tok.token])).rows[0].n === "0",
       "token só no navegador (o banco guarda o hash)");
 
     // ---------- 2. grupo com senha
@@ -138,18 +143,25 @@ async function correr(pg, nome) {
     ok(await cel.evaluate(() => [...document.querySelectorAll("#rkD button")].find(b => b.classList.contains("on")).dataset.d) === "cel", "celular abre o ranking do celular");
     await cel.waitForFunction(() => /Seja o primeiro/.test(document.getElementById("rkT").textContent));
     ok(true, "ranking do celular separado (vazio com o tempo do computador gravado)");
-    cel._resposta = "marco teste"; await cel.click("#gEntrar");
+    await cel.click("#gEntrar");
     await cel.fill("#gfC", codigo.toLowerCase()); await cel.fill("#gfS", "errada"); await cel.click("#gForm [type=submit]");
-    await cel.waitForFunction(() => /já está em uso/.test(document.getElementById("gfM").textContent));
-    ok(true, "apelido repetido recusado ao entrar no grupo");
-    cel._resposta = "Celular Teste"; await cel.click("#gForm [type=submit]");
+    await cel.waitForFunction(() => /crie o seu card/.test(document.getElementById("gfM").textContent));
+    ok(true, "grupo pede o card antes");
+    await cel.fill("#rAp", "marco teste"); await cel.fill("#rSen", "abcd"); await cel.fill("#rN", "Cel Piloto"); await cel.click("#rOk");
+    await cel.waitForFunction(() => /já está em uso/.test(document.getElementById("rMsg").textContent));
+    ok(true, "Meu card: apelido repetido recusado");
+    await cel.fill("#rAp", "Celular Teste"); await cel.click("#rOk");
+    await cel.waitForFunction(() => /Card criado/.test(document.getElementById("rMsg").textContent));
+    ok(/Meu card/.test(await cel.locator("#grid .card.sel").innerText()) && /Cel Piloto/.test(await cel.locator("#grid .card.sel").innerText()), "Meu card criado pelo formulário, escolhido no álbum");
+    await cel.click("#gForm [type=submit]");
     await cel.waitForFunction(() => /Senha errada/.test(document.getElementById("gfM").textContent));
     ok(true, "senha errada não entra no grupo");
     await cel.fill("#gfS", "abcd1"); await cel.click("#gForm [type=submit]");
     await cel.waitForFunction(() => /Grupo: Turma Teste/.test(document.getElementById("rkG").textContent) && /2 membros/.test(document.getElementById("gInfo").textContent));
     ok(true, "entrou no grupo com a senha certa (código em minúsculas)");
     await cel.reload(); await cel.waitForSelector("#enter");
-    ok(await cel.locator("#apIn").count() === 0 && /Celular Teste/.test(await texto(cel, "#ovp")), "depois de recarregar, o apelido continua (sem pedir de novo)");
+    await cel.waitForFunction(() => /seu card/.test(document.getElementById("ovp").textContent));
+    ok(await cel.locator("#apIn").count() === 0 && /Celular Teste/.test(await texto(cel, "#ovp")), "depois de recarregar, continua no card (sem pedir de novo)");
     await cel.click("#enter");
     const r2 = await correr(cel, "2-cel-fim");
     ok(/Recorde da pista/.test(r2.titulo) && /1º no geral \(de 1\)/.test(r2.info) && /1º em Turma Teste \(de 1\)/.test(r2.info), "celular: 1º no geral do celular e no grupo (ranking do grupo também separado por aparelho) (" + r2.info.replace(/\n/g, " ") + ")");
@@ -161,7 +173,7 @@ async function correr(pg, nome) {
     ok(/Marco Teste/.test(await texto(pc2, "#rkT")) && /recorde/.test(await texto(pc2, "#rkT")), "outro visitante vê o ranking geral do computador");
     await pc2.click("#rkT [data-gh]"); await pc2.waitForSelector("#enter");
     ok(/Marco Teste/.test(await pc2.locator("#gSel option:checked").innerText()), "Correr contra: fantasma do recordista escolhido");
-    await pc2.fill("#apIn", "Segundo PC"); await pc2.click("#enter");
+    await pc2.fill("#apIn", "Segundo PC"); await pc2.fill("#apSen", "abcd2"); await pc2.click("#enter");
     await pc2.waitForFunction(() => /vs Marco Teste/.test(document.getElementById("hDl").textContent), null, { timeout: 60000 });
     ok(true, "fantasma do recordista baixado e na pista (placar 'vs Marco Teste')");
     const r3 = await correr(pc2, "3-pc2-fim");
@@ -177,7 +189,36 @@ async function correr(pg, nome) {
     await pc.waitForFunction(() => /Marco T\./.test(document.getElementById("euInfo").textContent));
     ok((await pool.query("select count(*) n from cor_jogadores where apelido = 'Marco T.'")).rows[0].n === "1", "trocar o apelido grava no servidor");
 
-    for (const [n, p] of [["pc", pc], ["cel", cel], ["pc2", pc2]]) ok(!p._erros.length, "sem erros de JavaScript (" + n + ")" + (p._erros.length ? ": " + p._erros.join(" | ") : ""));
+    // ---------- 6. outro aparelho: entrar no card com apelido e senha; treino; sair
+    const pc3 = await pagina(nav, { viewport: { width: 1280, height: 900 } }, "10.0.0.4");
+    await pc3.goto(ORIGEM + "/corrida/"); await pc3.waitForSelector("#lbEntrar");
+    await pc3.fill("#apIn", "Marco T."); await pc3.fill("#apSen", "errada"); await pc3.click("#lbEntrar");
+    await pc3.waitForFunction(() => /Apelido ou senha errados/.test(document.getElementById("lbErro").textContent));
+    ok(true, "outro aparelho: senha errada não entra no card");
+    await pc3.fill("#apSen", "senha1"); await pc3.click("#lbEntrar");
+    await pc3.waitForFunction(() => /seu card/.test(document.getElementById("ovp").textContent) && /Marco T\./.test(document.getElementById("euInfo").textContent));
+    const meu3 = await pc3.locator("#grid .card.sel").innerText();
+    ok(/Meu card/.test(meu3) && /100\/300 XP/.test(meu3), "outro aparelho: entrou no mesmo card, com a mesma experiência (" + meu3.replace(/\n/g, " ") + ")");
+    await pc3.waitForFunction(() => /1º no geral/.test(document.getElementById("rkPos").textContent) && /Turma Teste/.test(document.getElementById("rkG").textContent));
+    ok(true, "outro aparelho: posição no ranking e os grupos do card");
+    await pc3.click('#grid .card[data-id="b3"]');
+    await pc3.waitForSelector("#lbMeu");
+    ok(/Treino/.test(await texto(pc3, "#ovp")) && /não/.test(await texto(pc3, "#selTxt")), "carta do álbum = treino, avisado que não vai para o ranking");
+    await pc3.click("#lbMeu"); await pc3.waitForFunction(() => /seu card/.test(document.getElementById("ovp").textContent));
+    ok(true, "Correr com o meu card volta para o card registrado");
+    await pc3.click("#euSair"); await pc3.waitForSelector("#lbEntrar");
+    ok(await pc3.evaluate(() => localStorage.getItem("turboliga-jogador")) === null
+      && (await pool.query("select count(*) n from cor_sessoes s join cor_jogadores j on j.id = s.jogador_id where j.apelido = 'Marco T.'")).rows[0].n === "1",
+      "sair deste aparelho: a sessão sai do servidor; o outro aparelho continua");
+
+    // ---------- 7. card antigo sem senha: criar a senha
+    await pool.query("update cor_jogadores set senha_hash = null, senha_sal = null where apelido = 'Celular Teste'");
+    await cel.reload(); await cel.waitForFunction(() => /ainda não tem senha/.test(document.getElementById("euInfo").textContent));
+    cel._resposta = "nova-cel"; await cel.click("#euSenha");
+    await cel.waitForFunction(() => !/ainda não tem senha/.test(document.getElementById("euInfo").textContent));
+    ok((await pool.query("select senha_hash is not null s from cor_jogadores where apelido = 'Celular Teste'")).rows[0].s, "card antigo cria a senha pela página");
+
+    for (const [n, p] of [["pc", pc], ["cel", cel], ["pc2", pc2], ["pc3", pc3]]) ok(!p._erros.length, "sem erros de JavaScript (" + n + ")" + (p._erros.length ? ": " + p._erros.join(" | ") : ""));
     await cel.screenshot({ path: path.join(SAIDA, "4-cel-ranking.png"), fullPage: false });
   } finally {
     await nav.close(); srv.close(); await pool.end();
