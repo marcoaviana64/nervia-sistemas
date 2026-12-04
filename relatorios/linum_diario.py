@@ -56,6 +56,8 @@ def montar(r):
         linha("Total de peças", ant.get("pecas_total"), a["pecas_total"]),
         linha("Valor do estoque (preço de venda)", ant.get("valor_venda"), a["valor_venda"], brl),
     ]
+    if a.get("desativadas_pecas"):   # 2.81: fora dos totais, avisadas à parte
+        linhas.append(linha("Peças em cor/tamanho desativado (fora do total)", ant.get("desativadas_pecas"), a["desativadas_pecas"]))
     pess = r.get("pessoas") or []
     if pess:
         corpo = "".join(

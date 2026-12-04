@@ -6,15 +6,18 @@ agora as (
   select jsonb_build_object(
     'produtos', (select count(*) from lin_produtos),
     'produtos_com_variacao', (select count(*) from lin_produtos p where exists (select 1 from lin_variantes v where v.produto_id = p.id)),
-    'produtos_com_estoque', (select count(distinct v.produto_id) from lin_estoque e join lin_variantes v on v.id = e.variante_id where e.quantidade > 0),
+    -- 2.81: peças de cor/tamanho (ou produto) DESATIVADO não contam; vêm à parte em desativadas_pecas
+    'produtos_com_estoque', (select count(distinct v.produto_id) from lin_estoque e join lin_variantes v on v.id = e.variante_id join lin_produtos p on p.id = v.produto_id where e.quantidade > 0 and v.ativo and p.ativo),
     'variacoes', (select count(*) from lin_variantes),
     'especiais', (select count(*) from lin_variantes where edicao <> ''),
     'refs_provisorias', (select count(*) from lin_produtos where referencia ~ '^NOVA-'),
     'pecas_por_loja', (select jsonb_object_agg(l.nome, coalesce(x.q, 0)) from lin_lojas l
-                         left join (select loja_id, sum(quantidade) q from lin_estoque group by 1) x on x.loja_id = l.id),
-    'pecas_total', (select coalesce(sum(quantidade), 0) from lin_estoque),
+                         left join (select e.loja_id, sum(e.quantidade) q from lin_estoque e join lin_variantes v on v.id = e.variante_id join lin_produtos p on p.id = v.produto_id where v.ativo and p.ativo group by 1) x on x.loja_id = l.id),
+    'pecas_total', (select coalesce(sum(e.quantidade), 0) from lin_estoque e join lin_variantes v on v.id = e.variante_id join lin_produtos p on p.id = v.produto_id where v.ativo and p.ativo),
+    'desativadas_pecas', (select coalesce(sum(e.quantidade), 0) from lin_estoque e join lin_variantes v on v.id = e.variante_id join lin_produtos p on p.id = v.produto_id where not (v.ativo and p.ativo)),
     'valor_venda', (select coalesce(sum(e.quantidade * coalesce(v.preco_venda, p.preco_venda)), 0)
-                      from lin_estoque e join lin_variantes v on v.id = e.variante_id join lin_produtos p on p.id = v.produto_id)) as a),
+                      from lin_estoque e join lin_variantes v on v.id = e.variante_id join lin_produtos p on p.id = v.produto_id
+                     where v.ativo and p.ativo)) as a),
 aud as (
   select coalesce(nullif(a.nome, ''), (select nullif(p.nome, '') from perfis p where p.user_id = a.user_id), a.email, 'Correção no banco (Nervia)') quem, a.acao, a.detalhes, a.quando at time zone 'America/Sao_Paulo' q
     from auditoria a, dia
