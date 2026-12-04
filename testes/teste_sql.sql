@@ -3976,6 +3976,20 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select pg_temp.erro2(format($$select lin_promocao_vendas(%s)$$, (select v from lin_pr where k = 'b')), 'Somente o Dono ou o Estoque', 'linum 2.65: vendedora não vê as vendas da promoção');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select pg_temp.ok((select d -> 0 ->> 'vendedora' is not null from (select lin_promocao_vendas((select v from lin_pr where k = 'b')::bigint) d) x), 'linum 2.65: o Dono vê quem vendeu');
+-- 2.81: peças em cor/tamanho desativado (só Dono e Estoque; saída pela lin_movimentar mesmo desativada)
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+select lin_variante_ativar('20000000-0000-0000-0000-000000000002', false);
+select lin_movimentar('20000000-0000-0000-0000-000000000002', (select v from lin_ids where k = 'gav')::uuid, 'entrada', 2, null, 'teste 2.81');
+select pg_temp.ok((select bool_or(x ->> 'variante_id' = '20000000-0000-0000-0000-000000000002' and (x ->> 'quantidade')::int >= 2 and not (x ->> 'variante_ativa')::boolean)
+  from jsonb_array_elements(lin_desativadas_estoque()) x), 'linum 2.81: cor/tamanho desativado com peça aparece na lista');
+select pg_temp.ok((select not exists (select 1 from jsonb_array_elements(lin_estoque_ler() -> 'estoque') e where e ->> 0 = '20000000-0000-0000-0000-000000000002')),
+  'linum 2.81: e não entra no estoque da tela');
+select lin_movimentar('20000000-0000-0000-0000-000000000002', (select v from lin_ids where k = 'gav')::uuid, 'saida', 2, null, 'teste 2.81');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.erro2($$select lin_desativadas_estoque()$$, 'Somente o Dono ou o Estoque', 'linum 2.81: vendedora não vê a lista');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+select lin_variante_ativar('20000000-0000-0000-0000-000000000002', true);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
 reset role;
 select pg_temp.ok((select promocao_nome = 'Queima Gávea' and promocao_desconto_geral and valor_unitario = 489 from lin_venda_itens where venda_id = (select v from lin_vd where k = 'pr3')::bigint)

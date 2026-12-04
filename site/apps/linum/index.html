@@ -26,6 +26,7 @@
 <script src="nfce.js"></script>
 <script src="promocoes.js"></script>
 <script src="inicio.js"></script>
+<script src="desativadas.js"></script>
 <style>
 /* Sistema Linum (app "linum", tabelas lin_): o sistema da LINUM Roupas de Linho trazido do Lovable para a Plataforma.
    Produtos, estoque das lojas, vendas (boleta) e clientes. Dono: tudo; Estoque: cadastra e movimenta sem custo;
@@ -74,7 +75,7 @@ label{display:block;font-size:11.5px;font-weight:700;text-transform:uppercase;le
 .bt:hover{border-color:var(--ink-soft)}.bt.pri{background:var(--accent);border-color:var(--accent);color:#fff}
 .bt:disabled{opacity:.5;cursor:not-allowed}
 .msg{margin:8px 0;padding:9px 12px;border-radius:8px;font-size:13px;white-space:pre-line}
-.msg.ok{background:var(--ok-bg);color:var(--ok)}.msg.err{background:var(--crit-bg);color:var(--crit)}.msg.info{background:var(--info-bg);color:var(--info)}
+.msg.ok{background:var(--ok-bg);color:var(--ok)}.msg.err{background:var(--crit-bg);color:var(--crit)}.msg.info{background:var(--info-bg);color:var(--info)}.msg.aviso{background:#fff4d6;color:#7a5200;border:1px solid #f0c96a}
 .badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:999px;background:var(--crit);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
 .filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .filtros input{flex:1 1 240px}.filtros select{width:auto;flex:0 1 auto;max-width:100%}
@@ -433,6 +434,7 @@ async function carregar() {
   QTD = new Map((d.estoque || []).map(([v, l, q]) => [chave(v, l), q]));
   await carregarTransito().catch(() => {});
   await carregarBenef().catch(() => {});
+  if (typeof carregarDesativadas === "function") await carregarDesativadas().catch(() => {});   // 2.81: peças em cor/tamanho desativado (aviso)
   // 2.42: peças fora no beneficiamento (resumo para a marca no Estoque; toda a equipe)
   const bf = await sb.rpc("lin_benef_no_estoque");
   BENEF_EST = new Map((bf.error ? [] : bf.data || []).map(x => [chave(x.variante_id, x.loja_id), x]));
@@ -510,9 +512,11 @@ function telaEstoque() {
       <button class="pilula ${F.promo ? "on" : ""}" id="fpromo" type="button" title="Só as peças que estão (ou vão entrar) em promoção">🏷 Em promoção</button>
     </div>
     ${avisoTransito()}
+    ${typeof avisoDesativadas === "function" ? avisoDesativadas() : ""}
     <div class="resumo" id="resumo"></div>
     <div id="lista"></div>`;
   if ($("irTransf")) $("irTransf").onclick = () => { VISTA = "transferencias"; FTR.sit = "em_transito"; limparMsg(); render(); };
+  if (typeof ligarAvisoDesativadas === "function") ligarAvisoDesativadas();
   $("fq").oninput = e => { F.q = e.target.value; lista(); };
   [["floja", "loja"], ["fcat", "cat"], ["fcor", "cor"], ["ftam", "tam"]].forEach(([id, k]) => $(id).onchange = e => { F[k] = e.target.value; lista(); });
   $("fzero").onclick = () => { F.zerados = !F.zerados; telaEstoque(); };
@@ -941,6 +945,8 @@ function editarProduto(pid) {
     });
     f.querySelectorAll("[data-vativo]").forEach(b => b.onclick = () => {
       const v = VARS.find(x => x.id === b.dataset.vativo);
+      const tem = v.ativo ? LOJAS.reduce((t, l) => t + Number(qtd(v.id, l.id) || 0), 0) : 0;   // 2.81: desativar com peça no estoque
+      if (tem > 0 && !confirm(`Esta cor/tamanho tem ${tem} peça(s) no estoque. Desativada, ela sai do Estoque e as peças deixam de contar; ficam no aviso "peças desativadas" até você dar saída ou reativar. Desativar mesmo assim?`)) return;
       acao(async () => checar(await sb.rpc("lin_variante_ativar", { p_variante: v.id, p_ativo: !v.ativo })), v.ativo ? "Variação desativada: não aparece mais no estoque." : "Variação reativada.");
     });
     f.querySelectorAll("[data-vexcluir]").forEach(b => b.onclick = () => {
