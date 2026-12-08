@@ -7,10 +7,14 @@
 export const PIERRE_MCP = "https://pierre.finance/mcp";
 
 /** Ferramentas de leitura do Pierre (docs.pierre.finance/api-reference/mcp/tools). As outras
- * (alertas de gasto, data de fechamento, sincronização manual) alteram dados e ficam bloqueadas. */
+ * (alertas de gasto, data de fechamento, sincronização manual, ocultar itens) alteram dados e ficam
+ * bloqueadas. Em 12/2026 o servidor passou a oferecer ferramentas que a documentação ainda não lista
+ * (extrato, fatura, resumos): os nomes da 2ª linha vieram das descrições das próprias ferramentas do Pierre.
+ * Nome novo do Pierre que não está aqui some da lista: o nome dele aparece no log da função ("fora da lista"). */
 export const LEITURA = [
   "getAccounts", "getApiKeyInfo", "getBalance", "getBalanceByAccount", "getTransactions",
   "getInstallments", "getBillSummary", "getBills", "listSpendingLimits", "getSpendingLimitTransactions",
+  "showStatement", "getBill", "showAccountSummary", "showCreditCardSummary", "getPierreOneSnapshot",
 ];
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const LEITURA_N = new Set(LEITURA.map(norm));
@@ -46,7 +50,11 @@ export const pedeLista = (corpo: unknown) =>
 /** Tira da resposta do tools/list as ferramentas que não são de leitura. */
 export function filtrarMensagem(m: unknown): unknown {
   const r = (m as { result?: { tools?: { name?: string }[] } })?.result;
-  if (r && Array.isArray(r.tools)) r.tools = r.tools.filter((t) => ehLeitura(t?.name));
+  if (r && Array.isArray(r.tools)) {
+    const fora = r.tools.filter((t) => !ehLeitura(t?.name)).map((t) => String(t?.name ?? ""));
+    if (fora.length) console.log("pierre-mcp: ferramentas fora da lista de leitura:", fora.join(", "));
+    r.tools = r.tools.filter((t) => ehLeitura(t?.name));
+  }
   return m;
 }
 

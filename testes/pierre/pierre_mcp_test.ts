@@ -22,6 +22,8 @@ Deno.test("só ferramentas de leitura", () => {
   assert(ehLeitura("get-transactions"));
   assert(!ehLeitura("deleteSpendingLimit"));
   assert(!ehLeitura("manualUpdate"));
+  for (const n of ["showStatement", "getBill", "showAccountSummary", "showCreditCardSummary", "getPierreOneSnapshot"]) assert(ehLeitura(n), n);
+  assert(!ehLeitura("manageHiddenItems"));
   assertEquals(bloqueados({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "createSpendingLimit" } }), [{ id: 3, nome: "createSpendingLimit" }]);
   assertEquals(bloqueados({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "getBalance" } }), []);
   assertEquals(bloqueados([{ method: "initialize", id: 1 }, { method: "tools/call", id: 2, params: { name: "manageClosingDate" } }]).length, 1);
