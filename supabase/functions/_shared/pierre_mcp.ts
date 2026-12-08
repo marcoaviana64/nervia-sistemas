@@ -15,6 +15,7 @@ export const LEITURA = [
   "getAccounts", "getApiKeyInfo", "getBalance", "getBalanceByAccount", "getTransactions",
   "getInstallments", "getBillSummary", "getBills", "listSpendingLimits", "getSpendingLimitTransactions",
   "showStatement", "getBill", "showAccountSummary", "showCreditCardSummary", "getPierreOneSnapshot",
+  "getBankStatement", // extrato da conta (nome novo do Pierre, visto no log em 08/12/2026)
 ];
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const LEITURA_N = new Set(LEITURA.map(norm));
