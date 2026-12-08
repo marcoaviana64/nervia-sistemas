@@ -3253,6 +3253,17 @@ select ctr_cobrancas_gerar((select v from ctr_t where k = 'k2'));
 select pg_temp.ok((select count(*) = 3 from ctr_cobrancas where contrato_id = (select v from ctr_t where k = 'k2'))
   and (select valor = 366.67 and descricao like '%2/12%' from ctr_cobrancas where contrato_id = (select v from ctr_t where k = 'k2') and competencia = '2026/13'),
   'contratos: parcela extra proporcional aos meses do ano');
+-- 2.2: outro contrato do mesmo cliente que cobre meses já cobrados não repete esses meses
+insert into ctr_t values ('k22', ctr_contrato_salvar(jsonb_build_object('cliente_id', (select v from ctr_t where k = 'lagos'), 'inicio', '2026-12-01', 'fim', '2027-01-31', 'valor_mensal', 3600)));
+select ctr_contrato_etapa((select v from ctr_t where k = 'k22'), 'gerado');
+insert into ctr_t values ('k22n', ctr_cobrancas_gerar((select v from ctr_t where k = 'k22')));
+select pg_temp.ok((select v = 1 from ctr_t where k = 'k22n')
+  and (select array_agg(competencia order by competencia) = '{2027/01}' from ctr_cobrancas where contrato_id = (select v from ctr_t where k = 'k22'))
+  and (select count(*) = 1 from ctr_cobrancas where cliente_id = (select v from ctr_t where k = 'lagos') and competencia = '2026/12'),
+  'contratos 2.2: mês já cobrado em outro contrato do cliente (inclusive a parcela extra) não é criado de novo');
+select pg_temp.ok(exists (select 1 from auditoria where acao = 'contratos_cobrancas_geradas' and detalhes -> 'puladas_outro_contrato' = '["2026/12", "2026/13"]'::jsonb)
+  and exists (select 1 from ctr_eventos where contrato_id = (select v from ctr_t where k = 'k22') and detalhe like '%não repetidos): 2026/12, 2026/13%'),
+  'contratos 2.2: meses pulados ficam na auditoria e no histórico do contrato');
 -- NF
 select pg_temp.erro2($$select ctr_nf_marcar(jsonb_build_object('ids', (select jsonb_agg(id) from ctr_cobrancas where competencia in ('2026/01','2026/02')), 'numero', '10'))$$,
   'uma cobrança por vez', 'contratos: número da NF só com uma cobrança');

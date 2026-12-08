@@ -534,7 +534,7 @@ function abrirContrato(id) {
       ["rascunho", "gerado", "enviado"].includes(k.situacao) ? el("button", { class: "btn sec", onclick: () => etapa("assinado", "Data da assinatura") }, "Marcar assinado") : null,
       pdf, el("button", { class: "btn sec", onclick: () => pdf.click() }, k.documento ? "Trocar PDF assinado" : "Guardar PDF assinado"),
       abrirPdf,
-      k.situacao !== "rascunho" ? el("button", { class: "btn sec", onclick: async () => { await salvar(() => rpc("ctr_cobrancas_gerar", { p_contrato: k.id, p_ate: null }), null, n => n ? n + " cobrança(s) criada(s)." : "Nenhuma cobrança nova (o contrato já tem todas)."); abrirContrato(k.id); } }, "Criar cobranças") : null,
+      k.situacao !== "rascunho" ? el("button", { class: "btn sec", onclick: async () => { await salvar(() => rpc("ctr_cobrancas_gerar", { p_contrato: k.id, p_ate: null }), null, n => n ? n + " cobrança(s) criada(s)." : "Nenhuma cobrança nova: o contrato já tem todas, ou os meses já estão cobrados em outro contrato deste cliente (veja o histórico do contrato)."); abrirContrato(k.id); } }, "Criar cobranças") : null,
       el("button", { class: "btn sec", onclick: () => dlgRenovar(k) }, "Renovar"),
       k.situacao === "assinado" ? el("button", { class: "btn sec", onclick: () => etapa("encerrado", "Encerrar o contrato", "Observação (opcional)") }, "Encerrar") : null,
       !fim ? el("button", { class: "btn perigo", onclick: () => etapa("rescindido", "Rescindir o contrato", "Motivo da rescisão") }, "Rescindir") : null,
