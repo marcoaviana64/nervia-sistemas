@@ -55,6 +55,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento (laboratório): o seu cartão com foto, nome, estrelas e QR code. Quem conversou com você lê o QR e dá de 1 a 5 estrelas para a conversa, sem precisar de conta e sem se identificar. O cartão muda a cada 5 avaliações novas, pode ser impresso como cartão de visita, e o Radar mostra as auras por perto só pelo código do dia e pela nota."],
   ],
   "sintonia": [
+    ["1.6", "Gestão pela equipe Nervia, com moderação: uma conta pode ser bloqueada (a pessoa vê o aviso com o motivo e pode apagar os dados; os convites e o QR dela param de funcionar e ela some do mapa)."],
     ["1.5", "Correção de segurança: o NVSintonia guarda a própria entrada e nunca mais usa (nem derruba) o login da Área do Cliente aberto no mesmo navegador; trocar o e-mail por uma chave só vale para contas criadas no NVSintonia."],
     ["1.4", "O app sempre confere a versão nova ao abrir, em vez de mostrar uma cópia antiga guardada no celular."],
     ["1.3", "360° profissional com 5 competências: Liderança e capacidade de decisão, Comunicação e relacionamento interpessoal, Comprometimento e responsabilidade, Iniciativa e resolução de problemas e Trabalho em equipe e desenvolvimento de pessoas. Escala de 0 (não demonstra essa competência) a 5 (é uma referência), a mesma do pessoal, com Não tenho condições de avaliar."],

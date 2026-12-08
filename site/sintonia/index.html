@@ -272,6 +272,7 @@ async function iniciar() {
   PERFIL = await rpc("sin_perfil").catch((e) => { tela.innerHTML = `<p class="err">${esc(erroTxt(e))}</p>`; return null; });
   if (!PERFIL) return;
   if (!PERFIL.existe) return telaPerfil();
+  if (PERFIL.bloqueado) return telaBloqueada();
   const pend = ler("sin-pendente");
   if (pend) { guardar("sin-pendente", null); history.replaceState(null, "", location.pathname); return usarQr(pend.slice(3)); }
   if (location.hash) history.replaceState(null, "", location.pathname);
@@ -698,6 +699,17 @@ function desenharMapa() {
   $("det").innerHTML = d ? `<div class="card m" style="margin-top:10px"><h3>${esc(d.id)} · ~${d.dist} m</h3>${d.nota.itens ? `<div class="big"><div><b>${fmt(d.nota.geral)}</b><span>nota dos encontros · ${d.nota.n} avaliações</span></div></div>${d.nota.itens.map((v, i) => `<div class="crit"><span>${tip("p", i)}</span><span class="bar"><i style="width:${v / 5 * 100}%"></i></span><span class="num">${fmt(v)}</span></div>`).join("")}` : `<p class="hint">Ainda não tem 5 avaliações de encontros.</p>`}</div>` : "";
 }
 tela.addEventListener("click", (e) => { const g = e.target.closest("[data-id]"); if (g && MAPA) { SEL = g.dataset.id; desenharMapa(); } });
+
+// ------------------------------------------------------------ conta bloqueada pela equipe Nervia (1.6): só o aviso, Sair e Apagar
+function telaBloqueada() {
+  tela.innerHTML = `<div class="card"><h2>Conta bloqueada</h2>
+    <p>A sua conta do NVSintonia foi bloqueada pela equipe Nervia${PERFIL.bloqueado_motivo ? ` (motivo: <b>${esc(PERFIL.bloqueado_motivo)}</b>)` : ""}. Enquanto isso, os seus convites e o seu QR não funcionam e você não aparece no mapa.</p>
+    <p class="hint">Acha que foi engano? Fale com a Nervia: atendimento@nervia.com.br.</p>
+    <button class="btn o" id="bSair">Sair</button></div>
+    <div class="card"><h3>Apagar meus dados</h3><p class="hint">Apaga os seus espelhos, círculos, respostas recebidas, notas dos encontros e posição.</p><button class="btn r" id="bApaga">Apagar tudo do NVSintonia</button></div>`;
+  $("bSair").addEventListener("click", async () => { await sb.auth.signOut(); guardar("sin-chave", null); SESSAO = null; ABA = "inicio"; telaEntrar(); });
+  $("bApaga").addEventListener("click", () => confirmar("Apagar tudo do NVSintonia? Não dá para desfazer.", "Apagar tudo", async () => { await rpc("sin_excluir_tudo"); iniciar(); }));
+}
 
 // ------------------------------------------------------------ conta
 function telaConta() {

@@ -141,7 +141,7 @@ end $$;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select pg_temp.ok((select count(*) = 0 from apps), 'login sem app liberado não vê apps');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
-select pg_temp.ok((select count(*) = 18 from apps), 'admin vê todos os apps, inclusive inativos');
+select pg_temp.ok((select count(*) = 19 from apps), 'admin vê todos os apps, inclusive inativos');
 insert into app_acessos values ('00000000-0000-0000-0000-00000000000c', 'chamados');
 update apps set ativo = false where id = 'chamados';
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
@@ -5196,4 +5196,82 @@ select pg_temp.erro2($$select public._cor_admin('x')$$, 'permission denied', 'ad
 reset role;
 select pg_temp.ok((select count(*) = 2 from auditoria where acao in ('corrida_grupo_senha_admin', 'corrida_card_senha_admin') and detalhes::text !~ 'nova'),
   'admin: ações do administrador na auditoria, sem a senha');
+-- ---------------------------------------------------------------- NVSintonia 1.6: gestão (só equipe Nervia) e bloqueio
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('56000000-0000-0000-0000-000000000001', 's-' || repeat('a', 40) || '@sintonia.nervia.com.br', '{"origem":"sintonia"}'),
+  ('56000000-0000-0000-0000-000000000002', 's-' || repeat('b', 40) || '@sintonia.nervia.com.br', '{"origem":"sintonia"}');
+set role authenticated;
+set request.jwt.claim.sub = '56000000-0000-0000-0000-000000000001';
+select sin_perfil_salvar('Duda');
+select sin_circulo_criar('p', 'amigos');
+create temp table sing as select (select c ->> 'codigo' from jsonb_array_elements(sin_espelho('p') -> 'circulos') c where c ->> 'nome' = 'amigos') cod;
+grant select on sing to anon, authenticated;
+select sin_mapa_visivel(true);
+select sin_mapa(-22.9, -43.2, 500);
+create temp table singq as select sin_qr_gerar() ->> 'codigo' cod;
+set request.jwt.claim.sub = '56000000-0000-0000-0000-000000000002';
+select sin_perfil_salvar('Edu');
+select sin_mapa_visivel(true);
+set request.jwt.claim.sub = '56000000-0000-0000-0000-000000000001';
+select pg_temp.erro2($$select sin_admin_painel(30)$$, 'equipe Nervia', 'sintonia 1.6: gestão recusada para quem não é da equipe Nervia');
+select pg_temp.erro2($$select sin_admin_bloquear('56000000-0000-0000-0000-000000000002', true, 'teste de abuso')$$, 'equipe Nervia', 'sintonia 1.6: bloqueio recusado para quem não é da equipe Nervia');
+reset role;
+set role anon;
+reset request.jwt.claim.sub;
+select pg_temp.erro2($$select sin_admin_painel(30)$$, 'permission denied', 'sintonia 1.6: sem login não chega na gestão');
+select sin_responder((select cod from sing), 'aparelho-gestao-000001', '{4,4,4,4,4}');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+create temp table sing_p as select sin_admin_painel(30) p;
+reset role;
+select pg_temp.ok((select (p -> 'pessoas' ->> 'total')::int = (select count(*) from sin_pessoas)
+    and (p -> 'pessoas' ->> 'por_chave')::int >= 2
+    and (p -> 'espelho' ->> 'esperando')::int = (select count(*) from sin_respostas where not liberada)
+    and (p -> 'encontros' ->> 'notas')::int = (select count(*) from sin_enc_notas)
+    and jsonb_array_length(p -> 'por_dia') = 30
+    and (select bool_and(x ->> 'id' ~ '^SN#[0-9A-F]{6}$') from jsonb_array_elements(p -> 'lista') x) from sing_p),
+  'sintonia 1.6: painel com pessoas, convites, encontros, 30 dias e o ID da gestão');
+select pg_temp.ok((select (x ->> 'conta') = 'chave' and (x ->> 'circulos')::int = 1 and (x ->> 'respostas')::int = 0
+    from sing_p, jsonb_array_elements(p -> 'lista') x where x ->> 'user_id' = '56000000-0000-0000-0000-000000000001'),
+  'sintonia 1.6: por pessoa, tipo de conta e círculos; a resposta que espera o lote não aparece');
+select pg_temp.ok((select not (p::text ~ '"(codigo|marca|hash|avaliador|alvo|lat|lon)":') and p::text !~ (select cod from sing) from sing_p),
+  'sintonia 1.6: o painel não traz link de convite, marca do aparelho, chave, notas de resposta, autor nem posição');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select pg_temp.erro2($$select sin_admin_bloquear('56000000-0000-0000-0000-000000000001', true, 'x')$$, 'motivo', 'sintonia 1.6: bloquear exige motivo');
+select sin_admin_bloquear('56000000-0000-0000-0000-000000000001', true, 'nome ofensivo');
+reset role;
+select pg_temp.ok(not exists (select 1 from sin_posicoes where user_id = '56000000-0000-0000-0000-000000000001')
+    and not exists (select 1 from sin_qr where dono = '56000000-0000-0000-0000-000000000001'),
+  'sintonia 1.6: bloquear tira a pessoa do mapa e apaga o QR aberto');
+set role anon;
+reset request.jwt.claim.sub;
+select pg_temp.erro2($$select sin_convite_ler((select cod from sing))$$, 'indisponível', 'sintonia 1.6: convite de pessoa bloqueada não abre');
+select pg_temp.erro2($$select sin_responder((select cod from sing), 'aparelho-gestao-000002', '{4,4,4,4,4}')$$, 'indisponível', 'sintonia 1.6: convite de pessoa bloqueada não recebe resposta');
+reset role;
+set role authenticated;
+set request.jwt.claim.sub = '56000000-0000-0000-0000-000000000001';
+select pg_temp.ok((sin_perfil() ->> 'bloqueado')::boolean and sin_perfil() ->> 'bloqueado_motivo' = 'nome ofensivo' and sin_perfil() -> 'id_dia' is null,
+  'sintonia 1.6: a pessoa vê que está bloqueada e o motivo');
+select pg_temp.erro2($$select sin_espelho('p')$$, 'bloqueada', 'sintonia 1.6: pessoa bloqueada não usa o app');
+select pg_temp.erro2($$select sin_qr_gerar()$$, 'bloqueada', 'sintonia 1.6: pessoa bloqueada não gera QR');
+set request.jwt.claim.sub = '56000000-0000-0000-0000-000000000002';
+select pg_temp.ok(jsonb_array_length(sin_mapa(-22.9, -43.2, 500) -> 'pessoas') = 0, 'sintonia 1.6: pessoa bloqueada some do mapa');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select sin_admin_bloquear('56000000-0000-0000-0000-000000000001', false, '');
+set request.jwt.claim.sub = '56000000-0000-0000-0000-000000000001';
+select pg_temp.ok(jsonb_array_length(sin_espelho('p') -> 'circulos') >= 1 and not (sin_perfil() ->> 'bloqueado')::boolean,
+  'sintonia 1.6: desbloqueada volta ao normal com os dados mantidos');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+select sin_admin_bloquear('56000000-0000-0000-0000-000000000002', true, 'teste de exclusão');
+set request.jwt.claim.sub = '56000000-0000-0000-0000-000000000002';
+select sin_excluir_tudo();
+reset role;
+select pg_temp.ok(not exists (select 1 from sin_pessoas where user_id = '56000000-0000-0000-0000-000000000002'),
+  'sintonia 1.6: pessoa bloqueada pode apagar os próprios dados');
+select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'sintonia_pessoa_bloqueada' and detalhes ->> 'motivo' = 'nome ofensivo' and detalhes ->> 'pessoa' ~ '^SN#')
+    and (select count(*) = 1 from auditoria where acao = 'sintonia_pessoa_desbloqueada')
+    and exists (select 1 from apps where id = 'sintonia' and situacao = 'oculto'),
+  'sintonia 1.6: bloqueio e desbloqueio na auditoria; app de gestão oculto na vitrine');
 \echo 'TODOS OS TESTES SQL OK'
