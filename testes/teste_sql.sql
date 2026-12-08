@@ -5196,4 +5196,7 @@ select pg_temp.erro2($$select public._cor_admin('x')$$, 'permission denied', 'ad
 reset role;
 select pg_temp.ok((select count(*) = 2 from auditoria where acao in ('corrida_grupo_senha_admin', 'corrida_card_senha_admin') and detalhes::text !~ 'nova'),
   'admin: ações do administrador na auditoria, sem a senha');
+select pg_temp.ok(position('d - d0 > 9 then' in pg_get_functiondef('public.cor_enviar(text,jsonb)'::regprocedure)) > 0
+  and position('7.6' in pg_get_functiondef('public.cor_enviar(text,jsonb)'::regprocedure)) = 0,
+  'trajetória: conferência do trajeto aceita até 9 m por amostra (caminho por dentro da curva)');
 \echo 'TODOS OS TESTES SQL OK'
