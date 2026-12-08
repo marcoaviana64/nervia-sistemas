@@ -80,7 +80,9 @@ class MainActivity : Activity() {
     private val proximaImagem = Runnable { tocarProximo() }
     /** arquivos que o aparelho não conseguiu tocar ou baixar: nome → motivo (vai no sinal de vida) */
     private val erros = ConcurrentHashMap<String, String>()
-    private val falharamAoTocar = ConcurrentHashMap.newKeySet<String>()   // Item.arquivo
+    private val falharamAoTocar = ConcurrentHashMap<String, Long>()   // Item.arquivo → quando falhou (1.13: esquece em 30 min)
+    private var falhasAparelho = 0                                      // falhas seguidas do aparelho ao tocar (FalhaVideo)
+    private val tentarDeNovo = Runnable { if (atual == null) tocarProximo() }
     private var baixando = 0
     private var pelaNervia = false   // a rede deste local recusa o Google Drive: baixar pela função da Nervia (até o app reabrir)
     private var avisoDownload = ""   // aviso da última rodada com download falhando; continua na tela enquanto tenta de novo
@@ -112,8 +114,19 @@ class MainActivity : Activity() {
         Estado.saiuEm = android.os.SystemClock.elapsedRealtime()
     }
 
+    override fun onStart() {
+        super.onStart()
+        // 1.13: voltou à tela com o vídeo parado no onStop: recomeça a playlist
+        if (paradoNoStop) { paradoNoStop = false; handler.post { tocarProximo() } }
+    }
+
+    private var paradoNoStop = false
+
     override fun onStop() {
         super.onStop()
+        // 1.13: fora da tela (TV em espera) o vídeo para; tocar sem tela travava o decodificador de TV box fraca
+        // (ERROR_CODE_TIMEOUT na Linum 444) e o app marcava os vídeos como "não toca".
+        if (atual?.tipo == "video" && !isChangingConfigurations) { player?.stop(); paradoNoStop = true }
         exibicoes.fechar()   // fora da tela não conta como tempo de tela
         // saiu da tela (botão Home, outro app, economia de energia): volta sozinho em 3 minutos.
         // O técnico que precisa mexer na TV tem esse tempo; para parar de vez, desinstale ou force a parada.
@@ -400,9 +413,12 @@ class MainActivity : Activity() {
         handler.removeCallbacks(proximaImagem)
         pendente?.let { lista = it; pendente = null; indice = 0 }
         if (Creditos.vencida(liberadaAte)) { mostrarPausada(); return }
-        val tocaveis = lista.filter { it.arquivo !in falharamAoTocar && baixador.pronto(it) }
+        handler.removeCallbacks(tentarDeNovo)
+        val agora = System.currentTimeMillis()
+        val tocaveis = lista.filter { !FalhaVideo.pular(falharamAoTocar[it.arquivo], agora) && baixador.pronto(it) }
         if (tocaveis.isEmpty()) {
             mostrarVitrine(if (lista.isEmpty()) "aguardando conteúdo" else "nenhum arquivo desta playlist pôde ser exibido neste aparelho")
+            if (lista.isNotEmpty()) handler.postDelayed(tentarDeNovo, 60_000L)   // 1.13: tenta de novo (falhas são esquecidas em 30 min)
             return
         }
         val item = tocaveis[indice % tocaveis.size]
@@ -421,14 +437,30 @@ class MainActivity : Activity() {
             playerView.player = novo
             novo.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
+                    if (state == Player.STATE_READY) {
+                        falhasAparelho = 0
+                        atual?.let { a -> erros[a.nome]?.let { e -> if (e.startsWith("o aparelho travou") || e.startsWith("este aparelho não toca")) erros.remove(a.nome) } }
+                    }
                     if (state == Player.STATE_ENDED) tocarProximo()
                 }
                 override fun onPlayerError(error: PlaybackException) {
                     val a = atual ?: return
                     Log.w(TAG, "não tocou ${a.nome}: ${error.errorCodeName}")
-                    falharamAoTocar.add(a.arquivo)
-                    erros[a.nome] = "este aparelho não toca o vídeo (${error.errorCodeName})"
-                    handler.post { tocarProximo() }
+                    if (FalhaVideo.ehDoArquivo(error.errorCode)) {
+                        falharamAoTocar[a.arquivo] = System.currentTimeMillis()
+                        erros[a.nome] = "este aparelho não toca o vídeo (${error.errorCodeName})"
+                        handler.post { tocarProximo() }
+                    } else {
+                        // 1.13: travamento do aparelho, não do arquivo: recria o player e tenta de novo depois de uma pausa
+                        falhasAparelho++
+                        erros[a.nome] = "o aparelho travou ao tocar o vídeo (${error.errorCodeName}); o app reiniciou o player e tenta de novo"
+                        val espera = FalhaVideo.espera(falhasAparelho)
+                        handler.post {
+                            recriarPlayer()
+                            mostrarVitrine("recuperando o player de vídeo")
+                            handler.postDelayed(tentarDeNovo, espera)
+                        }
+                    }
                 }
             })
         }
@@ -440,11 +472,19 @@ class MainActivity : Activity() {
         p.play()
     }
 
+    /** Joga fora o player travado; o próximo vídeo cria um novo. */
+    private fun recriarPlayer() {
+        val velho = player ?: return
+        player = null
+        playerView.player = null
+        runCatching { velho.release() }
+    }
+
     private fun mostrarImagem(item: Item, f: File) {
         player?.stop()
         val bmp = decodificar(f)
         if (bmp == null) {
-            falharamAoTocar.add(item.arquivo)
+            falharamAoTocar[item.arquivo] = System.currentTimeMillis()
             erros[item.nome] = "este aparelho não abriu a imagem"
             handler.post { tocarProximo() }
             return
