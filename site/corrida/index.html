@@ -97,6 +97,7 @@ input[type=color]{padding:3px;height:44px}
 .secs span{border-radius:8px;padding:2px 0;text-align:center;font-size:13px;background:#141b2ee6;color:#9aa5b8}
 .secs .roxo{background:#8b3fe0;color:#fff}.secs .verde{background:#1f9d4a;color:#fff}.secs .amar{background:#e9b820;color:#1b1400}
 .board .t{display:block;padding:0 10px 3px;font-size:12px;letter-spacing:1px;opacity:.7}
+.tang{position:absolute;left:50%;top:30%;transform:translateX(-50%);font-weight:700;font-size:16px;color:#ffd23f;text-shadow:0 2px 6px #000a;pointer-events:none;transition:opacity .4s}.tang.meh{color:#fff}
 .toast{position:absolute;left:50%;top:16%;transform:translateX(-50%);background:#141b2ef0;border-radius:16px;padding:10px 20px;text-align:center;font-size:17px;white-space:nowrap;box-shadow:0 8px 30px #0006;transition:opacity .3s}
 .toast b{display:block;font:italic 900 32px/1.1 "Titillium Web"}.toast .bom{color:#4fe06a}.toast .ruim{color:#ff6a5f}.toast .rec{color:#c79bff}
 .toast[hidden]{display:block;opacity:0}
@@ -169,7 +170,7 @@ p.pos{margin:0 0 12px;font-size:16px}p.pos:empty{display:none}
      <div class="track box" id="hTrack">Circuito Serra Azul</div>
     </div>
     <canvas class="mini box" id="mini" width="300" height="260"></canvas>
-    <div class="toast" id="toast" hidden></div>
+    <div class="toast" id="toast" hidden></div><div class="tang" id="tang" hidden></div>
     <div class="volante" id="vol" hidden><i></i></div>
     <button class="menu" id="tM" type="button" aria-label="Pausar" title="Pausar (tecla P ou Esc)" hidden>⏸ Pausar</button>
     <button class="vp" id="tV2" type="button" hidden>↺ Voltar à pista (R)</button>
@@ -316,6 +317,14 @@ const N=1000,W=7,L=curve.getLength(),ds=L/N,P=[],TG=[],NM=[],K=[],VC=[],GR=26;
 for(let i=0;i<N;i++){P.push(curve.getPointAt(i/N));const t=curve.getTangentAt(i/N).setY(0).normalize();TG.push(t);NM.push(new T3.Vector3(-t.z,0,t.x));}
 const k0=P.map((_,i)=>TG[(i+1)%N].clone().sub(TG[i]).dot(NM[i])/ds);
 for(let i=0;i<N;i++){let s=0;for(let j=-8;j<=8;j++)s+=k0[(i+j+N)%N];K.push(s/17);VC.push(Math.min(90,Math.sqrt(GR/Math.max(Math.abs(K[i]),1e-4))));}
+/* trajetória ideal (menor curvatura dentro da pista): usada pelo robô e pelas marcas de tangência */
+const LID=new Float64Array(N);{const lim=W-1;for(let it=0;it<6000;it++)for(let i=0;i<N;i++){const a=(i-1+N)%N,b=(i+1)%N,
+ mx=(P[a].x+NM[a].x*LID[a]+P[b].x+NM[b].x*LID[b])/2,mz=(P[a].z+NM[a].z*LID[a]+P[b].z+NM[b].z*LID[b])/2;
+ LID[i]=Math.max(-lim,Math.min(lim,LID[i]+((mx-P[i].x-NM[i].x*LID[i])*NM[i].x+(mz-P[i].z-NM[i].z*LID[i])*NM[i].z)*0.8));}}
+const lerp=(A,s)=>{const u=((s%L)+L)%L/ds,i=Math.floor(u)%N,f=u-Math.floor(u);return A[i]*(1-f)+A[(i+1)%N]*f;};
+/* pontos de tangência: o meio de cada curva, onde a linha ideal encosta por dentro */
+const APEX=[];{let i0=-1;for(let i=0;i<N;i++){const k=Math.abs(K[i]);if(k>0.006&&Math.abs(LID[i])>W-1.6&&Math.sign(LID[i])==Math.sign(K[i])){if(i0<0)i0=i;}else if(i0>=0){APEX.push(Math.round((i0+i-1)/2));i0=-1;}}
+ if(i0>=0)APEX.push(Math.round((i0+N-1)/2));}
 const ribbon=(a,b,y,col,cond)=>{const pos=[],cols=[],idx=[];let v=0;for(let i=0;i<=N;i++){const j=i%N;if(cond&&!cond(j)){continue}const p=P[j],n=NM[j];pos.push(p.x+n.x*a,y,p.z+n.z*a,p.x+n.x*b,y,p.z+n.z*b);const c=new T3.Color(typeof col=='function'?col(j):col);cols.push(c.r,c.g,c.b,c.r,c.g,c.b);if(i>0&&(!cond||cond((i-1)%N)))idx.push(v-2,v-1,v,v-1,v+1,v);v+=2;}
  const g=new T3.BufferGeometry();g.setAttribute('position',new T3.Float32BufferAttribute(pos,3));g.setAttribute('color',new T3.Float32BufferAttribute(cols,3));g.setIndex(idx);g.computeVertexNormals();const m=new T3.Mesh(g,new T3.MeshLambertMaterial({vertexColors:true,side:T3.DoubleSide}));m.receiveShadow=true;S.add(m);return m;};
 ribbon(-W-3,W+3,0.03,0x8f877a);ribbon(-W,W,0.06,0x3b3e46);
@@ -341,6 +350,8 @@ const grd=new T3.Mesh(new T3.PlaneGeometry(5000,5000),lam(0x3f8a2e));grd.rotatio
  for(let i=0;i<16;i++){const a=i/16*Math.PI*2+Math.random()*.2,r=950+Math.random()*250,h=160+Math.random()*260,rb=h*1.1;const m=new T3.Mesh(new T3.ConeGeometry(rb,h,7),flat(i%2?0x7f93ad:0x6f84a1));m.position.set(cx+Math.cos(a)*r,h/2-5,cz+Math.sin(a)*r);m.rotation.y=Math.random();S.add(m);
   const sn=new T3.Mesh(new T3.ConeGeometry(rb*.28,h*.26,7),flat(0xf4f7fb));sn.position.set(m.position.x,h-h*.13-5,m.position.z);sn.rotation.y=m.rotation.y;S.add(sn);}
  for(let i=0;i<14;i++){const g=new T3.Group();for(let k=0;k<4;k++){const b=new T3.Mesh(new T3.SphereGeometry(14+Math.random()*10,8,6),new T3.MeshLambertMaterial({color:0xffffff,emissive:0x888888,flatShading:true}));b.position.set(k*16,Math.random()*6,Math.random()*10);b.scale.y=.45;g.add(b);}g.position.set(cx+(Math.random()-.5)*1800,170+Math.random()*90,cz+(Math.random()-.5)*1600);S.add(g);}}
+/* marcas de tangência: cones laranja por dentro de cada curva */
+{const cg=new T3.ConeGeometry(.45,1.1,8),cm=lam(0xff7a1a);for(const a of APEX){const n=NM[a],sd=Math.sign(LID[a])||1;for(const o of[-6,0,6]){const j=(a+o+N)%N;const m=new T3.Mesh(cg,cm);m.position.set(P[j].x+NM[j].x*sd*(W+2.2),.55,P[j].z+NM[j].z*sd*(W+2.2));m.castShadow=true;S.add(m);}}}
 /* carros */
 const tag=(txt,me)=>{const cv=document.createElement('canvas');cv.width=256;cv.height=56;const g=cv.getContext('2d');g.font='bold 30px "Titillium Web",sans-serif';const w=Math.min(250,g.measureText(txt).width+24);g.fillStyle=me?'#ffd23f':'#141b2ee0';g.beginPath();g.roundRect?g.roundRect((256-w)/2,6,w,42,10):g.rect((256-w)/2,6,w,42);g.fill();g.fillStyle=me?'#111':'#fff';g.textAlign='center';g.fillText(txt,128,38);
  const s=new T3.Sprite(new T3.SpriteMaterial({map:new T3.CanvasTexture(cv),depthTest:false}));s.scale.set(7,1.55,1);s.position.y=3.4;return s;};
@@ -356,13 +367,24 @@ const sm=s=>{const u=((s%L)+L)%L/ds,i=Math.floor(u)%N,f=u-Math.floor(u),j=(i+1)%
 const hex=c=>new T3.Color(c).getHex();
 const fmt=s=>{s=Math.max(0,s);const m=Math.floor(s/60);return m+':'+(s%60).toFixed(2).padStart(5,'0');};
 const fmtD=s=>(s<0?'−':'+')+Math.abs(s).toFixed(2);
-const est=d=>({vmax:52+d.vel*0.16,grip:GR*(0.8+d.cur*0.0035),acc:11+d.lar*0.06});
+const est=d=>({vmax:56+d.vel*0.16,grip:GR*1.3*(0.8+d.cur*0.0035),acc:11+d.lar*0.06});
+/* física (desde 08/12/2026): a trajetória conta. Por dentro da curva o caminho é mais curto (1 - lado×curvatura);
+   o limite da curva vem da curvatura do caminho que o carro faz (fora-dentro-fora = curva mais aberta = mais rápida);
+   passar do limite empurra para fora e gasta velocidade (mais quanto mais passar); andar de lado também custa. */
+function fisica(c,dt,corrida,gas,brk,st){const k=lerp(K,c.dist),off=Math.abs(c.lat)>W+.3,vm=off?20:c.vmax;
+ if(!corrida)c.v=Math.max(0,c.v-20*dt);else if(brk)c.v=Math.max(0,c.v-32*dt);else if(gas)c.v+=c.acc*(1-c.v/vm)*dt*1.6;else c.v=Math.max(0,c.v-5*dt);
+ if(off)c.v-=Math.max(0,c.v-24)*1.6*dt;
+ const f=Math.max(0.5,1-c.lat*k),v=Math.max(c.v,1),th=Math.asin(Math.max(-.9,Math.min(.9,(c.dd||0)/v)));
+ const kp=k*Math.cos(th)/f+(c.th==null?0:(th-c.th)/(v*dt));c.th=th;c.kf=c.kf==null?kp:c.kf+(kp-c.kf)*Math.min(1,dt/0.25);
+ const vc=Math.sqrt(c.grip/Math.max(Math.abs(c.kf),1e-4));c.dd=(corrida?st:0)*(off?9:5+c.v*0.14);
+ if(c.v>vc){const e=c.v-vc;c.dd+=-Math.sign(c.kf)*e*(off?0.25:0.9);c.v-=(off?1.5*e:0.5*e+0.04*e*e)*dt;}
+ c.lat+=c.dd*dt;c.lat=Math.max(-W-5,Math.min(W+5,c.lat));c.dist+=Math.sqrt(Math.max(0,c.v*c.v-c.dd*c.dd))*dt/f;return off;}
 /* fantasma: amostras [distância na volta, deslocamento lateral] a cada 0,1 s */
 const ghAt=(g,t)=>{const u=Math.max(0,t/DT),i=Math.floor(u);if(i>=g.length-1)return g[g.length-1];const f=u-i,a=g[i],b=g[i+1];return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];};
 const ghT=(g,d)=>{let lo=0,hi=g.length-1;if(d<=g[0][0])return 0;if(d>=g[hi][0])return hi*DT;while(hi-lo>1){const m=(lo+hi)>>1;if(g[m][0]<=d)lo=m;else hi=m;}const a=g[lo][0],b=g[hi][0];return(lo+(b>a?(d-a)/(b-a):0))*DT;};
 /* piloto automático: gera a volta do robô de treino (fantasma de referência, fora do ranking) */
-function aiStep(c,dt){const i=sm(c.dist).i;let tv=c.vmax*c.sk;for(let j=3;j<70;j+=3){const ii=(i+j)%N,vc=Math.sqrt(c.grip*c.sk/Math.max(Math.abs(K[ii]),1e-4));tv=Math.min(tv,Math.sqrt(vc*vc+2*26*j*ds));}
- c.v+=(c.v<tv?c.acc*1.2:-26)*dt;c.v=Math.max(0,c.v);const want=c.sk*Math.max(-2.5,Math.min(2.5,K[(i+25)%N]*500));c.dd=Math.max(-6,Math.min(6,(want-c.lat)*1.6));c.lat+=c.dd*dt;c.dist+=c.v*dt;}
+function aiStep(c,dt){const look=Math.max(4,c.v*0.25),g=5+c.v*0.14,st=Math.max(-1,Math.min(1,(lerp(LID,c.dist+look)*c.sk-c.lat)*2.5/g));
+ fisica(c,dt,true,c.v<c.vmax*(1-(1-c.sk)*3),false,st);}
 function simular(d,sk){const c=Object.assign({dist:START,lat:0,v:0,dd:0,sk},est(d)),dt=1/60;let t=0,ta=null,s1=0,s2=0,g=[],k=0;
  while(t<300){const pd=c.dist;aiStep(c,dt);t+=dt;const X=x=>t-dt*(c.dist-x)/(c.dist-pd);
   if(ta===null){if(c.dist>=0)ta=X(0);continue;}
@@ -494,12 +516,9 @@ function prepara(){if(me)S.remove(me.m);if(gcar)S.remove(gcar.m);gcar=null;const
 function step(dt){const c=me,q=sm(c.dist),k=K[q.i],pd=c.dist,pl=c.lat;if(G.st=='race')T+=dt;
  if(AUTO&&G.st=='race'){c.sk=AUTO;aiStep(c,dt);c.m.userData.wh.forEach(w=>w.rotation.x+=c.v*dt/.46);cronometro(pd,dt,pl);ghostStep(dt);placeCar(c);return;}
  const gas=coarse?!touch.b:(keys.ArrowUp||keys.KeyW),brk=keys.ArrowDown||keys.KeyS||touch.b,sb=((keys.ArrowRight||keys.KeyD||touch.r)?1:0)-((keys.ArrowLeft||keys.KeyA||touch.l)?1:0),st=sb||(TILT.on&&TILT.got?TILT.st:0)||(DRAG.on?DRAG.st:0);
- const off=Math.abs(c.lat)>W+.3,vm=off?20:c.vmax;
- if(G.st!='race')c.v=Math.max(0,c.v-20*dt);else if(brk)c.v=Math.max(0,c.v-32*dt);else if(gas)c.v+=c.acc*(1-c.v/vm)*dt*1.6;else c.v=Math.max(0,c.v-5*dt);
- if(off)c.v-=Math.max(0,c.v-24)*1.6*dt;
- c.dd=(G.st=='race'?st:0)*(off?9:5+c.v*0.14);const vc=Math.sqrt(c.grip/Math.max(Math.abs(k),1e-4));if(c.v>vc){c.dd+=-Math.sign(k)*(c.v-vc)*(off?0.25:0.9);c.v-=(c.v-vc)*(off?1.5:0.5)*dt;}
- if(G.st=='race'){c.fora=off?(c.fora||0)+dt:0;const vb=$('tV2');if(vb.hidden!=(c.fora<1.2))vb.hidden=c.fora<1.2;}
- c.lat+=c.dd*dt;c.lat=Math.max(-W-5,Math.min(W+5,c.lat));c.dist+=c.v*dt;c.m.userData.wh.forEach(w=>w.rotation.x+=c.v*dt/.46);
+ const off=fisica(c,dt,G.st=='race',gas,brk,st);
+ if(G.st=='race'){c.fora=off?(c.fora||0)+dt:0;const vb=$('tV2');if(vb.hidden!=(c.fora<1.2))vb.hidden=c.fora<1.2;tangencia(c);}
+ c.m.userData.wh.forEach(w=>w.rotation.x+=c.v*dt/.46);
  if(G.st=='race')cronometro(pd,dt,pl);
  ghostStep(dt);
  placeCar(c);}
@@ -524,6 +543,11 @@ function cronometro(pd,dt,pl){const c=me,R=RC,X=x=>T-dt*(c.dist-x)/(c.dist-pd);
   toast(msg);
   if(R.laps.length>=VOLTAS){fim();return;}
   R.ta=tc;R.s1=R.s2=0;R.g=[];R.k=0;R.off=0;}}
+/* tangência: ao passar pelo meio de cada curva, diz se o carro estava encostado por dentro */
+let tgT=0;function tangencia(c){const i=Math.floor((((c.dist%L)+L)%L)/ds)%N,pi=c.pi==null?i:c.pi;c.pi=i;if(i==pi)return;
+ for(const a of APEX){const passou=pi<i?(a>pi&&a<=i):(a>pi||a<=i);if(!passou)continue;const sd=Math.sign(LID[a]),d=sd*c.lat;
+  const t=$('tang');if(d>W-2.2&&d<=W+.3){t.textContent='Tangência perfeita!';t.className='tang';}else if(d>W-4){t.textContent='Quase: encoste mais por dentro';t.className='tang meh';}else continue;
+  t.hidden=false;clearTimeout(tgT);tgT=setTimeout(()=>t.hidden=true,1200);}}
 const melhorValida=()=>RC.laps.filter(v=>v.ok).sort((a,b)=>a.lap-b.lap)[0];
 let toT=0;function toast(h){const t=$('toast');t.innerHTML=h;t.hidden=false;clearTimeout(toT);toT=setTimeout(()=>t.hidden=true,2600);}
 /* painel e minimapa */
