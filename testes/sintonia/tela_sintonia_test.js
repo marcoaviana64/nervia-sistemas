@@ -11,7 +11,7 @@ const { Pool } = require("pg");
 const RAIZ = path.resolve(__dirname, "..", ".."), SITE = path.join(RAIZ, "site");
 const SAIDA = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "sintonia-"));
 const PORTA = 8846, DB = "teste_sintonia", BASE = `http://127.0.0.1:${PORTA}`;
-const ANA = "61000000-0000-0000-0000-000000000001", BIA = "61000000-0000-0000-0000-000000000002";
+const ANA = "61000000-0000-0000-0000-000000000001", BIA = "61000000-0000-0000-0000-000000000002", ADM = "61000000-0000-0000-0000-000000000009";
 const PGC = { host: process.env.PGHOST || "127.0.0.1", port: +(process.env.PGPORT || 5432), user: process.env.PGUSER || "postgres", password: process.env.PGPASSWORD };
 
 let falhas = 0, oks = 0;
@@ -28,7 +28,8 @@ async function prepararBanco() {
     { env: { ...process.env, PGPASSWORD: PGC.password }, stdio: ["ignore", "ignore", "pipe"] });
   fs.unlinkSync(tmp);
   const pool = new Pool({ ...PGC, database: DB });
-  await pool.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'ana@exemplo.test', '{"nome":"Ana Lima"}'), ($2, 'bia@exemplo.test', '{}')`, [ANA, BIA]);
+  await pool.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, 'ana@exemplo.test', '{"nome":"Ana Lima"}'), ($2, 'bia@exemplo.test', '{}'), ($3, 'equipe@nervia.test', '{}')`, [ANA, BIA, ADM]);
+  await pool.query("update perfis set admin = true where user_id = $1", [ADM]);
   return pool;
 }
 
@@ -307,6 +308,36 @@ async function estrelas(pg, n, valor, escopo = "") {
       "conversão: e-mail real apagado do login e do perfil; mesma conta, dados mantidos");
     ok(!!(await um(pool, "select 1 from auditoria where acao = 'sintonia_email_trocado_por_chave' and user_id = $1", [BIA])), "conversão: registrada na auditoria");
     await pb.click("#bVerK"); ok((await pb.textContent("#cK")).trim() === chaveB, "conversão: a chave nova fica na Conta deste aparelho");
+    // ---------- 1.6: gestão (login do ecossistema, só equipe Nervia) e bloqueio
+    {
+      const X = await pagina(browser, BIA, { email: "bia@exemplo.test" });
+      await X.pg.goto(BASE + "/apps/sintonia/"); await X.pg.waitForSelector("text=Gestão só da equipe Nervia");
+      ok(true, "gestão: login comum (sem ser da equipe Nervia) não abre");
+      todosErros.push(...X.erros); await X.ctx.close();
+      const G = await pagina(browser, ADM, { email: "equipe@nervia.test", viewport: { width: 1200, height: 900 } });
+      await G.pg.goto(BASE + "/apps/sintonia/"); await G.pg.waitForSelector(".kpis");
+      const total = (await um(pool, "select count(*)::int n from sin_pessoas")).n;
+      const kt = (await G.pg.textContent(".kpis")).replace(/\s+/g, " ");
+      ok(new RegExp(total + "\\s*pessoas com perfil").test(kt) && (await G.pg.$$(".colunas .d")).length === 30, "gestão: pessoas com perfil e gráfico de 30 dias");
+      ok(!/aparelho-|SN-[A-Z0-9]{4}/.test(await G.pg.textContent("#tela")), "gestão: sem código do mapa nem marca de aparelho");
+      await G.pg.screenshot({ path: path.join(SAIDA, "08-gestao.png"), fullPage: true });
+      await G.pg.click('.aba[data-v="alertas"]'); await G.pg.waitForSelector("text=Perfis em login da Nervia");
+      const al = await G.pg.textContent("#tela");
+      ok(al.includes("login da Nervia") && al.includes("X11"), "gestão: alerta de perfil criado em login da Nervia");
+      await G.pg.click('.aba[data-v="pessoas"]'); await G.pg.waitForSelector(`[data-bloq="${ANA_ID}"]`);
+      ok(/SN#[0-9A-F]{6}/.test(await G.pg.textContent("#tela")) && /chave/.test(await G.pg.textContent("#tela")), "gestão: ID SN# e tipo de conta");
+      await G.pg.click(`[data-bloq="${ANA_ID}"]`); await G.pg.click("#dSim"); await G.pg.waitForSelector("#dM .msg.err");
+      ok(/motivo/.test(await G.pg.textContent("#dM")), "gestão: bloquear sem motivo é recusado");
+      await G.pg.fill("#mot", "teste de moderação"); await G.pg.click("#dSim"); await G.pg.waitForSelector(`[data-desb="${ANA_ID}"]`);
+      ok((await G.pg.textContent("#tela")).includes("bloqueada: teste de moderação"), "gestão: pessoa bloqueada com o motivo");
+      await pa.reload(); await pa.waitForSelector("text=Conta bloqueada");
+      ok((await pa.textContent("main")).includes("teste de moderação") && !!(await pa.$("#bApaga")), "bloqueada: a pessoa vê o aviso, o motivo e pode apagar os dados");
+      await pa.screenshot({ path: path.join(SAIDA, "09-bloqueada.png") });
+      await G.pg.click(`[data-desb="${ANA_ID}"]`); await G.pg.fill("#mot", "revisado"); await G.pg.click("#dSim"); await G.pg.waitForSelector(`[data-bloq="${ANA_ID}"]`);
+      ok(!!(await um(pool, "select 1 from auditoria where acao = 'sintonia_pessoa_bloqueada'")) && !!(await um(pool, "select 1 from auditoria where acao = 'sintonia_pessoa_desbloqueada'")), "gestão: bloqueio e desbloqueio na auditoria");
+      todosErros.push(...G.erros); await G.ctx.close();
+      await pa.reload(); await pa.waitForSelector('#nav [data-aba="conta"]');
+    }
     // ---------- conta: apagar tudo
     await pa.click('#nav [data-aba="conta"]'); await pa.click("#bApaga"); await pa.click("#bSim");
     await pa.waitForSelector("#fPerfil");
