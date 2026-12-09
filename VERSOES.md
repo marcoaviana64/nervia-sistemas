@@ -56,6 +56,7 @@ Ao publicar mudança num app: linha nova no topo do app aqui (com a data) e em `
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| 1.4 | 09/12/2026 | Alertas da rede: o roteador avisa quando aparece um servidor DHCP desconhecido (por exemplo, um roteador Wi-Fi ligado pela porta errada), com o MAC do aparelho. O alerta aparece no Painel, no detalhe do roteador e na aba Quedas, e vai por e-mail na hora para quem recebe os avisos (repetido, no máximo um e-mail a cada 6 horas). O gerador de script ganhou o passo para instalar esse alerta. |
 | 1.3 | 05/11/2026 | Menu novo no estilo fichário, igual ao dos outros apps da Nervia: as abas Painel, Quedas, Relatório mensal e Equipamentos viram orelhas de pasta com ícone; a aberta se junta à ficha embaixo. No celular, as abas fechadas mostram só o ícone. |
 | 1.2 | 04/11/2026 | Aviso por e-mail quando um link cai ou o roteador fica sem contato por 5 minutos ou mais, e quando volta. |
 | 1.1 | 20/10/2026 | Link com "Monitorar: Não" sai do painel, das quedas e do relatório; painel com cartões agrupados por cliente, local ou sem grupos. |

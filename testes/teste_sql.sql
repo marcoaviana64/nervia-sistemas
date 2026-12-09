@@ -646,6 +646,49 @@ select pg_temp.erro2('update mon_quedas set aviso_inicio_em = now()', 'permissio
 reset role;
 reset request.jwt.claim.sub;
 
+-- alertas da rede mandados pelo roteador (Monitor 1.4, 09/12/2026): DHCP desconhecido vira e-mail, repetido em 6 h não
+select pg_temp.ok(not mon_avisos_tem(), 'eventos: fila vazia antes do alerta');
+set role anon;
+select pg_temp.erro2('select mon_evento(''' || repeat('x', 64) || ''', ''{"tipo":"dhcp_clandestino"}'')', 'token inválido', 'eventos: token errado é recusado');
+select pg_temp.erro2('select mon_evento((select v from mids where k = ''tok''), ''{"tipo":"qualquer"}'')', 'tipo de alerta inválido', 'eventos: tipo desconhecido é recusado');
+select pg_temp.ok((mon_evento((select v from mids where k = 'tok'), '{"tipo":"dhcp_clandestino","detalhe":"C8:3A:35:31:D3:50 \n "}') ->> 'avisa')::boolean,
+  'eventos: roteador registra o alerta de DHCP (mesmo logo depois do envio das medições)');
+select pg_temp.ok(not (mon_evento((select v from mids where k = 'tok'), '{"tipo":"dhcp_clandestino","detalhe":"C8:3A:35:31:D3:50"}') ->> 'avisa')::boolean,
+  'eventos: o mesmo alerta 1 h depois fica só registrado (sem e-mail)');
+select pg_temp.erro2('select * from mon_eventos', 'permission', 'eventos: anon não lê os alertas');
+reset role;
+select pg_temp.ok((select count(*) = 2 and min(detalhe) = 'C8:3A:35:31:D3:50' and count(*) filter (where repetido) = 1 from mon_eventos), 'eventos: detalhe limpo e repetição marcada');
+select pg_temp.ok(mon_avisos_tem() and (select count(*) = 1 and min(x ->> 'tipo') = 'dhcp_clandestino' and min(x ->> 'local') = 'Matriz'
+  and min(x ->> 'emails') = '["noc@nervia.com.br", "ti@cliente.com"]' from jsonb_array_elements(mon_eventos_pendentes()) x),
+  'eventos: alerta entra na fila na hora, com os destinatários do local e os de todos');
+select pg_temp.ok((select count(*) = 0 from jsonb_array_elements(mon_avisos_pendentes())), 'eventos: a fila das quedas não muda');
+select mon_evento_marcar(array(select (x ->> 'evento_id')::bigint from jsonb_array_elements(mon_eventos_pendentes()) x), false);
+select pg_temp.ok(mon_avisos_tem() and (select max(aviso_tentativas) = 1 from mon_eventos), 'eventos: falha soma tentativa e continua na fila');
+select mon_evento_marcar(array(select (x ->> 'evento_id')::bigint from jsonb_array_elements(mon_eventos_pendentes()) x), true);
+select pg_temp.ok(not mon_avisos_tem(), 'eventos: aviso enviado sai da fila');
+update mon_eventos set em = em - interval '7 hours';
+set role anon;
+select pg_temp.ok((mon_evento((select v from mids where k = 'tok'), '{"tipo":"dhcp_clandestino","detalhe":"C8:3A:35:31:D3:50"}') ->> 'avisa')::boolean,
+  'eventos: passadas 6 h, o mesmo alerta avisa de novo (lembrete)');
+select pg_temp.ok((mon_evento((select v from mids where k = 'tok'), '{"tipo":"dhcp_clandestino","detalhe":"AA:BB:CC:00:11:22"}') ->> 'avisa')::boolean,
+  'eventos: outro aparelho avisa na hora');
+reset role;
+update mon_eventos set aviso_em = now() where aviso_em is null and not repetido;
+-- limite de 20 por hora por equipamento
+set role anon;
+select mon_evento((select v from mids where k = 'tok'), '{"tipo":"loop","detalhe":"x"}') from generate_series(1, 18);
+select pg_temp.ok((mon_evento((select v from mids where k = 'tok'), '{"tipo":"loop","detalhe":"y"}') ->> 'motivo') = 'limite', 'eventos: no máximo 20 alertas por hora por equipamento');
+reset role;
+update mon_eventos set aviso_em = now() where aviso_em is null;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.ok((select count(*) > 0 from mon_eventos), 'eventos: cliente com acesso ao local vê os alertas');
+select pg_temp.erro2('select mon_eventos_pendentes()', 'permission', 'eventos: cliente não lê a fila');
+select pg_temp.erro2('select mon_evento_marcar(''{1}'', true)', 'permission', 'eventos: cliente não marca aviso');
+select pg_temp.erro2('update mon_eventos set aviso_em = now()', 'permission', 'eventos: cliente não altera o alerta');
+reset role;
+reset request.jwt.claim.sub;
+
 -- cliente
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';

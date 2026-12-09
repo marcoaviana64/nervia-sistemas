@@ -1,6 +1,8 @@
-// Monitor de Links: aviso por e-mail de queda e de volta (link caído ou roteador sem contato).
+// Monitor de Links: aviso por e-mail de queda e de volta (link caído ou roteador sem contato)
+// e, desde a 1.4, dos alertas da rede mandados pelo roteador (ex.: servidor DHCP desconhecido).
 // Chamada pelo pg_cron "monitor-avisos" (cabeçalho x-cron-secret) só quando há aviso na fila (mon_avisos_tem).
-// A fila e a regra (queda aberta há 5 min ou mais; depois, a volta) ficam no banco: mon_avisos_pendentes.
+// A fila e a regra ficam no banco: mon_avisos_pendentes (queda aberta há 5 min ou mais; depois, a volta)
+// e mon_eventos_pendentes (alerta da rede, na hora; o mesmo alerta repetido em 6 h não entra).
 // Cada destinatário recebe UM e-mail com todos os avisos dele naquela rodada. Registro em email_envios.
 import { admin } from "../_shared/banco.ts";
 import { erro, json, servir } from "../_shared/http.ts";
@@ -10,7 +12,27 @@ export interface Evento {
   queda_id: number; evento: "caiu" | "voltou"; tipo: "link" | "sem_contato"; inicio: string; fim: string | null;
   local_id: string; local: string; cliente: string; equipamento: string; link: string; operadora: string; emails: string[];
 }
-export interface Aviso { para: string; assunto: string; html: string; eventos: Evento[] }
+/** Alerta da rede mandado pelo roteador (mon_eventos). */
+export interface Alerta {
+  evento_id: number; tipo: "dhcp_clandestino" | "loop"; detalhe: string; em: string;
+  local_id: string; local: string; cliente: string; equipamento: string; emails: string[];
+}
+export interface Aviso { para: string; assunto: string; html: string; eventos: Evento[]; alertas: Alerta[] }
+
+/** nome do alerta e o que fazer, em linguagem de quem recebe */
+export const ALERTAS: Record<Alerta["tipo"], { nome: string; dica: string; detalhe: string }> = {
+  dhcp_clandestino: {
+    nome: "Servidor DHCP desconhecido na rede",
+    detalhe: "MAC do aparelho",
+    dica: "Um aparelho está entregando endereços de rede no lugar do roteador (quase sempre um roteador Wi-Fi ligado pela porta LAN). " +
+      "Quem pegar endereço dele pode ficar sem acesso. Procure o MAC na tabela do switch e desligue o aparelho, ou ligue-o pela porta WAN.",
+  },
+  loop: {
+    nome: "Loop na rede",
+    detalhe: "Detalhe",
+    dica: "Um cabo está ligando o switch nele mesmo (ou dois switches por dois caminhos). Isso derruba a rede: procure o cabo duplicado e retire.",
+  },
+};
 
 export const LINK_MONITOR = "https://nervia.com.br/cliente/#app/monitor";
 const TZ = "America/Sao_Paulo";
@@ -47,20 +69,42 @@ function linha(e: Evento, agora: Date): string {
     <span style="color:#4f5f73">${escHtml(onde)}</span><br><span>${escHtml(det)}</span></td></tr>`;
 }
 
-/** Junta os eventos por destinatário e monta um e-mail para cada um (exportado para os testes). */
-export function montarAvisos(eventos: Evento[], agora = new Date()): Aviso[] {
-  const por = new Map<string, Evento[]>();
-  for (const e of eventos) for (const para of e.emails) por.set(para, [...(por.get(para) ?? []), e]);
-  return [...por].map(([para, evs]) => {
+function linhaAlerta(a: Alerta, agora: Date): string {
+  const t = ALERTAS[a.tipo] ?? { nome: a.tipo, detalhe: "Detalhe", dica: "" };
+  const onde = [a.local, a.cliente && a.cliente !== a.local ? a.cliente : "", `roteador ${a.equipamento}`].filter(Boolean).join(" · ");
+  return `<tr><td style="padding:10px 0;border-top:1px solid #E1E8EC">
+    <span style="display:inline-block;background:#b26a00;color:#fff;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700">Alerta da rede</span>
+    <b style="margin-left:6px">${escHtml(t.nome)}</b><br>
+    <span style="color:#4f5f73">${escHtml(onde)}</span><br>
+    <span>às ${escHtml(hora(a.em, !mesmoDia(a.em, agora.toISOString())))}${a.detalhe ? ` · ${escHtml(t.detalhe)}: <b>${escHtml(a.detalhe)}</b>` : ""}</span>
+    ${t.dica ? `<br><span style="font-size:13px;color:#4f5f73">${escHtml(t.dica)}</span>` : ""}</td></tr>`;
+}
+
+/** Junta quedas e alertas por destinatário e monta um e-mail para cada um (exportado para os testes). */
+export function montarAvisos(eventos: Evento[], agora = new Date(), alertas: Alerta[] = []): Aviso[] {
+  const por = new Map<string, { evs: Evento[]; als: Alerta[] }>();
+  const de = (p: string) => { if (!por.has(p)) por.set(p, { evs: [], als: [] }); return por.get(p)!; };
+  for (const e of eventos) for (const para of e.emails) de(para).evs.push(e);
+  for (const a of alertas) for (const para of a.emails) de(para).als.push(a);
+  return [...por].map(([para, { evs, als }]) => {
     const caiu = evs.filter((e) => e.evento === "caiu").length, voltou = evs.length - caiu;
-    const assunto = evs.length === 1
-      ? `${evs[0].evento === "caiu" ? "🔴" : "🟢"} ${titulo(evs[0])}: ${oQue(evs[0])} — ${evs[0].local}`
-      : `Monitor de Links: ${[caiu ? `${caiu} fora do ar` : "", voltou ? `${voltou} voltou${voltou > 1 ? "aram" : ""}` : ""].filter(Boolean).join(", ")}`;
-    const cab = evs.length === 1 ? (evs[0].evento === "caiu" ? "Link fora do ar" : "Link de volta") : "Avisos do Monitor de Links";
-    const corpo = `<table style="width:100%;border-collapse:collapse;font-size:15px">${evs.map((e) => linha(e, agora)).join("")}</table>
-      <p style="font-size:13px;color:#4f5f73;margin-top:14px">Horários de Brasília. O aviso de queda sai quando ela passa de 5 minutos; quedas mais curtas aparecem só no painel.</p>`;
+    const total = evs.length + als.length;
+    const nomeAl = (a: Alerta) => (ALERTAS[a.tipo] ?? { nome: a.tipo }).nome;
+    const assunto = total === 1
+      ? (evs.length
+        ? `${evs[0].evento === "caiu" ? "🔴" : "🟢"} ${titulo(evs[0])}: ${oQue(evs[0])} — ${evs[0].local}`
+        : `⚠️ ${nomeAl(als[0])} — ${als[0].local}`)
+      : `Monitor de Links: ${[caiu ? `${caiu} fora do ar` : "", voltou ? `${voltou} voltou${voltou > 1 ? "aram" : ""}` : "",
+        als.length ? `${als.length} alerta${als.length > 1 ? "s" : ""} da rede` : ""].filter(Boolean).join(", ")}`;
+    const cab = total === 1
+      ? (evs.length ? (evs[0].evento === "caiu" ? "Link fora do ar" : "Link de volta") : "Alerta da rede")
+      : "Avisos do Monitor de Links";
+    const notas = [evs.length ? "O aviso de queda sai quando ela passa de 5 minutos; quedas mais curtas aparecem só no painel." : "",
+      als.length ? "Enquanto o problema continuar, o roteador repete o alerta; um novo e-mail sai a cada 6 horas." : ""].filter(Boolean).join(" ");
+    const corpo = `<table style="width:100%;border-collapse:collapse;font-size:15px">${als.map((a) => linhaAlerta(a, agora)).join("")}${evs.map((e) => linha(e, agora)).join("")}</table>
+      <p style="font-size:13px;color:#4f5f73;margin-top:14px">Horários de Brasília. ${notas}</p>`;
     return { para, assunto, html: modelo(cab, corpo, { texto: "Abrir o Monitor de Links", link: LINK_MONITOR },
-      "Aviso automático do Monitor de Links da Plataforma Nervia. Para parar de receber, peça à Nervia (atendimento@nervia.com.br)."), eventos: evs };
+      "Aviso automático do Monitor de Links da Plataforma Nervia. Para parar de receber, peça à Nervia (atendimento@nervia.com.br)."), eventos: evs, alertas: als };
   });
 }
 
@@ -73,15 +117,20 @@ if (import.meta.main) {
     const { data, error } = await sb.rpc("mon_avisos_pendentes", { p_min: 5 });
     if (error) return erro(`mon_avisos_pendentes: ${error.message}`, 500);
     const eventos = (data ?? []) as Evento[];
-    if (!eventos.length) return json({ ok: true, avisos: 0, enviados: 0 });
+    const r2 = await sb.rpc("mon_eventos_pendentes");
+    if (r2.error) return erro(`mon_eventos_pendentes: ${r2.error.message}`, 500);
+    const alertas = (r2.data ?? []) as Alerta[];
+    if (!eventos.length && !alertas.length) return json({ ok: true, avisos: 0, enviados: 0 });
 
-    const recebeu = new Set<number>();
+    const recebeu = new Set<number>(), alertaOk = new Set<number>();
     let enviados = 0, falhas = 0;
-    for (const a of montarAvisos(eventos)) {
-      const det = { quedas: a.eventos.map((e) => ({ id: e.queda_id, evento: e.evento, local: e.local, o_que: oQue(e) })) };
+    for (const a of montarAvisos(eventos, new Date(), alertas)) {
+      const det = { quedas: a.eventos.map((e) => ({ id: e.queda_id, evento: e.evento, local: e.local, o_que: oQue(e) })),
+        alertas: a.alertas.map((x) => ({ id: x.evento_id, tipo: x.tipo, local: x.local, detalhe: x.detalhe })) };
       try {
         await enviarEmail({ para: a.para, assunto: a.assunto, html: a.html, responderPara: "atendimento@nervia.com.br" }, fetch, cfg);
         a.eventos.forEach((e) => recebeu.add(e.queda_id));
+        a.alertas.forEach((x) => alertaOk.add(x.evento_id));
         enviados++;
         await registrarEnvio(sb, { tipo: "monitor_aviso", para: a.para, assunto: a.assunto, ok: true, detalhes: det });
       } catch (e) {
@@ -96,6 +145,10 @@ if (import.meta.main) {
       if (ok.length) await sb.rpc("mon_aviso_marcar", { p_ids: ok, p_evento: ev, p_ok: true });
       if (nao.length) await sb.rpc("mon_aviso_marcar", { p_ids: nao, p_evento: ev, p_ok: false });
     }
-    return json({ ok: falhas === 0, avisos: eventos.length, enviados, falhas });
+    const alOk = alertas.filter((x) => alertaOk.has(x.evento_id)).map((x) => x.evento_id);
+    const alNao = alertas.filter((x) => !alertaOk.has(x.evento_id)).map((x) => x.evento_id);
+    if (alOk.length) await sb.rpc("mon_evento_marcar", { p_ids: alOk, p_ok: true });
+    if (alNao.length) await sb.rpc("mon_evento_marcar", { p_ids: alNao, p_ok: false });
+    return json({ ok: falhas === 0, avisos: eventos.length + alertas.length, enviados, falhas });
   }, { permiteCron: true });
 }
