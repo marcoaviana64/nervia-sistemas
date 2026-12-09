@@ -16,8 +16,10 @@ const DADOS = {
   papel: 'vendedora', minha_loja: 'l-ipa', comissao_pct: 0,
   lojas: [{ id: 'l-ipa', nome: 'Ipanema' }, { id: 'l-gav', nome: 'Gávea' }],
   produtos: [{ id: 'p1', referencia: 'A25', descricao: 'Vestido Artesanal', categoria: 'Vestido', preco_venda: 1799,
-    variantes: [{ id: 'v1', cor: 'Natural', tamanho: 'G', edicao: '' }] }],
-  estoque: [['v1', 'l-ipa', 5]],
+    variantes: [{ id: 'v1', cor: 'Natural', tamanho: 'G', edicao: '' }] },
+    { id: 'p2', referencia: 'CO3253', descricao: 'Colar sem preço', categoria: 'Colar', preco_venda: 0,
+    variantes: [{ id: 'v2', cor: 'Ouro velho', tamanho: 'Único', edicao: '' }] }],
+  estoque: [['v1', 'l-ipa', 5], ['v2', 'l-ipa', 5]],
 };
 const venda = (id, vend, pags) => ({ id, data: hoje, loja_id: 'l-ipa', vendedora_id: vend, vendedora_nome: vend === 'u-vendedora' ? 'Beatriz' : 'Bia Outra',
   cliente_id: null, valor_bruto: 849, valor_itens: 849, desconto: 0, valor_total: 849, credito_usado: 0, valor_nf: 849, comissao_pct: 0, comissao_valor: 0,
@@ -115,6 +117,14 @@ async function nova(pg) {
     await pg.fill('.nvcv', '18943-5334'); await print(pg, 'cv_nova');
     await pg.click('#nvok'); await pg.waitForTimeout(500);
     const r1 = await ultimaRpc(pg, 'lin_venda_registrar');
+    // 2.82: peça sem preço aparece na busca, mas sem "Adicionar"
+    await nova(pg);
+    await pg.fill('#nvpq', 'co3253'); await pg.waitForTimeout(200);
+    const sp = await pg.locator('#nvres').innerText();
+    ok(sp.includes('sem preço') && await pg.locator('#nvres [data-add]').count() === 0, '2.82: peça sem preço não pode ser escolhida na venda');
+    await pg.press('#nvpq', 'Enter'); await pg.waitForTimeout(150);
+    ok(!(await pg.locator('#nvitens').innerText()).includes('CO3253'), '2.82: nem pelo Enter (leitor de código)');
+    await pg.click('#nvx'); await pg.waitForTimeout(150);
     ok(r1 && r1.p.pagamentos.length === 1 && r1.p.pagamentos[0].forma === 'credito' && r1.p.pagamentos[0].cv === '189435334', 'CV vai no pagamento (só números)');
     await nova(pg);
     await pg.selectOption('[data-pg="0"][data-k="forma"]', 'pix'); await pg.waitForTimeout(100);

@@ -108,7 +108,7 @@ async function novaCondicional(tipo, ini) {
     for (const p of PRODUTOS) {
       const casaP = semAc([p.referencia, p.descricao, p.codigo_barras].join(" ")).includes(t);
       for (const v of p.variantes || []) {
-        if (qtd(v.id, C.loja) <= 0 || C.itens.some(i => i.variante === v.id)) continue;
+        if (qtd(v.id, C.loja) <= 0 || C.itens.some(i => i.variante === v.id) || semPreco(p, v)) continue;   // 2.82: sem preço não vai
         if (casaP || semAc([p.referencia, p.descricao, v.cor, v.tamanho, v.edicao, v.codigo_barras].join(" ")).includes(t)) out.push(v.id);
         if (out.length >= 40) return out;
       }
@@ -183,6 +183,7 @@ async function novaCondicional(tipo, ini) {
     for (const it of C.itens) {
       const q = Number(it.quantidade), tem = qtd(it.variante, C.loja);
       if (!Number.isInteger(q) || q < 1) return desenhar("Informe uma quantidade inteira maior que zero em cada peça.");
+      if (!(preco(it.variante) > 0)) { const x = vmap.get(it.variante); return desenhar(`${x ? x.p.descricao + " " + nomeVar(x.v) : "A peça"} está sem preço de venda: não pode ir na ${C.tipo === "malinha" ? "malinha" : "reserva"}. Peça à Dona para cadastrar o preço.`); }
       if (q > tem) { const x = vmap.get(it.variante); return desenhar(`${x ? x.p.descricao + " " + nomeVar(x.v) : "A peça"}: ${loja(C.loja).nome} só tem ${tem}.`); }
     }
     $("cdok").disabled = true; $("cdok").textContent = "Registrando…";

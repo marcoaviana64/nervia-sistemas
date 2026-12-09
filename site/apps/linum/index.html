@@ -321,6 +321,8 @@ function ordemTam(a, b) {
   return String(a).localeCompare(String(b), "pt-BR", { numeric: true });
 }
 const ordemVar = (a, b) => ordemTam(a.tamanho || "", b.tamanho || "") || (a.cor || "").localeCompare(b.cor || "", "pt-BR") || (a.edicao || "").localeCompare(b.edicao || "", "pt-BR");
+// 2.82: peça sem preço de venda (variação ou produto) não entra na venda nem na malinha/reserva
+const semPreco = (p, v) => !(Number(v.preco_venda != null ? v.preco_venda : p.preco_venda) > 0);
 const nomeVar = v => [v.cor || "—", v.tamanho, v.edicao].filter(Boolean).join(" ");
 
 // ---------------------------------------------------------------- carga
@@ -1404,12 +1406,12 @@ async function novaVenda(pre = {}) {
       if (r.length > 40) break;
     }
     $("nvres").innerHTML = r.length ? r.slice(0, 40).map(([p, v], i) => `<div class="vlin"><span><b>${esc(p.referencia)}</b> ${esc(p.descricao)} — ${esc(nomeVar(v))} · ${(pr => pr && pr.preco < (Number(v.preco_venda != null ? v.preco_venda : p.preco_venda) || 0) ? `<s class="mut">${brl(v.preco_venda != null ? v.preco_venda : p.preco_venda)}</s> <b>${brl(pr.preco)}</b> <span class="tag ok">${esc(pr.nome)}</span>` : brl(v.preco_venda != null ? v.preco_venda : p.preco_venda))(promoDa(v.id, NV.loja, NV.data))} · ${n(disp(v.id))} na loja</span>
-        <button type="button" class="lnk" data-add="${i}">Adicionar</button></div>`).join("") : `<div class="mut">Nenhuma peça com estoque em ${esc(loja(NV.loja).nome)} para “${esc(t)}”.</div>`;
+        ${semPreco(p, v) ? '<span class="tag fora" title="Sem preço de venda: a Dona cadastra o preço em Produtos">sem preço — não vende</span>' : `<button type="button" class="lnk" data-add="${i}">Adicionar</button>`}</div>`).join("") : `<div class="mut">Nenhuma peça com estoque em ${esc(loja(NV.loja).nome)} para “${esc(t)}”.</div>`;
     $("nvres").querySelectorAll("[data-add]").forEach(b => b.onclick = () => addItem(...r[b.dataset.add]));
     return r;
   };
   $("nvpq").oninput = buscaPeca;
-  $("nvpq").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); const r = buscaPeca(); if (r.length === 1) addItem(...r[0]); } };
+  $("nvpq").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); const r = buscaPeca(); if (r.length === 1 && !semPreco(...r[0])) addItem(...r[0]); } };
   const desenharPags = () => {
     $("nvpags").innerHTML = NV.pags.map((p, i) => `<div class="vlin">
       <select data-pg="${i}" data-k="forma" style="width:auto">${FORMAS_PAG.map(([k, r]) => `<option value="${k}" ${k === p.forma ? "selected" : ""}>${r}</option>`).join("")}</select>
@@ -1437,7 +1439,7 @@ async function novaVenda(pre = {}) {
   $("nvok").onclick = async () => {
     const erro = t => { $("nverr").innerHTML = `<div class="msg err">${esc(t)}</div>`; $("nverr").scrollIntoView({ block: "nearest" }); };
     if (!NV.itens.length) return erro("Acrescente ao menos uma peça.");
-    for (const it of NV.itens) { if (!(Number(it.q) >= 1)) return erro(`Quantidade inválida em ${it.ref}.`); if (Number(it.q) > disp(it.vid)) return erro(`${it.ref} ${it.var}: a loja tem só ${disp(it.vid)}.`); }
+    for (const it of NV.itens) { if (!(it.tab > 0)) return erro(`${it.ref} ${it.var} está sem preço de venda: não pode ser vendida. Peça à Dona para cadastrar o preço.`); if (!(Number(it.q) >= 1)) return erro(`Quantidade inválida em ${it.ref}.`); if (Number(it.q) > disp(it.vid)) return erro(`${it.ref} ${it.var}: a loja tem só ${disp(it.vid)}.`); }
     const cu = credUsado();
     const pags = NV.pags.filter(p => numV(p.valor) > 0).map(p => ({ forma: p.forma, valor: numBR(p.valor), parcelas: Number(p.parcelas) || 1, ...(eCartao(p) ? { cv: soDig(p.cv) } : {}) }))
       .concat(cu > 0 ? [{ forma: "credito_loja", valor: cu, parcelas: 1 }] : []);
