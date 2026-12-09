@@ -4000,6 +4000,29 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select pg_temp.erro2($$select lin_desativadas_estoque()$$, 'Somente o Dono ou o Estoque', 'linum 2.81: vendedora não vê a lista');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
 select lin_variante_ativar('20000000-0000-0000-0000-000000000002', true);
+-- linum 2.82: peça sem preço de venda não vende (venda, troca nova, malinha/reserva)
+create temp table if not exists lin_sp (k text primary key, v text);
+grant all on lin_sp to authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';   -- Dono
+insert into lin_sp values ('p', lin_produto_salvar('{"referencia":"SP-282","descricao":"Colar sem preço","preco_venda":0}')::text);
+select lin_variantes_criar((select v from lin_sp where k = 'p')::uuid, array['Metal'], array['Único']);
+insert into lin_sp select 'v', id::text from lin_variantes where produto_id = (select v from lin_sp where k = 'p')::uuid;
+select lin_movimentar((select v from lin_sp where k = 'v')::uuid, (select v from lin_ids where k = 'gav')::uuid, 'entrada', 3, null, 'teste 2.82');
+select pg_temp.erro2(format($$select lin_venda_registrar('{"loja_id":"%s","itens":[{"variante_id":"%s","quantidade":1,"valor_unitario":50}],"pagamentos":[{"forma":"pix","valor":50}]}')$$,
+  (select v from lin_ids where k = 'gav'), (select v from lin_sp where k = 'v')), 'sem preço de venda', 'linum 2.82: venda de peça sem preço é recusada (mesmo com valor digitado)');
+select pg_temp.ok((select quantidade = 3 from lin_estoque where variante_id = (select v from lin_sp where k = 'v')::uuid and loja_id = (select v from lin_ids where k = 'gav')::uuid),
+  'linum 2.82: e o estoque não muda');
+select lin_produto_salvar(jsonb_build_object('id', (select v from lin_sp where k = 'p'), 'referencia', 'SP-282', 'descricao', 'Colar sem preço', 'preco_venda', 120));
+select pg_temp.ok(lin_venda_registrar(format('{"loja_id":"%s","itens":[{"variante_id":"%s","quantidade":1}],"pagamentos":[{"forma":"pix","valor":120}]}',
+  (select v from lin_ids where k = 'gav'), (select v from lin_sp where k = 'v'))::jsonb) > 0, 'linum 2.82: com o preço cadastrado vende');
+select lin_produto_salvar(jsonb_build_object('id', (select v from lin_sp where k = 'p'), 'referencia', 'SP-282', 'descricao', 'Colar sem preço', 'preco_venda', 0));
+reset role;
+select pg_temp.erro2(format($$insert into lin_cond_itens (condicional_id, variante_id, quantidade, referencia, descricao, cor, tamanho, edicao, preco_venda) values (999999, '%s', 1, 'SP-282', 'Colar sem preço', 'Metal', 'Único', '', 0)$$,
+  (select v from lin_sp where k = 'v')), 'sem preço de venda', 'linum 2.82: malinha/reserva com peça sem preço é recusada');
+select pg_temp.erro2(format($$insert into lin_troca_itens (troca_id, tipo, variante_id, referencia, descricao, cor, tamanho, edicao, quantidade, valor_unitario, valor_total) values (999999, 'nova', '%s', 'SP-282', 'Colar sem preço', 'Metal', 'Único', '', 1, 0, 0)$$,
+  (select v from lin_sp where k = 'v')), 'sem preço de venda', 'linum 2.82: peça nova da troca sem preço é recusada');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
 reset role;
