@@ -54,6 +54,7 @@ label{display:block;font-size:11.5px;font-weight:700;text-transform:uppercase;le
 .eq.crit{border-left-color:var(--crit)}.eq.warn{border-left-color:var(--warn)}.eq.mut{border-left-color:var(--ink-faint)}
 .eq h3{margin:0 0 4px;font-size:15px;display:flex;justify-content:space-between;gap:6px}
 .lk{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-top:1px dashed var(--border)}
+.eq .alerta{margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--warn-bg);color:var(--warn);font-size:13px;font-weight:600}
 .tw{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
 th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--border);vertical-align:top}
@@ -119,7 +120,7 @@ function msg(tipo, texto) { const m = $("msg"); m.className = "msg " + tipo; m.t
 function limparMsg() { $("msg").className = "msg oculto"; }
 
 const ST = { ok: ["No ar", "t-ok"], instavel: ["Instável", "t-warn"], caido: ["Caído", "t-crit"], sem_dados: ["Sem dados", "t-mut"] };
-let ADMIN = false, LOCAIS = [], EQUIPS = [], LINKS = [], QUEDAS = [], VISTA = "painel", SEL = null, AMOSTRAS = [], REL = { local: "", mes: "" };
+let ADMIN = false, LOCAIS = [], EQUIPS = [], LINKS = [], QUEDAS = [], EVENTOS = [], VISTA = "painel", SEL = null, AMOSTRAS = [], REL = { local: "", mes: "" };
 const EQUIP_COLS = "id, local_id, nome, modelo, intervalo_seg, ativo, token_fim, token_em, ros_versao, uptime, cpu, ultimo_contato, sem_contato_desde, criado_em";
 
 async function iniciar() {
@@ -138,13 +139,14 @@ async function iniciar() {
 }
 async function carregar() {
   const desde30 = new Date(Date.now() - 31 * 864e5).toISOString();
-  const [l, e, k, q] = await Promise.all([
+  const [l, e, k, q, v] = await Promise.all([
     sb.from("mon_locais").select("*").order("nome"),
     sb.from("mon_equipamentos").select(EQUIP_COLS).order("nome"),
     sb.from("mon_links").select("*").order("ordem").order("chave"),
     sb.from("mon_quedas").select("*").or(`fim.is.null,fim.gte.${desde30}`).order("inicio", { ascending: false }).limit(500),
+    sb.from("mon_eventos").select("id, equipamento_id, tipo, detalhe, em, repetido, aviso_em").gte("em", desde30).order("em", { ascending: false }).limit(500),
   ]);
-  LOCAIS = checar(l); EQUIPS = checar(e); LINKS = checar(k);
+  LOCAIS = checar(l); EQUIPS = checar(e); LINKS = checar(k); EVENTOS = checar(v);
   // link com "Monitorar: Não" (ex.: backup que não existe) some também do histórico de quedas
   QUEDAS = checar(q).filter(x => x.tipo !== "link" || LINKS.some(lk => lk.id === x.link_id && lk.ativo));
   if (SEL) await carregarAmostras(SEL);
@@ -176,6 +178,20 @@ function linhaLink(l) {
     <span style="text-align:right">${tag(s[0], s[1])}<br><span class="mut">${l.status === "caido" ? "há " + desde(l.status_desde) : [l.ultimo_rtt != null ? Number(l.ultimo_rtt).toLocaleString("pt-BR") + " ms" : "", l.ultima_perda > 0 ? Number(l.ultima_perda).toLocaleString("pt-BR") + "% perda" : ""].filter(Boolean).join(" · ")}</span></span></div>`;
 }
 
+// alertas da rede mandados pelo roteador (servidor DHCP desconhecido, loop)
+const ALERTA = { dhcp_clandestino: ["Servidor DHCP desconhecido", "MAC"], loop: ["Loop na rede", ""] };
+const alertaNome = t => (ALERTA[t] || [t])[0];
+const recentes = (eid, h) => EVENTOS.filter(x => x.equipamento_id === eid && Date.now() - new Date(x.em) < h * 36e5);
+function tabAlertas(vs, comLocal) {
+  if (!vs.length) return '<p class="mut">Nenhum alerta.</p>';
+  return `<div class="tw"><table><tr>${comLocal ? "<th>Local · equipamento</th>" : ""}<th>Quando</th><th>Alerta</th><th>Detalhe</th><th>E-mail</th></tr>${vs.map(x => {
+    const e = EQUIPS.find(q => q.id === x.equipamento_id) || {}, rot = (ALERTA[x.tipo] || ["", ""])[1];
+    return `<tr>${comLocal ? `<td><b>${esc(local(e.local_id).nome)}</b><div class="mut">${esc(e.nome)}</div></td>` : ""}<td>${dataHora(x.em)}</td>
+      <td>${esc(alertaNome(x.tipo))}</td><td>${x.detalhe ? (rot ? esc(rot) + " " : "") + "<code>" + esc(x.detalhe) + "</code>" : '<span class="mut">—</span>'}</td>
+      <td>${x.repetido ? '<span class="mut">repetição (sem e-mail)</span>' : x.aviso_em ? tag("enviado", "t-ok") : '<span class="mut">pendente</span>'}</td></tr>`;
+  }).join("")}</table></div>`;
+}
+
 // ---------------------------------------------------------------- telas
 function render() {
   document.querySelectorAll(".barra .aba").forEach(b => b.classList.toggle("on", b.dataset.v === VISTA));
@@ -192,7 +208,8 @@ function vPainel() {
     <div class="kpi crit"><small>Com problema agora</small><b>${sits.filter(s => s[1] === "crit").length}</b></div>
     <div class="kpi warn"><small>Instáveis</small><b>${sits.filter(s => s[1] === "warn").length}</b></div>
     <div class="kpi"><small>Quedas em aberto</small><b>${abertas}</b></div>
-    <div class="kpi"><small>Quedas de link em 30 dias</small><b>${q30}</b></div></div>
+    <div class="kpi"><small>Quedas de link em 30 dias</small><b>${q30}</b></div>
+    <div class="kpi ${EVENTOS.some(x => Date.now() - new Date(x.em) < 864e5) ? "warn" : ""}"><small>Alertas da rede em 24 h</small><b>${EVENTOS.filter(x => Date.now() - new Date(x.em) < 864e5).length}</b></div></div>
   ${barraAgrupar()}${grupos(at).map(([k, nome, es]) => {
     const st = es.map(situacao), fechado = AGRUPAR !== "nenhum" && FECHADOS.has(AGRUPAR + ":" + k);
     const resumo = AGRUPAR === "nenhum" ? "" : `<button type="button" class="grupo${fechado ? " fechado" : ""}" data-grupo="${esc(k)}"><span class="seta">▾</span>${esc(nome)}
@@ -223,7 +240,9 @@ function cartaoEquip(e) {
   const s = situacao(e), lo = local(e.local_id);
   return `<div class="eq ${s[1]}" data-equip="${e.id}"><h3>${esc(e.nome)}${tag(s[0], s[2])}</h3>
     <div class="mut">${[AGRUPAR === "local" ? "" : esc(lo.nome), esc(e.modelo), e.ultimo_contato ? "último envio " + (Date.now() - new Date(e.ultimo_contato) < 150000 ? "agora" : "há " + desde(e.ultimo_contato)) : ""].filter(Boolean).join(" · ")}</div>
-    ${linksDe(e.id).map(linhaLink).join("") || '<div class="mut" style="margin-top:6px">Nenhum link monitorado.</div>'}</div>`;
+    ${linksDe(e.id).map(linhaLink).join("") || '<div class="mut" style="margin-top:6px">Nenhum link monitorado.</div>'}
+    ${[...new Set(recentes(e.id, 24).map(x => x.tipo))].map(t => { const u = recentes(e.id, 24).find(x => x.tipo === t);
+      return `<div class="alerta">⚠ ${esc(alertaNome(t))} <span class="mut">· há ${desde(u.em)}</span></div>`; }).join("")}</div>`;
 }
 function grafico(l) {
   const a = AMOSTRAS.filter(x => x.link_id === l.id);
@@ -247,7 +266,8 @@ function vEquip(e) {
       <div class="kpi"><small>Perda agora</small><b>${l.ultima_perda != null ? Number(l.ultima_perda).toLocaleString("pt-BR") + "%" : "—"}</b></div>
       <div class="kpi"><small>Situação desde</small><b style="font-size:16px">${dataHora(l.status_desde)}</b></div></div>
     <div class="mut">Latência — últimas 24 h</div>${grafico(l)}</div>`).join("")}
-  <div class="card"><h2>Quedas (30 dias)</h2>${tabQuedas(qs, false)}</div>`;
+  <div class="card"><h2>Quedas (30 dias)</h2>${tabQuedas(qs, false)}</div>
+  <div class="card"><h2>Alertas da rede (30 dias)</h2>${tabAlertas(EVENTOS.filter(x => x.equipamento_id === e.id), false)}</div>`;
 }
 function tabQuedas(qs, comLocal) {
   if (!qs.length) return '<p class="mut">Nenhuma queda.</p>';
@@ -264,7 +284,10 @@ let FQ = "";
 function vQuedas() {
   let qs = QUEDAS; if (FQ) qs = qs.filter(q => (EQUIPS.find(e => e.id === q.equipamento_id) || {}).local_id === FQ);
   return `<div class="card"><h2>Histórico de quedas — 30 dias<span class="dir"><select id="fLocal" style="width:auto"><option value="">Todos os locais</option>${LOCAIS.map(l => `<option value="${l.id}" ${l.id === FQ ? "selected" : ""}>${esc(l.nome)}</option>`).join("")}</select></span></h2>
-    <p class="mut">"Sem contato" = o roteador parou de mandar (sem energia, sem nenhum link ou script parado). Não conta como link caído, porque não dá para saber o estado dos links nesse período.</p>${tabQuedas(qs, true)}</div>`;
+    <p class="mut">"Sem contato" = o roteador parou de mandar (sem energia, sem nenhum link ou script parado). Não conta como link caído, porque não dá para saber o estado dos links nesse período.</p>${tabQuedas(qs, true)}</div>
+  <div class="card"><h2>Alertas da rede — 30 dias</h2>
+    <p class="mut">Avisos que o próprio roteador manda. <b>Servidor DHCP desconhecido</b> = algum aparelho está entregando endereços na rede no lugar do roteador (quase sempre um roteador Wi-Fi ligado pela porta errada); procure o MAC na tabela do switch. Enquanto o problema continua, o roteador repete o alerta: um e-mail sai a cada 6 horas, as outras repetições ficam só aqui.</p>
+    ${tabAlertas(FQ ? EVENTOS.filter(x => (EQUIPS.find(e => e.id === x.equipamento_id) || {}).local_id === FQ) : EVENTOS, true)}</div>`;
 }
 
 // ---------------------------------------------------------------- relatório
@@ -326,7 +349,7 @@ async function carregarAvisos() {
       sb.from("email_envios").select("em, para, assunto, ok, erro").eq("tipo", "monitor_aviso").order("em", { ascending: false }).limit(10).then(checar)]);
     DESTINOS = d;
     card.innerHTML = `<h2>Avisos por e-mail<span class="dir"><button class="bt pri" data-acao="novoDestino">+ Quem recebe</button></span></h2>
-      <p class="mut">E-mail quando um link cai ou o roteador fica sem contato por <b>5 minutos ou mais</b>, e outro quando volta. Quedas mais curtas ficam só no painel. Sai pela caixa nao-responda@nervia.com.br.</p>
+      <p class="mut">E-mail quando um link cai ou o roteador fica sem contato por <b>5 minutos ou mais</b>, e outro quando volta. Quedas mais curtas ficam só no painel. Também na hora em que o roteador manda um <b>alerta da rede</b> (ex.: servidor DHCP desconhecido; repetido, no máximo um e-mail a cada 6 horas). Sai pela caixa nao-responda@nervia.com.br.</p>
       <div class="tw"><table><tr><th>E-mail</th><th>Local</th><th></th></tr>${DESTINOS.map(x => `<tr><td>${esc(x.email)}</td><td>${x.local_id ? esc(local(x.local_id).nome) : "<b>Todos os locais</b>"}</td>
         <td><button class="lnk" data-acao="tiraDestino" data-id="${x.id}">retirar</button></td></tr>`).join("") || '<tr><td colspan="3" class="mut">Ninguém recebe aviso ainda.</td></tr>'}</table></div>
       <h3 style="margin-top:14px">Últimos avisos enviados</h3>
@@ -394,6 +417,22 @@ ${rotas}
 /system scheduler remove [find name="nervia-monitor"]
 /system scheduler add name="nervia-monitor" interval=1m on-event="/system script run nervia-monitor" policy=read,write,test start-time=startup
 /system script run nervia-monitor
+#
+# PASSO 3 (opcional) - alerta de servidor DHCP desconhecido na rede: o roteador avisa a Nervia, que manda
+# e-mail para quem recebe os avisos. Precisa de um alerta em IP > DHCP Server > Alerts na interface da rede
+# (com o MAC do próprio roteador em Valid Servers). Cole estas linhas e, por último, ligue o alerta ao script:
+/system script remove [find name="nervia-alerta-dhcp"]
+/system script add name="nervia-alerta-dhcp" policy=read,write,test source={
+:local token "${token}"
+:local url "${CFG.SUPABASE_URL}/rest/v1/rpc/mon_evento"
+:local chave "${CFG.SUPABASE_ANON_KEY}"
+:local macs ""
+:foreach a in=[/ip dhcp-server alert find] do={ :set macs ($macs . [:tostr [/ip dhcp-server alert get $a unknown-server]] . " ") }
+:log warning ("nervia-alerta-dhcp: servidor DHCP desconhecido " . $macs)
+:local corpo ("{\\"p_token\\":\\"" . $token . "\\",\\"p_dados\\":{\\"tipo\\":\\"dhcp_clandestino\\",\\"detalhe\\":\\"" . $macs . "\\"}}")
+:do { /tool fetch url=$url http-method=post http-header-field=("apikey:" . $chave . ",Content-Type:application/json") http-data=$corpo output=none } on-error={ :log warning "nervia-alerta-dhcp: envio falhou" }
+}
+# /ip dhcp-server alert set [find] on-alert="/system script run nervia-alerta-dhcp"
 `;
 }
 

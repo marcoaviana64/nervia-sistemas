@@ -42,6 +42,7 @@
   <table>
     <tr><td>Quedas · Todos os locais</td><td>Histórico de 30 dias, filtrável por local.</td></tr>
     <tr><td>Equipamento sem contato</td><td>O roteador parou de mandar: sem energia, sem nenhum link ou script parado. Não conta como link caído.</td></tr>
+    <tr><td>Alertas da rede</td><td>Avisos do próprio roteador (ex.: servidor DHCP desconhecido, com o MAC). Aparecem no cartão do roteador (24 h), no detalhe e na aba Quedas (30 dias). "repetição (sem e-mail)" = o mesmo alerta de novo antes de 6 h.</td></tr>
     <tr><td>Relatório mensal · local · mês</td><td>Escolha o local e o mês (últimos 12).</td></tr>
     <tr><td>Disponibilidade · meta do contrato</td><td>Percentual do mês com o link no ar, comparado à meta (SLA) do contrato. Vermelho = abaixo da meta.</td></tr>
     <tr><td>Quedas · Tempo fora do ar · Maior queda · Latência média</td><td>Números do mês por link.</td></tr>
@@ -54,7 +55,7 @@
     <tr><td>+ Novo local · editar</td><td>Local (endereço do cliente) e nome do cliente.</td></tr>
     <tr><td>quem vê</td><td>Logins do cliente que veem o local. O login também precisa do app liberado em Administração → Logins.</td></tr>
     <tr><td>+ Novo equipamento · editar</td><td>Nome, modelo, local e se está ativo.</td></tr>
-    <tr><td>gerar script</td><td>Cria o token do roteador e o script para colar no Terminal. Gerar de novo troca o token.</td></tr>
+    <tr><td>gerar script</td><td>Cria o token do roteador e o script para colar no Terminal. Gerar de novo troca o token. O passo 3 (opcional) instala o alerta de servidor DHCP desconhecido.</td></tr>
     <tr><td>Links (nome=host de teste)</td><td>Um por linha, só os links que existem no local (começa com "principal"; acrescente "backup=1.1.1.1" se houver). Host de teste diferente para cada link.</td></tr>
     <tr><td>Nome do link</td><td>Abre o cadastro: nome, operadora, contratado, host de teste, meta do contrato, latência de alerta, ordem, monitorar.</td></tr>
     <tr><td>Monitorar: Não</td><td>Para link que não existe ou foi desligado (ex.: backup que o local não tem): some do painel, das quedas e do relatório, e o que o roteador mandar dele é ignorado. Para o roteador parar de testar, gere o script de novo sem o link.</td></tr>
@@ -66,6 +67,7 @@
   <table>
     <tr><td>Medição</td><td>Feita pelo próprio roteador do local, a cada minuto, com 5 pings por link.</td></tr>
     <tr><td>Aviso de queda</td><td>Por e-mail, para quem está em "Avisos por e-mail": quando a queda (ou o "sem contato") passa de 5 minutos e quando volta. Quedas mais curtas ficam só no painel.</td></tr>
+    <tr><td>Aviso de alerta da rede</td><td>Por e-mail, na hora (até 2 min), para os mesmos destinatários. Repetido, no máximo um e-mail a cada 6 horas.</td></tr>
     <tr><td>Ajuda</td><td>WhatsApp (21) 96686-9374 · atendimento@nervia.com.br</td></tr>
   </table>
   <div class="rodape">Nervia Tecnologia · Cartão de referência do app Monitor de Links · atualizado em 04/11/2026</div>

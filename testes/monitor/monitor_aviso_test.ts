@@ -47,3 +47,28 @@ Deno.test("um e-mail por destinatário, com todos os avisos dele; texto escapado
   assertEquals(av[1].assunto, "Monitor de Links: 1 fora do ar, 1 voltou");
   assert(av[0].html.includes("Claro &lt;fibra&gt; (Claro)") && !av[0].html.includes("<fibra>"));
 });
+
+// ---------------------------------------------------------------- alertas da rede (Monitor 1.4)
+import { type Alerta } from "../../supabase/functions/monitor-aviso/index.ts";
+const alerta: Alerta = {
+  evento_id: 9, tipo: "dhcp_clandestino", detalhe: "C8:3A:35:31:D3:50", em: "2026-11-04T04:24:06Z", local_id: "L2",
+  local: "Multicenter ADM", cliente: "Multicenter Itaipu", equipamento: "RBAdm", emails: ["marco@nervia.com.br"],
+};
+
+Deno.test("alerta de DHCP desconhecido: assunto, MAC, horário e o que fazer", () => {
+  const [a] = montarAvisos([], AGORA, [alerta]);
+  assertEquals(a.assunto, "⚠️ Servidor DHCP desconhecido na rede — Multicenter ADM");
+  assert(a.html.includes("MAC do aparelho: <b>C8:3A:35:31:D3:50</b>"), "MAC");
+  assert(a.html.includes("às 01:24"), "horário de Brasília");
+  assert(a.html.includes("Multicenter ADM · Multicenter Itaipu · roteador RBAdm"));
+  assert(a.html.includes("porta WAN") && a.html.includes("a cada 6 horas"));
+  assert(!a.html.includes("passa de 5 minutos"), "sem a nota das quedas");
+  assertEquals(a.eventos.length + a.alertas.length, 1);
+});
+
+Deno.test("queda e alerta no mesmo e-mail; detalhe escapado", () => {
+  const av = montarAvisos([base], AGORA, [{ ...alerta, detalhe: "<x>", emails: ["marco@nervia.com.br", "ti@cliente.com"] }]);
+  assertEquals(av.map((a) => [a.para, a.eventos.length, a.alertas.length]), [["marco@nervia.com.br", 1, 1], ["ti@cliente.com", 0, 1]]);
+  assertEquals(av[0].assunto, "Monitor de Links: 1 fora do ar, 1 alerta da rede");
+  assert(av[0].html.includes("&lt;x&gt;") && !av[0].html.includes("<x>"));
+});
