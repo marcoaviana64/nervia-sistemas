@@ -193,7 +193,7 @@ function gerRede() {
 // 3 blocos lado a lado com tracejado fino entre as colunas (2.91; a 2.90 tinha os dias nas colunas e o Marco preferiu assim).
 // O Pix mensal da maquininha (chave pix|AAAA-MM, lançado no último dia do mês) não entra nos dias: aparece à parte.
 const gvEhPixMes = r => String(r.chave || "").startsWith("pix|");
-function gvPorDiaHtml() {
+function gvPorDiaDados() {
   const meses = [...new Set(GERV.rede.map(r => r.data.slice(0, 7)))].sort().reverse();
   if (!FGV.mesDia || !meses.includes(FGV.mesDia)) FGV.mesDia = (FGV.ano && FGV.mes && meses.includes(FGV.ano + "-" + FGV.mes)) ? FGV.ano + "-" + FGV.mes : meses[0] || hoje().slice(0, 7);
   const m = FGV.mesDia, [y, mm] = m.split("-").map(Number);
@@ -203,20 +203,57 @@ function gvPorDiaHtml() {
   const dias = [];
   for (let d = 1; d <= new Date(y, mm, 0).getDate(); d++) { const k = m + "-" + String(d).padStart(2, "0"); if (k > ult && !pd[k]) break; dias.push(k); }
   const tot = Object.values(pd).reduce((a, x) => ({ b: a.b + x.b, t: a.t + x.t, l: a.l + x.l }), { b: 0, t: 0, l: 0 });
-  const pix = ls.filter(gvEhPixMes);
-  const v = x => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pix = ls.filter(gvEhPixMes).reduce((a, r) => a + Number(r.bruto), 0);
   const col = Math.max(8, Math.ceil(dias.length / 3)), blocos = [0, 1, 2].map(i => dias.slice(i * col, (i + 1) * col)).filter(x => x.length);
-  const tab = ds => `<table class="gvpd"><thead><tr><th>Dia</th><th class="num">Venda</th><th class="num">Desconto Rede</th><th class="num">Líquido</th></tr></thead><tbody>
-    ${ds.map(k => { const x = pd[k]; return `<tr${x ? "" : ' class="mut"'}><td>${k.slice(8)} <span class="mut">${GV_DIAS[gvDia(k)].slice(0, 3).toLowerCase()}</span></td><td class="num">${x ? v(x.b) : "—"}</td><td class="num${x ? " gneg" : ""}">${x ? v(x.t) : "—"}</td><td class="num">${x ? v(x.l) : "—"}</td></tr>`; }).join("")}</tbody></table>`;
+  return { meses, m, pd, tot, pix, blocos, nomeMes: GER_MESES[mm - 1] + " de " + y };
+}
+const gvV = x => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const gvPdTab = (ds, pd) => `<table class="gvpd"><thead><tr><th>Dia</th><th class="num">Venda</th><th class="num">Desconto Rede</th><th class="num">Líquido</th></tr></thead><tbody>
+    ${ds.map(k => { const x = pd[k]; return `<tr${x ? "" : ' class="mut"'}><td>${k.slice(8)} <span class="mut">${GV_DIAS[gvDia(k)].slice(0, 3).toLowerCase()}</span></td><td class="num">${x ? gvV(x.b) : "—"}</td><td class="num${x ? " gneg" : ""}">${x ? gvV(x.t) : "—"}</td><td class="num">${x ? gvV(x.l) : "—"}</td></tr>`; }).join("")}</tbody></table>`;
+function gvPorDiaHtml() {
+  const D = gvPorDiaDados();
   return `<div class="card" id="gvpordia"><div class="cabtela"><h2>Vendas por dia${FGV.loja ? ` <span class="mut">· ${esc(FGV.loja)}</span>` : ""}</h2><span style="display:flex;gap:8px;align-items:center">
-      <select id="gvpdmes" aria-label="Mês das vendas por dia" style="width:auto">${meses.map(x => `<option value="${x}" ${x === m ? "selected" : ""}>${GER_MESES[Number(x.slice(5)) - 1]} de ${x.slice(0, 4)}</option>`).join("")}</select>
-      <button type="button" class="bt noprint" id="gvpdcsv">CSV</button></span></div>
-    <div class="gvpdb">${blocos.map(tab).join("") || '<div class="mut">Sem vendas no mês.</div>'}</div>
-    <div style="margin-top:8px"><b>Total do mês:</b> venda ${brl(tot.b)} · desconto Rede ${brl(tot.t)} · líquido ${brl(tot.l)}</div>
-    <div class="mut">Valores em R$. Desconto Rede = taxas da maquininha (MDR + recebimento antecipado).${pix.length ? ` Pix da maquininha do mês (entra por mês, fora dos dias): ${brl(pix.reduce((a, r) => a + Number(r.bruto), 0))}.` : ""}</div></div>`;
+      <select id="gvpdmes" aria-label="Mês das vendas por dia" style="width:auto">${D.meses.map(x => `<option value="${x}" ${x === D.m ? "selected" : ""}>${GER_MESES[Number(x.slice(5)) - 1]} de ${x.slice(0, 4)}</option>`).join("")}</select>
+      <button type="button" class="bt noprint" id="gvpdimp">Imprimir</button><button type="button" class="bt noprint" id="gvpdcsv">CSV</button></span></div>
+    <div class="gvpdb">${D.blocos.map(ds => gvPdTab(ds, D.pd)).join("") || '<div class="mut">Sem vendas no mês.</div>'}</div>
+    <div style="margin-top:8px"><b>Total do mês:</b> venda ${brl(D.tot.b)} · desconto Rede ${brl(D.tot.t)} · líquido ${brl(D.tot.l)}</div>
+    <div class="mut">Valores em R$. Desconto Rede = taxas da maquininha (MDR + recebimento antecipado).${D.pix ? ` Pix da maquininha do mês (entra por mês, fora dos dias): ${brl(D.pix)}.` : ""}</div></div>`;
+}
+// 2.92: folha para a conferência (A4 deitada): cabeçalho, o quadro do mês e um rodapé com espaço para a Gorette lançar à mão
+// as outras vendas (dinheiro, Pix direto…) e chegar ao total do mês.
+function gvPorDiaImprimir() {
+  const D = gvPorDiaDados();
+  const w = window.open("", "_blank"); if (!w) return msg("err", "O navegador bloqueou a janela de impressão.");
+  const lin = (rot, val) => `<tr><td>${rot}</td><td class="num">${val ? "R$ " + gvV(val) : ""}</td></tr>`;
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Vendas por dia — ${D.nomeMes} — Linum</title>
+    <style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font:11px system-ui,sans-serif;margin:0;color:#111}
+    .cab{display:flex;border:1px solid #444;align-items:stretch}.cab .emp{flex:2;padding:6px 10px}.cab .emp b{font-size:20px;letter-spacing:2px}
+    .cab .doc{flex:1.4;border-left:1px solid #444;padding:6px 10px;text-align:center}.cab .doc b{font-size:15px;display:block}.mut{color:#666}
+    .blocos{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px;align-items:start;margin-top:8px}
+    table{width:100%;border-collapse:collapse}th,td{padding:2.5px 5px;border-bottom:1px solid #ccc;white-space:nowrap}th{font-size:9px;text-transform:uppercase;color:#333;text-align:left;font-weight:600;border-bottom:1px solid #444}
+    td+td,th+th{border-left:1px dashed #999}.num{text-align:right}.gneg{color:#a11}tr.mut td{color:#999}
+    .tot{margin-top:6px;font-size:12px}
+    .rod{display:flex;gap:14px;margin-top:10px}.rod>div{border:1px solid #444;padding:6px 10px}.rod h3{margin:0 0 4px;font-size:10px;text-transform:uppercase;letter-spacing:.3px}
+    .contas{flex:1.1}.contas td{height:28px;border-bottom:1px solid #999}.contas td:first-child{width:55%}.contas tr.fim td{font-weight:700;border-bottom:2px solid #444}
+    .obs{flex:1}.obs .l{height:28px;border-bottom:1px solid #999}.ass{display:flex;gap:20px;margin-top:16px}.ass div{flex:1;border-top:1px solid #444;padding-top:2px;text-align:center;font-size:9px}</style></head><body>
+    <div class="cab"><div class="emp"><b>LINUM</b><div>Roupas de Linho · ${esc(FGV.loja || "todas as lojas")}</div></div>
+      <div class="doc"><span class="mut">VENDAS POR DIA — MAQUININHA REDE</span><b>${D.nomeMes}</b><span class="mut">Impresso em ${dataBR(hoje())} · ${esc(gvUltima())}</span></div></div>
+    <div class="blocos">${D.blocos.map(ds => gvPdTab(ds, D.pd)).join("")}</div>
+    <div class="tot"><b>Total da maquininha no mês:</b> venda R$ ${gvV(D.tot.b)} · desconto Rede R$ ${gvV(D.tot.t)} · líquido R$ ${gvV(D.tot.l)}</div>
+    <div class="rod">
+      <div class="contas"><h3>Outras vendas do mês (preencher)</h3><table><tbody>
+        ${lin("Vendas na maquininha Rede (cartão)", D.tot.b)}${D.pix ? lin("Pix da maquininha", D.pix) : lin("Pix da maquininha", 0)}
+        ${lin("Pix direto na conta", 0)}${lin("Dinheiro", 0)}${lin("Outras:", 0)}${lin("Outras:", 0)}
+        <tr class="fim"><td>TOTAL DE VENDAS DO MÊS</td><td class="num"></td></tr></tbody></table></div>
+      <div class="obs"><h3>Observações</h3><div class="l"></div><div class="l"></div><div class="l"></div><div class="l"></div><div class="l"></div>
+        <div class="ass"><div>Conferido por</div><div>Data</div></div></div>
+    </div>
+    <script>window.onload = () => { window.focus(); window.print(); };<\/script></body></html>`);
+  w.document.close();
 }
 function gvPorDiaLigar() {
   if (!$("gvpdmes")) return;
+  $("gvpdimp").onclick = gvPorDiaImprimir;
   $("gvpdmes").onchange = e => { FGV.mesDia = e.target.value; const c = $("gvpordia"); c.outerHTML = gvPorDiaHtml(); gvPorDiaLigar(); };
   $("gvpdcsv").onclick = () => {
     const m = FGV.mesDia, pd = {};

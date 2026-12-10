@@ -150,6 +150,14 @@ const brl = t => t.replace(/\s/g, ' ');
     pd = (await pg.locator('#gvpordia').innerText()).replace(/\s+/g, ' ');
     ok(pd.includes('10 dom 1.500,00 45,00 1.455,00') && pd.includes('09 sáb — — —') && await pg.locator('#gvpordia table.gvpd').count() === 3, 'por dia: maio em 3 blocos, dias sem venda com —');
     await print(pg, 'gv_por_dia');
+    const [pop] = await Promise.all([pg.waitForEvent('popup'), pg.click('#gvpdimp')]);
+    await pop.waitForLoadState();
+    const fl = (await pop.locator('body').innerText()).replace(/\s+/g, ' ');
+    ok(fl.includes('Maio de 2026') && fl.includes('10 dom 1.500,00 45,00 1.455,00') && fl.includes('Vendas na maquininha Rede (cartão) R$ 1.500,00')
+      && fl.includes('Dinheiro') && fl.includes('Pix direto na conta') && fl.includes('TOTAL DE VENDAS DO MÊS') && fl.includes('Conferido por'), 'imprimir: só o quadro, com cabeçalho e rodapé para lançar outras vendas');
+    if (SAIDA) { await pop.pdf({ path: path.join(SAIDA, 'gv_por_dia.pdf'), format: 'A4', landscape: true, preferCSSPageSize: true, printBackground: true });
+      await pop.screenshot({ path: path.join(SAIDA, 'gv_por_dia_folha.png'), fullPage: true }); }
+    await pop.close();
     const [dd] = await Promise.all([pg.waitForEvent('download'), pg.click('#gvpdcsv')]);
     ok(dd.suggestedFilename() === 'linum-vendas-rede-por-dia-2026-05.csv' && fs.readFileSync(await dd.path(), 'utf8').includes('"10/05/2026";"2";"1500,00";"45,00";"1455,00"'), 'por dia: CSV do mês');
     // importar CSV
