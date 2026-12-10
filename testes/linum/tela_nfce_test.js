@@ -344,7 +344,7 @@ async function abrirBoleta(pg, id) {
       S.cfg2 = Object.assign({}, S.cfg, { id: 2, nome: 'Linum Gávea (MEI)', cnpj: '65353004000107', crt: '4', cfop: '5102', serie: 1, ie: '99999999' }); });
     await abrirBoleta(pg, 6);
     ok(await pg.locator('#nfemit').count() === 1 && await pg.locator('#nfemit').inputValue() === '1'
-      && (await pg.locator('#nfemit option').allInnerTexts()).some(t => t.includes('Gávea') && t.includes('65.353.004/0001-07')), '2.94: "Emitir por" vem em Linum Ipanema e oferece a Gávea com o CNPJ');
+      && (await pg.locator('#nfemit option').allInnerTexts()).some(t => t.includes('Gávea') && t.includes('65.353.04/0001-07')), '2.94: "Emitir por" vem em Linum Ipanema e oferece a Gávea com o CNPJ');
     await pg.selectOption('#nfemit', '2'); await pg.waitForTimeout(300);
     ok(await pg.locator('#nfemit').inputValue() === '2', '2.94: troca para a Gávea');
     msg = ''; pg.removeAllListeners('dialog');   // o "once" do teste anterior (com CPF) não chegou a ser usado
@@ -371,6 +371,14 @@ async function abrirBoleta(pg, id) {
       '2.97: com nota de teste da Ipanema, "Emitir por" aparece (sem o botão de emitir pela Ipanema)');
     await pg.selectOption('#nfemit', '2'); await pg.waitForTimeout(300);
     ok(await pg.locator('#nfemitir').count() === 1 && (await pg.locator('#vnfce').innerText()).includes('produção'), '2.97: trocando para a Gávea (produção) aparece Emitir NFC-e');
+    // 3.0: com nota válida (produção) pela Gávea, a venda não emite mais nada, nem teste
+    for (const i of ['dlg2', 'dlg']) await pg.evaluate(i => { const d = document.getElementById(i); if (d.open) d.close(); }, i);
+    await pg.evaluate(() => window.__S.nfce.push({ id: 900, venda_id: 7, emitente: 2, ambiente: 1, serie: 1, numero: 1, criado_em: new Date().toISOString(), valor: 100, chave: '33261265353004000107650010000000011000000019', situacao: 'autorizada', protocolo: '233262960059431' }));
+    await abrirBoleta(pg, 7);
+    { const t = await pg.locator('#vnfce').innerText();
+      ok(await pg.locator('#nfemit').count() === 0 && await pg.locator('#nfemitir').count() === 0 && t.includes('já tem nota fiscal válida pela Linum Gávea') && t.includes('cancele essa antes') && t.includes('produção'),
+        '3.0: com nota válida pela Gávea, sem "Emitir por" nem Emitir NFC-e (nem teste)'); }
+    await pg.evaluate(() => { const S = window.__S; S.nfce = S.nfce.filter(n => n.id !== 900); });
     // 2.96: aba Notas fiscais (só a Dona/admin)
     for (const i of ['dlg2', 'dlg']) await pg.evaluate(i => { const d = document.getElementById(i); if (d.open) d.close(); }, i);
     await pg.click('.barra .grupo[data-g="vendas"]'); await pg.waitForTimeout(150);

@@ -3322,7 +3322,7 @@ select pg_temp.erro2($$select ctr_baixa(jsonb_build_object('id', (select id from
   'explique a diferença', 'contratos: baixa com diferença exige observação');
 select ctr_baixa(jsonb_build_object('id', (select id from ctr_cobrancas where competencia = '2026/01' and contrato_id = (select v from ctr_t where k = 'k1')), 'pago_em', '2026-01-26', 'valor_pago', 3600));
 select pg_temp.ok((select situacao = 'paga' and imposto_pct = 16.5 and imposto = 594 and liquido = 3006 from ctr_cobrancas_v where competencia = '2026/01' and cliente = 'Park Lagos'),
-  'contratos: paga no prazo; imposto 16,5% (R$ 594) e líquido (R$ 3.006)');
+  'contratos: paga no prazo; imposto 16,5% (R$ 594) e líquido (R$ 3.06)');
 select ctr_imposto_salvar(current_setting('ctr.nervia')::bigint, '2026-02-01', 16);
 select ctr_baixa(jsonb_build_object('id', (select id from ctr_cobrancas where competencia = '2026/02' and contrato_id = (select v from ctr_t where k = 'k1')), 'pago_em', '2026-03-02', 'valor_pago', 3525.6, 'obs', 'retenção'));
 select pg_temp.ok((select situacao = 'diferenca' and imposto_pct = 16 from ctr_cobrancas_v where competencia = '2026/02' and cliente = 'Park Lagos'), 'contratos: diferença e alíquota pela data');
@@ -5143,6 +5143,11 @@ insert into nfaut298 select id from lin_nfce where not exists (select 1 from nfa
 update lin_nfce set situacao = 'autorizada' where id = (select id from nfaut298) and situacao <> 'autorizada';
 select pg_temp.erro2($$select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000d', (select id from nfaut298), '{"situacao":"cancelada","protocolo":"1","motivo":"teste de cancelamento do estoque"}'::jsonb)$$,
   'Somente o Dono cancela', 'nfce 2.98: Estoque não cancela (segunda trava no banco)');
+-- 3.0: venda com nota válida em produção não emite mais nada (nem teste) até cancelar
+update lin_nfce set ambiente = 1 where id = (select id from nfaut298);
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda_id from lin_nfce where id = (select id from nfaut298)), '', '', '', 1::smallint)$$,
+  'já tem NFC-e válida (produção)', 'nfce 3.0: venda com nota em produção não emite nem nota de teste');
+update lin_nfce set ambiente = 2 where id = (select id from nfaut298);
 grant select on nfaut298, v294 to authenticated;
 set role authenticated;
 select pg_temp.como('00000000-0000-0000-0000-00000000000d');
