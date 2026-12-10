@@ -28,7 +28,9 @@ const venda = (id, vend, pags) => ({ id, data: hoje, loja_id: 'l-ipa', vendedora
 const FALSO = `(() => {
   const S = window.__S = { D: ${JSON.stringify(DADOS)}, rpc: [],
     vendas: [${JSON.stringify(venda(5, 'u-vendedora', [{ forma: 'pix', valor: 49 }, { forma: 'credito', valor: 800, parcelas: 2, cv: '' }]))},
-             ${JSON.stringify(venda(6, 'u-vendedora', [{ forma: 'debito', valor: 849, parcelas: 1, cv: '189435334' }]))}],
+             ${JSON.stringify(venda(6, 'u-vendedora', [{ forma: 'debito', valor: 849, parcelas: 1, cv: '189435334' }]))},
+             ${JSON.stringify({ ...venda(7, 'u-outra', [{ forma: 'credito', valor: 1919, parcelas: 4, cv: '193972264' }, { forma: 'credito_loja', valor: 889, parcelas: 1 }]),
+               valor_bruto: 2818, valor_itens: 2818, desconto: 10, valor_total: 2808, credito_usado: 889, valor_nf: 1919 })}],
     itens: [5, 6].map(v => ({ id: v * 10, venda_id: v, variante_id: 'v1', quantidade: 1, referencia: 'A25', descricao: 'Vestido Artesanal', cor: 'Natural', tamanho: 'G', edicao: '',
       preco_tabela: 849, desconto_pct: 0, valor_unitario: 849, valor_total: 849 })),
     cli: [] };
@@ -149,7 +151,15 @@ async function nova(pg) {
 
     // Dono: boleta antiga (data de ontem) pode ir sem CV
     const d = await pagina(ctx, 'dono');
-    await vendas(d.pg); await nova(d.pg);
+    await vendas(d.pg);
+    // 2.83: venda paga em parte com crédito de troca conta só o que entrou (2.808 − 889 = 1.919)
+    ok((await d.pg.locator('.vrow[data-v="7"] td.num').innerText()).includes('1.919,00'), '2.83: lista mostra o valor pago sem o crédito (R$ 1.919)');
+    ok((await d.pg.locator('.kpis').innerText()).includes('3.617,00'), '2.83: Total vendido não soma o crédito duas vezes');
+    await d.pg.click('.vrow[data-v="7"]'); await d.pg.waitForSelector('#dlg[open]');
+    const bol = (await d.pg.locator('#dlgf').innerText()).replace(/\s+/g, ' ');
+    ok(bol.includes('Total da venda') && bol.includes('2.808,00') && bol.includes('− R$ 889,00') && bol.includes('Valor pago R$ 1.919,00'), '2.83: boleta com total, crédito usado e valor pago');
+    await d.pg.evaluate(() => document.getElementById('dlg').close());
+    await nova(d.pg);
     await d.pg.fill('#nvdata', ontem); await d.pg.dispatchEvent('#nvdata', 'change');
     await d.pg.click('#nvok'); await d.pg.waitForTimeout(500);
     const r3 = await ultimaRpc(d.pg, 'lin_venda_registrar');

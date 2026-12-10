@@ -124,6 +124,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["2.83", "Venda paga em parte com o crédito de uma troca: a lista de vendas, os totais, o ticket médio, as comissões, a tela inicial e as compras da cliente contam só o que a cliente pagou de novo. Antes o valor do crédito era somado duas vezes (na venda original e na nova). A boleta mostra o total da venda, o crédito usado e o valor pago."],
     ["2.82", "Peça sem preço de venda não pode ser vendida: ela aparece na busca da venda como “sem preço — não vende” e também não entra em malinha, reserva ou troca. A Dona cadastra o preço em Produtos (ou pela ficha de custo) e a peça volta a vender."],
     ["2.81", "Estoque: cor/tamanho desativado não entra nas contas, e um aviso mostra quantas peças ainda estão nele (Dona e Estoque). Em Ver peças desativadas dá para dar saída com o motivo (a cor/tamanho continua desativada) ou reativar. Desativar uma cor/tamanho que tem peça pede confirmação."],
     ["2.80", "Nota fiscal (NFC-e) de venda com crédito de troca/devolução: paga inteira com o crédito, não se emite nota (ela já saiu na compra original da peça); paga em parte, a nota sai só da diferença, com o crédito como desconto."],

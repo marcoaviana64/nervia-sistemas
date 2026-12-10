@@ -1027,6 +1027,8 @@ const cliente = id => CLIENTES.find(c => c.id === id);
 const eCartao = p => p.forma === "credito" || p.forma === "debito";
 // 2.54: vendas no cartão sem o CV do comprovante (para ligar à exportação da Rede)
 const semCv = v => !v.cancelada_em && (v.pagamentos || []).some(p => eCartao(p) && !p.cv);
+// 2.83: o que entrou na venda = total − crédito da cliente (o crédito veio de uma venda que já foi contada)
+const vPago = v => Number(v.valor_total) - Number(v.credito_usado || 0);
 const pagTxt = v => (v.pagamentos || []).map(p => FORMAS[p.forma] + (p.forma === "credito" && p.parcelas > 1 ? ` ${p.parcelas}x` : "")).join(" + ") || "—";
 
 async function carregarClientes() {
@@ -1063,8 +1065,8 @@ async function telaVendas() {
   const nfTag = v => nfs.filter(x => x.venda_id === v.id).sort((a, b) => a.ambiente - b.ambiente).slice(0, 1)
     .map(x => ` <span class="tag ${x.ambiente === 1 ? "ok" : "fora"}" title="Nota fiscal (NFC-e) autorizada${x.ambiente === 2 ? " em homologação (teste, sem valor fiscal)" : ""}">${x.ambiente === 1 ? "NF" : "NF teste"}</span>`).join("");
   const pecas = ITENS.filter(i => ok.some(v => v.id === i.venda_id)).reduce((s, i) => s + i.quantidade, 0);
-  const total = ok.reduce((s, v) => s + Number(v.valor_total), 0);
-  const grupo = (chave, nome) => { const m = {}; ok.forEach(v => { const k = chave(v); m[k] = m[k] || { nome: nome(v), n: 0, t: 0, c: 0 }; m[k].n++; m[k].t += Number(v.valor_total); m[k].c += Number(v.comissao_valor || 0); });
+  const total = ok.reduce((s, v) => s + vPago(v), 0);
+  const grupo = (chave, nome) => { const m = {}; ok.forEach(v => { const k = chave(v); m[k] = m[k] || { nome: nome(v), n: 0, t: 0, c: 0 }; m[k].n++; m[k].t += vPago(v); m[k].c += Number(v.comissao_valor || 0); });
     return Object.values(m).sort((a, b) => b.t - a.t); };
   $("tela").innerHTML = `
     <div class="cabtela"><h2>Vendas</h2><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" id="vvisita">+ Fluxo / visita</button><button class="bt" id="vtroca">+ Troca / devolução</button><button class="bt pri" id="vnova">+ Nova venda</button></span></div>
@@ -1088,7 +1090,7 @@ async function telaVendas() {
       <div class="card"><h2>Por vendedora</h2>${grupo(v => v.vendedora_id, v => v.vendedora_nome).map(g => `<div class="vlin"><span>${esc(g.nome)} · ${n(g.n)} venda(s)${g.c ? ` · comissão ${brl(g.c)}` : ""}</span><b>${brl(g.t)}</b></div>`).join("")}</div></div>` : ""}
     ${VENDAS.some(semCv) ? `<div class="card" id="vsemcv"><h2>Vendas no cartão sem comprovante <span class="mut">(no período${dono() ? "" : ", suas"})</span></h2>
       <div class="mut" style="margin-bottom:6px">Informe o CV do comprovante da maquininha: é o que liga a venda à exportação da Rede.</div>
-      ${VENDAS.filter(semCv).map(v => `<div class="vlin"><span>Nº ${v.id} · ${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(v.vendedora_nome)} · ${brl(v.valor_total)}</span><button type="button" class="lnk" data-semcv="${v.id}">Informar comprovante</button></div>`).join("")}</div>` : ""}
+      ${VENDAS.filter(semCv).map(v => `<div class="vlin"><span>Nº ${v.id} · ${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(v.vendedora_nome)} · ${brl(vPago(v))}</span><button type="button" class="lnk" data-semcv="${v.id}">Informar comprovante</button></div>`).join("")}</div>` : ""}
     ${semCli.length ? `<div class="card" id="vsemcli"><h2>Vendas sem cliente <span class="mut">(últimos 60 dias${controla() ? "" : ", suas"})</span></h2>
       <div class="mut" style="margin-bottom:6px">Esqueceu de colocar a cliente? Coloque aqui: a venda entra no histórico dela.</div>
       ${semCli.map(x => `<div class="vlin"><span>Nº ${x.id} · ${dataBR(x.data)} · ${esc(loja(x.loja_id).nome)} · ${esc(x.vendedora_nome)} · <span class="mut">${esc(x.pecas)}</span></span><button type="button" class="lnk" data-semcli="${x.id}">Colocar cliente</button></div>`).join("")}</div>` : ""}
@@ -1097,7 +1099,7 @@ async function telaVendas() {
         return `<tr class="vrow ${v.cancelada_em ? "cancelada" : ""}" data-v="${v.id}" style="cursor:pointer"><td>${v.id}${nfTag(v)}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td>
           <td>${esc(v.vendedora_nome)}</td><td>${c ? esc(c.nome) : '<span class="mut">—</span>'}</td>
           <td>${esc(its.map(i => `${i.quantidade > 1 ? i.quantidade + "× " : ""}${i.referencia} ${i.cor} ${i.tamanho}`).join(", "))}</td>
-          <td>${esc(pagTxt(v))}</td><td class="num">${v.cancelada_em ? '<span class="tag">cancelada</span> ' : ""}${brl(v.valor_total)}</td></tr>`; }).join("")
+          <td>${esc(pagTxt(v))}</td><td class="num">${v.cancelada_em ? '<span class="tag">cancelada</span> ' : ""}${brl(vPago(v))}${Number(v.credito_usado) ? `<div class="mut" style="font-size:.8em">+ crédito ${brl(v.credito_usado)}</div>` : ""}</td></tr>`; }).join("")
       : '<tr><td colspan="8" class="mut">Nenhuma venda no período.</td></tr>'}
     </tbody></table></div></div>
     ${htmlTrocas()}${htmlVisitas()}`;
@@ -1131,7 +1133,9 @@ function verVenda(id, abrirCv) {
       <div class="vlin"><span>Valor de tabela</span><span>${brl(v.valor_bruto)}</span></div>
       <div class="vlin"><span>Peças com desconto</span><span>${brl(v.valor_itens)}</span></div>
       ${Number(v.desconto) ? `<div class="vlin"><span>Desconto geral</span><span>− ${brl(v.desconto)}</span></div>` : ""}
-      <div class="vlin"><b>Valor pago</b><b>${brl(v.valor_total)}</b></div>
+      ${Number(v.credito_usado) ? `<div class="vlin"><span>Total da venda</span><span>${brl(v.valor_total)}</span></div>
+      <div class="vlin"><span>Crédito da cliente usado <span class="mut">(de troca/devolução, já contado na venda original)</span></span><span>− ${brl(v.credito_usado)}</span></div>` : ""}
+      <div class="vlin"><b>Valor pago</b><b>${brl(vPago(v))}</b></div>
       ${(v.pagamentos || []).map(p => `<div class="vlin"><span>${esc(FORMAS[p.forma])}${p.forma === "credito" ? ` em ${p.parcelas}x` : ""}${eCartao(p) ? (p.cv ? ` <span class="mut">· CV ${esc(p.cv)}</span>` : ' <span class="tag fora">sem CV</span>') : ""}</span><span>${brl(p.valor)}</span></div>`).join("")}
       ${Number(v.credito_usado) ? `<div class="vlin"><span>Valor da nota fiscal <span class="mut">(sem o crédito de ${brl(v.credito_usado)}, que veio de compra com nota)</span></span><b>${brl(v.valor_nf)}</b></div>` : ""}
       <div class="vlin"><span>Comissão de ${esc(v.vendedora_nome)}</span><span>${Number(v.comissao_pct) ? `${decBR(Number(v.comissao_pct))}% = ${brl(v.comissao_valor)}` : "sem comissão"}</span></div>
@@ -1588,7 +1592,7 @@ function imprimirVenda(v, its, c) {
         <td class="n">${brl(i.preco_tabela)}</td><td class="n">${Number(i.desconto_pct) ? decBR(Number(i.desconto_pct)) + "%" : "—"}</td><td class="n">${brl(i.valor_unitario)}</td><td class="n">${brl(i.valor_total)}</td></tr>`).join("")}
     </tbody></table>
     <div class="tit">Valores</div>
-    <div class="lin">${cx("Valor de tabela", brl(v.valor_bruto))}${cx("Desconto nas peças", brl(descPecas))}${cx("Desconto geral", brl(v.desconto))}${cx("Valor pago", `<b>${brl(v.valor_total)}</b>`)}
+    <div class="lin">${cx("Valor de tabela", brl(v.valor_bruto))}${cx("Desconto nas peças", brl(descPecas))}${cx("Desconto geral", brl(v.desconto))}${Number(v.credito_usado) ? cx("Total da venda", brl(v.valor_total)) : ""}${cx("Valor pago", `<b>${brl(vPago(v))}</b>`)}
       ${Number(v.credito_usado) ? cx("Crédito da cliente usado", brl(v.credito_usado)) + cx("Valor da nota fiscal", `<b>${brl(v.valor_nf)}</b>`) : ""}</div>
     <div class="tit">Pagamento</div>
     <div class="lin">${(v.pagamentos || []).length ? v.pagamentos.map(p => cx(esc(FORMAS[p.forma] || p.forma) + (p.forma === "credito" ? ` em ${p.parcelas}x` : "") + (eCartao(p) && p.cv ? ` · CV ${esc(p.cv)}` : ""), brl(p.valor))).join("") : cx("Forma", "—")}</div>
@@ -1936,7 +1940,7 @@ const quando = v => v ? new Date(v).toLocaleString("pt-BR", { timeZone: TZ, day:
 const proxTxt = c => !c.proximo_contato ? "—" : c.proximo_contato < hoje() ? `<b style="color:var(--crit)">${dataBR(c.proximo_contato)} · atrasado</b>`
   : c.proximo_contato === hoje() ? `<b style="color:var(--accent)">hoje</b>` : dataBR(c.proximo_contato);
 const sitTag = c => c.situacao === "possivel" ? '<span class="tag possivel">possível cliente</span>' : "";
-const comprasDe = id => { const vs = VENDAS.filter(v => v.cliente_id === id); return { n: vs.length, tot: vs.reduce((s, v) => s + Number(v.valor_total), 0), ult: vs.map(v => v.data).sort().pop() }; };
+const comprasDe = id => { const vs = VENDAS.filter(v => v.cliente_id === id); return { n: vs.length, tot: vs.reduce((s, v) => s + vPago(v), 0), ult: vs.map(v => v.data).sort().pop() }; };
 
 // crm = true na aba Clientes: mostra e grava situação, como conheceu, interesses, responsável e próximo contato
 // (o cadastro rápido da venda não manda esses campos e não mexe neles)
@@ -1993,7 +1997,7 @@ function editarCliente(c, depois, crm = false) {
 
 // valor da venda no histórico: só para o Dono (o texto gravado não tem o valor; a vendedora não vê o das colegas)
 const valorVenda = x => { if (!x.venda_id || x.resultado !== "comprou" || !dono()) return ""; const v = VENDAS.find(y => y.id === x.venda_id);
-  return v ? ` <b>· ${brl(v.valor_total)}</b>` : ""; };
+  return v ? ` <b>· ${brl(vPago(v))}</b>` : ""; };
 // ficha do cliente: dados, compras, histórico de contatos e "Registrar contato"
 const CRED_TIPO = { devolucao: "Devolução (crédito)", venda: "Usado na venda", venda_cancelada: "Venda cancelada (crédito volta)", devolucao_cancelada: "Devolução cancelada", ajuste: "Ajuste do Dono", transferencia: "Transferência entre clientes" };
 async function fichaCliente(id) {
@@ -2097,7 +2101,7 @@ async function telaClientes() {
   $("tela").innerHTML = '<div class="card">Carregando…</div>';
   try {
     await Promise.all([carregarClientes(), carregarVendedoras()]);
-    VENDAS = await todas(() => sb.from("lin_vendas").select("id, cliente_id, data, valor_total, cancelada_em, loja_id").not("cliente_id", "is", null).is("cancelada_em", null));
+    VENDAS = await todas(() => sb.from("lin_vendas").select("id, cliente_id, data, valor_total, credito_usado, cancelada_em, loja_id").not("cliente_id", "is", null).is("cancelada_em", null));
     SALDOS = checar(await sb.rpc("lin_creditos_saldos")) || {};
   } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   const pil = (id, on, t) => `<button type="button" class="pilula ${on ? "on" : ""}" id="${id}">${t}</button>`;
@@ -2195,7 +2199,7 @@ async function telaComissoes() {
   let vs, RG;
   try {
     RG = checar(await sb.rpc("lin_comissoes_ler")) || { regras: [], pessoas: [] };
-    vs = await todas(() => { let x = sb.from("lin_vendas").select("id, data, loja_id, vendedora_id, vendedora_nome, valor_total, comissao_pct, comissao_valor")
+    vs = await todas(() => { let x = sb.from("lin_vendas").select("id, data, loja_id, vendedora_id, vendedora_nome, valor_total, credito_usado, comissao_pct, comissao_valor")
       .gte("data", de).lt("data", ate).is("cancelada_em", null).order("data").order("id"); if (FCM.loja) x = x.eq("loja_id", FCM.loja); return x; });
   } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   const doMes = vs.filter(v => v.data.slice(0, 7) === FCM.mes);
@@ -2203,11 +2207,11 @@ async function telaComissoes() {
   vs.forEach(v => { const p = pessoas[v.vendedora_id] = pessoas[v.vendedora_id] || { nome: v.vendedora_nome, meses: {}, vendas: [] };
     p.meses[v.data.slice(0, 7)] = (p.meses[v.data.slice(0, 7)] || 0) + Number(v.comissao_valor || 0);
     if (v.data.slice(0, 7) === FCM.mes) p.vendas.push(v); });
-  const lista = Object.entries(pessoas).map(([id, p]) => ({ id, ...p, t: p.vendas.reduce((s, v) => s + Number(v.valor_total), 0), c: p.vendas.reduce((s, v) => s + Number(v.comissao_valor || 0), 0) }))
+  const lista = Object.entries(pessoas).map(([id, p]) => ({ id, ...p, t: p.vendas.reduce((s, v) => s + vPago(v), 0), c: p.vendas.reduce((s, v) => s + Number(v.comissao_valor || 0), 0) }))
     .sort((a, b) => b.c - a.c || b.t - a.t || a.nome.localeCompare(b.nome, "pt-BR"));
   const doMesL = lista.filter(p => p.vendas.length);
   const pct = p => { const ps = [...new Set(p.vendas.map(v => Number(v.comissao_pct || 0)))]; return ps.length === 1 ? (ps[0] ? decBR(ps[0]) + "%" : "sem comissão") : "varia (" + ps.map(x => decBR(x) + "%").join(", ") + ")"; };
-  const totT = doMes.reduce((s, v) => s + Number(v.valor_total), 0), totC = doMes.reduce((s, v) => s + Number(v.comissao_valor || 0), 0);
+  const totT = doMes.reduce((s, v) => s + vPago(v), 0), totC = doMes.reduce((s, v) => s + Number(v.comissao_valor || 0), 0);
   $("tela").innerHTML = `
     <div class="cabtela"><h2>Comissões de ${mesTxt(FCM.mes)}${FCM.loja ? " · " + esc(loja(FCM.loja).nome) : ""}</h2><span class="noprint" style="display:flex;gap:8px"><button class="bt" id="cmcsv">Baixar CSV</button><button class="bt" id="cmimp">Imprimir</button></span></div>
     <div class="filtros">
@@ -2224,7 +2228,7 @@ async function telaComissoes() {
     <div class="card"><h2>Por pessoa</h2><div class="tw"><table id="cmtab"><thead><tr><th>Quem vendeu</th><th class="num">Vendas</th><th class="num">Valor pago</th><th>Comissão (%)</th><th class="num">Comissão</th></tr></thead><tbody>
       ${doMesL.length ? doMesL.map(p => `<tr class="cmrow" data-p="${p.id}" style="cursor:pointer"><td><b>${esc(p.nome)}</b></td><td class="num">${n(p.vendas.length)}</td><td class="num">${brl(p.t)}</td><td>${esc(pct(p))}</td><td class="num"><b>${brl(p.c)}</b></td></tr>
         <tr class="cmdet oculto" data-d="${p.id}"><td colspan="5"><div class="tw"><table><thead><tr><th>Nº</th><th>Data</th><th>Loja</th><th class="num">Valor pago</th><th class="num">%</th><th class="num">Comissão</th></tr></thead><tbody>
-          ${p.vendas.map(v => `<tr><td>${v.id}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td><td class="num">${brl(v.valor_total)}</td><td class="num">${decBR(Number(v.comissao_pct || 0))}%</td><td class="num">${brl(v.comissao_valor)}</td></tr>`).join("")}
+          ${p.vendas.map(v => `<tr><td>${v.id}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td><td class="num">${brl(vPago(v))}</td><td class="num">${decBR(Number(v.comissao_pct || 0))}%</td><td class="num">${brl(v.comissao_valor)}</td></tr>`).join("")}
         </tbody></table></div></td></tr>`).join("")
         + `<tr><td><b>Total</b></td><td class="num"><b>${n(doMes.length)}</b></td><td class="num"><b>${brl(totT)}</b></td><td></td><td class="num"><b>${brl(totC)}</b></td></tr>`
       : '<tr><td colspan="5" class="mut">Nenhuma venda neste mês.</td></tr>'}
@@ -2246,7 +2250,7 @@ async function telaComissoes() {
   $("cmcsv").onclick = () => {
     const c = x => `"${String(x).replace(/"/g, '""')}"`, num = x => Number(x || 0).toFixed(2).replace(".", ",");
     const linhas = [["Mês", "Quem vendeu", "Venda nº", "Data", "Loja", "Valor pago", "Comissão %", "Comissão"].map(c).join(";"),
-      ...doMesL.flatMap(p => p.vendas.map(v => [mesTxt(FCM.mes), p.nome, v.id, dataBR(v.data), loja(v.loja_id).nome, num(v.valor_total), num(v.comissao_pct), num(v.comissao_valor)].map(c).join(";")))];
+      ...doMesL.flatMap(p => p.vendas.map(v => [mesTxt(FCM.mes), p.nome, v.id, dataBR(v.data), loja(v.loja_id).nome, num(vPago(v)), num(v.comissao_pct), num(v.comissao_valor)].map(c).join(";")))];
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["\ufeff" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" }));
     a.download = `comissoes-linum-${FCM.mes}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
