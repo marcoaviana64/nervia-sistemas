@@ -189,8 +189,8 @@ function gerRede() {
 }
 
 // ---------------------------------------------------------------- 2.89: Vendas por dia do mês (quadro na própria página, para a conferência)
-// Mês escolhido (padrão = mês do filtro ou o último importado). 2.90: dias 01 a 31 nas colunas (dia da semana embaixo) e
-// as linhas Venda (bruto), Desconto Rede (taxas) e Líquido, com o total do mês.
+// Mês escolhido (padrão = mês do filtro ou o último importado): cada dia numa linha (Dia, Venda, Desconto Rede, Líquido), em até
+// 3 blocos lado a lado com tracejado fino entre as colunas (2.91; a 2.90 tinha os dias nas colunas e o Marco preferiu assim).
 // O Pix mensal da maquininha (chave pix|AAAA-MM, lançado no último dia do mês) não entra nos dias: aparece à parte.
 const gvEhPixMes = r => String(r.chave || "").startsWith("pix|");
 function gvPorDiaHtml() {
@@ -199,18 +199,21 @@ function gvPorDiaHtml() {
   const m = FGV.mesDia, [y, mm] = m.split("-").map(Number);
   const ls = GERV.rede.filter(r => r.data.startsWith(m) && (!FGV.loja || r.loja === FGV.loja));
   const pd = {}; ls.filter(r => !gvEhPixMes(r)).forEach(r => { const x = pd[r.data] = pd[r.data] || { b: 0, t: 0, l: 0 }; x.b += Number(r.bruto); x.t += Number(r.tx_val); x.l += Number(r.liquido); });
-  const dias = Array.from({ length: new Date(y, mm, 0).getDate() }, (_, i) => m + "-" + String(i + 1).padStart(2, "0"));
+  const ult = GERV.rede.reduce((a, r) => r.data > a ? r.data : a, "");
+  const dias = [];
+  for (let d = 1; d <= new Date(y, mm, 0).getDate(); d++) { const k = m + "-" + String(d).padStart(2, "0"); if (k > ult && !pd[k]) break; dias.push(k); }
   const tot = Object.values(pd).reduce((a, x) => ({ b: a.b + x.b, t: a.t + x.t, l: a.l + x.l }), { b: 0, t: 0, l: 0 });
   const pix = ls.filter(gvEhPixMes);
-  const v = x => x ? Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
-  const linha = (rot, c, cls) => `<tr${cls ? ` class="${cls}"` : ""}><th scope="row">${rot}</th>${dias.map(k => `<td class="num">${pd[k] ? v(pd[k][c]) : '<span class="mut">—</span>'}</td>`).join("")}<td class="num"><b>${v(tot[c])}</b></td></tr>`;
+  const v = x => Number(x).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const col = Math.max(8, Math.ceil(dias.length / 3)), blocos = [0, 1, 2].map(i => dias.slice(i * col, (i + 1) * col)).filter(x => x.length);
+  const tab = ds => `<table class="gvpd"><thead><tr><th>Dia</th><th class="num">Venda</th><th class="num">Desconto Rede</th><th class="num">Líquido</th></tr></thead><tbody>
+    ${ds.map(k => { const x = pd[k]; return `<tr${x ? "" : ' class="mut"'}><td>${k.slice(8)} <span class="mut">${GV_DIAS[gvDia(k)].slice(0, 3).toLowerCase()}</span></td><td class="num">${x ? v(x.b) : "—"}</td><td class="num${x ? " gneg" : ""}">${x ? v(x.t) : "—"}</td><td class="num">${x ? v(x.l) : "—"}</td></tr>`; }).join("")}</tbody></table>`;
   return `<div class="card" id="gvpordia"><div class="cabtela"><h2>Vendas por dia${FGV.loja ? ` <span class="mut">· ${esc(FGV.loja)}</span>` : ""}</h2><span style="display:flex;gap:8px;align-items:center">
       <select id="gvpdmes" aria-label="Mês das vendas por dia" style="width:auto">${meses.map(x => `<option value="${x}" ${x === m ? "selected" : ""}>${GER_MESES[Number(x.slice(5)) - 1]} de ${x.slice(0, 4)}</option>`).join("")}</select>
       <button type="button" class="bt noprint" id="gvpdcsv">CSV</button></span></div>
-    <div class="tw"><table class="gvpd"><thead><tr><th></th>${dias.map(k => `<th class="num">${k.slice(8)}<small>${GV_DIAS[gvDia(k)].slice(0, 3).toLowerCase()}</small></th>`).join("")}<th class="num">Total</th></tr></thead><tbody>
-      ${linha("Venda", "b")}${linha("Desconto Rede", "t", "gneg")}${linha("Líquido", "l", "gpos")}
-    </tbody></table></div>
-    <div class="mut" style="margin-top:6px">Valores em R$. Desconto Rede = taxas da maquininha (MDR + recebimento antecipado).${pix.length ? ` Pix da maquininha do mês (entra por mês, fora dos dias): ${brl(pix.reduce((a, r) => a + Number(r.bruto), 0))}.` : ""}</div></div>`;
+    <div class="gvpdb">${blocos.map(tab).join("") || '<div class="mut">Sem vendas no mês.</div>'}</div>
+    <div style="margin-top:8px"><b>Total do mês:</b> venda ${brl(tot.b)} · desconto Rede ${brl(tot.t)} · líquido ${brl(tot.l)}</div>
+    <div class="mut">Valores em R$. Desconto Rede = taxas da maquininha (MDR + recebimento antecipado).${pix.length ? ` Pix da maquininha do mês (entra por mês, fora dos dias): ${brl(pix.reduce((a, r) => a + Number(r.bruto), 0))}.` : ""}</div></div>`;
 }
 function gvPorDiaLigar() {
   if (!$("gvpdmes")) return;
