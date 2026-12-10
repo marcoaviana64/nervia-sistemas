@@ -98,6 +98,9 @@ const txt = (pg, s) => pg.locator(s).count().then(c => c ? pg.locator(s).innerTe
   try {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 1000 } });
     const abrir = async (pg, cli) => { await pg.locator(`#inniver [data-incli="${cli}"]`).click(); await pg.waitForSelector('#fcperfil .card', { timeout: 10000 }); return pg.locator('#fcperfil').innerText(); };
+    const imprimir = async pg => {
+      const [pop] = await Promise.all([pg.context().waitForEvent('page'), pg.locator('#pfimp').click()]);
+      await pop.waitForLoadState(); return pop.locator('body').innerText().then(async x => { await pop.close(); return x; }); };
     // ---------------- vendedora
     const v = await pagina(ctx, 'vendedora');
     const t = await abrir(v.pg, 'c1');
@@ -118,6 +121,9 @@ const txt = (pg, s) => pg.locator(s).count().then(c => c ? pg.locator(s).innerTe
       'sugestões: vestido no tamanho dela com estoque, sem o que já comprou, sem outra categoria e sem tamanho que não é o dela');
     ok(t.includes('Visitas sem compra') && t.includes('Volta com a filha') && t.includes('Vestido Mar'), 'visitas do fluxo com as peças olhadas');
     if (SAIDA) await v.pg.screenshot({ path: path.join(SAIDA, 'perfil_vendedora.png'), fullPage: true });
+    const pv = await imprimir(v.pg);
+    ok(pv.includes('FICHA DA CLIENTE') && pv.includes('Ana Souza') && pv.includes('Veste M') && pv.includes('Saia Rio') && pv.includes('Bainha') && pv.includes('Volta com a filha'), 'imprimir: ficha com resumo, compras, ajustes e visitas');
+    ok(!pv.includes('R$') && !pv.includes('21999990001') && !pv.includes('99999-0001') && pv.includes('sem valores'), 'imprimir (vendedora): sem valores e sem telefone');
     await v.pg.evaluate(() => document.getElementById('dlg').close());
     const t2 = await abrir(v.pg, 'c2');
     ok(t2.includes('Ainda não comprou') && !t2.includes('O que já comprou') && !t2.includes('Pode gostar'), 'cliente sem compras: aviso, sem lista nem sugestões');
@@ -127,6 +133,8 @@ const txt = (pg, s) => pg.locator(s).count().then(c => c ? pg.locator(s).innerTe
     const td = await abrir(d.pg, 'c1');
     ok(td.includes('Total comprado') && td.includes('2.600,00') && td.includes('866,67'), 'Dona vê total e ticket médio');
     ok(td.includes('Como paga') && td.includes('Cartão de crédito'), 'Dona vê como a cliente paga');
+    const pd = await imprimir(d.pg);
+    ok(pd.includes('2.600,00') && /como paga/i.test(pd) && pd.includes('1.200,00'), 'imprimir (Dona): com total, valores e formas');
     ok(d.erros.length === 0, 'sem erro de JavaScript (Dona) ' + d.erros.join(' | '));
     // ---------------- celular
     const cel = await b.newContext({ viewport: { width: 390, height: 800 }, isMobile: true });
