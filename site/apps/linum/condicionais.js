@@ -109,11 +109,10 @@ async function novaCondicional(tipo, ini) {
       const casaP = semAc([p.referencia, p.descricao, p.codigo_barras].join(" ")).includes(t);
       for (const v of p.variantes || []) {
         if (qtd(v.id, C.loja) <= 0 || C.itens.some(i => i.variante === v.id) || semPreco(p, v)) continue;   // 2.82: sem preço não vai
-        if (casaP || semAc([p.referencia, p.descricao, v.cor, v.tamanho, v.edicao, v.codigo_barras].join(" ")).includes(t)) out.push(v.id);
-        if (out.length >= 40) return out;
+        if (casaP || semAc([p.referencia, p.descricao, v.cor, v.tamanho, v.edicao, v.codigo_barras].join(" ")).includes(t)) out.push([p, v]);
       }
     }
-    return out;
+    return out.sort(ordemPeca).slice(0, 40).map(([, v]) => v.id);   // 2.86: referência, nome, tamanho e cor
   };
   const guardar = () => {
     ["cdq:q", "cdqc:qc", "cdprazo:prazo", "cdobs:obs"].forEach(x => { const [id, k] = x.split(":"); if ($(id)) C[k] = $(id).value; });
