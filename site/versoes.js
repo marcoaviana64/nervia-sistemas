@@ -124,6 +124,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["2.90", "Vendas Rede → Vendas por dia: os dias do mês (01 a 31, com o dia da semana embaixo) viram colunas, e as linhas são Venda, Desconto Rede (taxas da maquininha) e Líquido, com o total do mês na última coluna."],
     ["2.89", "Gerencial → Vendas Rede: no lugar da página separada, um quadro “Vendas por dia” na própria página. Escolha o mês e veja cada dia com a venda e o líquido, em colunas lado a lado, com o total do mês (respeita o filtro de loja). CSV do mês."],
     ["2.88", "Gerencial → Vendas Rede → Vendas do dia: agora é só a lista das vendas da maquininha do dia escolhido (hora, loja, modalidade, bandeira, parcelas, bruto, taxa, líquido, CV e a venda do sistema), com o total, para a conferência. ◀ ▶ passam pelos dias com venda; filtro de loja, Imprimir/PDF e CSV."],
     ["2.87", "Gerencial → Vendas Rede: novo Relatório diário. Escolha o dia (abre no último dia importado; ◀ ▶ passam pelos dias com venda) e a loja: bruto, taxas, líquido, ticket, comparação com o dia anterior e com o mesmo dia da semana anterior, por loja, modalidade, bandeira e horário, cada venda com o CV e a venda do sistema, conferência do dia e o dia a dia do mês. Imprimir/PDF e CSV do dia."],
