@@ -49,6 +49,7 @@ async function nfcePainel(v, c, el, reabrir) {
       ${x.obs_nota ? `<br><span class="mut">Na nota: ${esc(x.obs_nota)}</span>` : ""}
       <br><span class="mut">Interna: ${x.obs_interna ? esc(x.obs_interna) : "—"}</span> <button type="button" class="lnk" data-nfobs="${x.id}">editar</button></span>
       <span>${x.situacao === "autorizada" ? `<button type="button" class="lnk" data-nfterm="${x.id}">Imprimir na térmica</button> · <button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE (página)</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button> · <button type="button" class="lnk" data-nfcanc="${x.id}" style="color:var(--crit)">Cancelar</button>` : ""}
+      ${x.situacao === "cancelada" ? `<button type="button" class="lnk" data-nfterm="${x.id}">Imprimir na térmica</button> · <button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE (página)</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML da nota</button> · <button type="button" class="lnk" data-nfxmlc="${x.id}">XML do cancelamento</button>` : ""}
       ${x.situacao === "erro" || x.situacao === "enviando" ? `<button type="button" class="lnk" data-nfcons="${x.id}">Consultar na SEFAZ</button>` : ""}
       ${["rejeitada", "erro", "enviando"].includes(x.situacao) ? `${x.situacao !== "rejeitada" ? " · " : ""}<button type="button" class="lnk" data-nfinut="${x.id}" title="Para a nota que não vai mais ser emitida com este número">Inutilizar número</button>` : ""}</span></div>`).join("")}
     ${!v.cancelada_em && !autorizada && soCredito ? '<div class="msg info">Venda paga inteira com crédito de troca/devolução: não se emite nota fiscal, porque a nota já saiu na compra original da peça.</div>' : ""}
@@ -108,13 +109,93 @@ async function nfcePainel(v, c, el, reabrir) {
   });
   el.querySelectorAll("[data-nfterm]").forEach(b => b.onclick = () => nfceTermica(+b.dataset.nfterm).catch(e => erroEm(e.message)));
   el.querySelectorAll("[data-nfdanfe]").forEach(b => b.onclick = () => nfceDanfe(+b.dataset.nfdanfe).catch(e => erroEm(e.message)));
-  el.querySelectorAll("[data-nfxml]").forEach(b => b.onclick = async () => {
-    const { data, error: e } = await sb.from("lin_nfce").select("chave, xml").eq("id", +b.dataset.nfxml).single();
-    if (e) return erroEm(e.message);
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([data.xml], { type: "application/xml" }));
-    a.download = `${data.chave}-nfce.xml`; a.click();
+  el.querySelectorAll("[data-nfxml]").forEach(b => b.onclick = () => nfceBaixarXml(+b.dataset.nfxml).catch(e => erroEm(e.message)));
+  el.querySelectorAll("[data-nfxmlc]").forEach(b => b.onclick = () => nfceBaixarXml(+b.dataset.nfxmlc, true).catch(e => erroEm(e.message)));
+}
+
+// baixa o XML guardado da nota (nfeProc) ou o do cancelamento (2.96)
+async function nfceBaixarXml(id, cancelamento) {
+  const { data, error: e } = await sb.from("lin_nfce").select("chave, numero, xml, cancel_xml").eq("id", id).single();
+  if (e) throw new Error(e.message);
+  const xml = cancelamento ? data.cancel_xml : data.xml;
+  if (!xml) throw new Error(cancelamento ? "Esta nota não tem o XML do cancelamento guardado." : "Esta nota não tem XML guardado.");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([xml], { type: "application/xml" }));
+  a.download = `${data.chave || "nfce-" + data.numero}-${cancelamento ? "cancelamento" : "nfce"}.xml`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// aba Notas fiscais (2.96, pedido do Marco): todas as notas, com filtros, impressão, XML e CSV. Só a Dona/admin.
+const FNF = { de: "", ate: "", emit: "", sit: "", amb: "1" };
+async function telaNotas() {
+  if (!FNF.de) { FNF.de = hoje().slice(0, 8) + "01"; FNF.ate = hoje(); }
+  $("tela").innerHTML = '<div class="card">Carregando…</div>';
+  let notas, cfgs;
+  try {
+    const iniUtc = new Date(FNF.de + "T00:00:00-03:00").toISOString(), fimUtc = new Date(new Date(FNF.ate + "T00:00:00-03:00").getTime() + 864e5).toISOString();
+    [notas, cfgs] = await Promise.all([
+      todas(() => {
+        let q = sb.from("lin_nfce").select("id, venda_id, emitente, ambiente, serie, numero, chave, situacao, cstat, xmotivo, protocolo, autorizada_em, criado_em, valor, dest_cpf, cancelada_em, cancel_motivo, obs_nota, obs_interna, criado_nome")
+          .gte("criado_em", iniUtc).lt("criado_em", fimUtc).order("criado_em", { ascending: false }).order("id", { ascending: false });
+        if (FNF.amb) q = q.eq("ambiente", +FNF.amb);
+        if (FNF.emit) q = q.eq("emitente", +FNF.emit);
+        if (FNF.sit) q = q.eq("situacao", FNF.sit);
+        return q;
+      }),
+      sb.from("lin_nfce_config").select("id, nome, cnpj").order("id").then(r => { if (r.error) throw new Error(r.error.message); return r.data; })]);
+  } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  const nomeEm = id => { const c = cfgs.find(x => x.id === (id || 1)); return c ? (c.nome || nfceCnpj(c.cnpj)) : "—"; };
+  const quandoN = x => new Date(x.autorizada_em || x.criado_em).toLocaleString("pt-BR", { timeZone: TZ, dateStyle: "short", timeStyle: "short" });
+  const soma = s => notas.filter(x => x.situacao === s).reduce((t, x) => t + Number(x.valor), 0);
+  const cont = s => notas.filter(x => x.situacao === s).length;
+  const temImp = x => x.situacao === "autorizada" || x.situacao === "cancelada";
+  $("tela").innerHTML = `
+    <div class="cabtela"><h2>Notas fiscais (NFC-e)</h2><span class="noprint" style="display:flex;gap:8px"><button class="bt" id="nfcsv">Baixar CSV</button><button class="bt" id="nfimp">Imprimir lista</button></span></div>
+    <div class="filtros noprint">
+      <label class="chk">De <input type="date" id="nfde" value="${FNF.de}" style="width:auto"></label>
+      <label class="chk">até <input type="date" id="nfate" value="${FNF.ate}" style="width:auto"></label>
+      <select id="nfem" aria-label="Emitente"><option value="">Todos os emitentes</option>${cfgs.map(c => `<option value="${c.id}" ${String(c.id) === FNF.emit ? "selected" : ""}>${esc(c.nome || nfceCnpj(c.cnpj))}</option>`).join("")}</select>
+      <select id="nfsit" aria-label="Situação"><option value="">Todas as situações</option>${Object.entries(NFCE_SIT).map(([k, t]) => `<option value="${k}" ${k === FNF.sit ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+      <select id="nfamb" aria-label="Ambiente"><option value="1" ${FNF.amb === "1" ? "selected" : ""}>Produção (valem)</option><option value="2" ${FNF.amb === "2" ? "selected" : ""}>Teste (homologação)</option><option value="" ${FNF.amb === "" ? "selected" : ""}>Produção e teste</option></select>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><small>Autorizadas</small><b>${brl(soma("autorizada"))}</b><span>${n(cont("autorizada"))} nota(s)</span></div>
+      <div class="kpi"><small>Canceladas</small><b>${brl(soma("cancelada"))}</b><span>${n(cont("cancelada"))} nota(s)</span></div>
+      <div class="kpi"><small>Recusadas / sem resposta</small><b>${n(cont("rejeitada") + cont("erro") + cont("enviando"))}</b><span>precisam de atenção</span></div>
+      <div class="kpi"><small>Números inutilizados</small><b>${n(cont("inutilizada"))}</b><span>no período</span></div>
+    </div>
+    <div class="card"><div id="nflmsg"></div><div class="tw"><table id="nftab"><thead><tr><th>Quando</th><th>Nota</th><th>Emitente</th><th>Venda</th><th>Situação</th><th class="num">Valor</th><th class="noprint"></th></tr></thead><tbody>
+      ${notas.length ? notas.map(x => `<tr><td>${quandoN(x)}</td>
+        <td>nº ${x.numero} série ${x.serie}${x.ambiente === 2 ? ' <span class="tag fora">teste</span>' : ""}${x.dest_cpf ? `<br><span class="mut">CPF ${esc(nfceCpf(x.dest_cpf))}</span>` : ""}</td>
+        <td>${esc(nomeEm(x.emitente))}</td>
+        <td><button type="button" class="lnk" data-nfv="${x.venda_id}">nº ${x.venda_id}</button></td>
+        <td><b>${esc(NFCE_SIT[x.situacao] || x.situacao)}</b>${x.situacao === "cancelada" ? `<br><span class="mut">${esc(x.cancel_motivo)}</span>` : ""}${["rejeitada", "erro"].includes(x.situacao) && (x.cstat || x.xmotivo) ? `<br><span class="mut">${esc([x.cstat, x.xmotivo].filter(Boolean).join(" "))}</span>` : ""}${x.obs_interna ? `<br><span class="mut">Interna: ${esc(x.obs_interna)}</span>` : ""}</td>
+        <td class="num">${brl(x.valor)}</td>
+        <td class="noprint">${temImp(x) ? `<button type="button" class="lnk" data-nfterm="${x.id}">Térmica</button> · <button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button>${x.situacao === "cancelada" ? ` · <button type="button" class="lnk" data-nfxmlc="${x.id}">XML do cancelamento</button>` : ""}` : ""}</td></tr>`).join("")
+      : '<tr><td colspan="7" class="mut">Nenhuma nota neste período com estes filtros.</td></tr>'}
+    </tbody></table></div>
+    <div class="mut" style="margin-top:6px">Data = autorização da nota (ou a tentativa, quando não foi autorizada). A nota cancelada continua aqui e sai impressa com a tarja "NFC-e CANCELADA". Clique no número da venda para abrir a boleta.</div></div>`;
+  const erroL = m => { $("nflmsg").innerHTML = `<div class="msg err">${esc(m)}</div>`; };
+  [["nfde", "de"], ["nfate", "ate"], ["nfem", "emit"], ["nfsit", "sit"], ["nfamb", "amb"]].forEach(([id, k]) => $(id).onchange = e => { FNF[k] = e.target.value || (k === "de" || k === "ate" ? FNF[k] : ""); telaNotas(); });
+  $("nfimp").onclick = () => window.print();
+  document.querySelectorAll("#nftab [data-nfterm]").forEach(b => b.onclick = () => nfceTermica(+b.dataset.nfterm).catch(e => erroL(e.message)));
+  document.querySelectorAll("#nftab [data-nfdanfe]").forEach(b => b.onclick = () => nfceDanfe(+b.dataset.nfdanfe).catch(e => erroL(e.message)));
+  document.querySelectorAll("#nftab [data-nfxml]").forEach(b => b.onclick = () => nfceBaixarXml(+b.dataset.nfxml).catch(e => erroL(e.message)));
+  document.querySelectorAll("#nftab [data-nfxmlc]").forEach(b => b.onclick = () => nfceBaixarXml(+b.dataset.nfxmlc, true).catch(e => erroL(e.message)));
+  document.querySelectorAll("#nftab [data-nfv]").forEach(b => b.onclick = async () => {
+    const id = Number(b.dataset.nfv);
+    if (!VENDAS.find(v => v.id === id)) { try { VENDAS.push(...checar(await sb.from("lin_vendas").select("*").eq("id", id))); ITENS.push(...checar(await sb.from("lin_venda_itens").select("*").eq("venda_id", id))); await carregarClientes(); } catch (e) { return erroL(e.message); } }
+    verVenda(id);
   });
+  $("nfcsv").onclick = () => {
+    const c = x => `"${String(x ?? "").replace(/"/g, '""')}"`, num = x => Number(x || 0).toFixed(2).replace(".", ",");
+    const linhas = [["Quando", "Ambiente", "Emitente", "Número", "Série", "Chave", "Situação", "Protocolo", "Venda", "CPF", "Valor", "Motivo do cancelamento", "Observação na nota", "Observação interna"].map(c).join(";"),
+      ...notas.map(x => [quandoN(x), x.ambiente === 1 ? "produção" : "teste", nomeEm(x.emitente), x.numero, x.serie, x.chave, NFCE_SIT[x.situacao] || x.situacao, x.protocolo,
+        x.venda_id, x.dest_cpf, num(x.valor), x.cancel_motivo, x.obs_nota, x.obs_interna].map(c).join(";"))];
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    a.download = `notas-fiscais-linum-${FNF.de}-a-${FNF.ate}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
 }
 
 // configuração do emitente (só a Dona/admin)

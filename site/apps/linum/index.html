@@ -245,6 +245,7 @@ td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-n
         <button class="aba oculto" data-v="condicionais" data-g="vendas" id="abaCond">Malinhas e reservas</button>
         <button class="aba oculto" data-v="ajustes" data-g="vendas" id="abaAjustes">Ajustes</button>
         <button class="aba oculto" data-v="ranking" data-g="vendas" id="abaRanking">Ranking</button>
+        <button class="aba oculto" data-v="notas" data-g="vendas" id="abaNotas">Notas fiscais</button>
         <button class="aba oculto" data-v="producao" data-g="producao" id="abaProducao">Produção</button>
         <button class="aba oculto" data-v="custos" data-g="producao" id="abaCustos">Custos</button>
         <button class="aba oculto" data-v="comissoes" data-g="gestao" id="abaComissoes">Comissões</button>
@@ -344,7 +345,7 @@ async function iniciar() {
     $("abaEquipe").classList.toggle("oculto", !ADMIN);
     $("abaProdutos").classList.toggle("oculto", !controla()); $("abaMovimentos").classList.toggle("oculto", !controla());
     $("abaVendas").classList.toggle("oculto", !vende()); $("abaTransf").classList.toggle("oculto", !vende()); $("abaBenef").classList.toggle("oculto", !controla()); $("abaBrindes").classList.toggle("oculto", !controla()); $("abaPromo").classList.toggle("oculto", !vende()); $("abaClientes").classList.toggle("oculto", !vende()); $("abaFluxo").classList.toggle("oculto", !vende()); $("abaAjustes").classList.toggle("oculto", !vende()); $("abaCond").classList.toggle("oculto", !vende());
-    $("abaComissoes").classList.toggle("oculto", !dono()); $("abaLucro").classList.toggle("oculto", !dono()); $("abaGiro").classList.toggle("oculto", !dono()); $("abaHorarios").classList.toggle("oculto", !dono()); $("abaCreditos").classList.toggle("oculto", !dono()); $("abaCustos").classList.toggle("oculto", !dono()); document.querySelectorAll(".aba.ger").forEach(x => x.classList.toggle("oculto", !dono())); $("abaRanking").classList.toggle("oculto", !vende()); $("abaEtiquetas").classList.toggle("oculto", !vende()); $("abaProducao").classList.toggle("oculto", !PERM.producao);
+    $("abaComissoes").classList.toggle("oculto", !dono()); $("abaLucro").classList.toggle("oculto", !dono()); $("abaGiro").classList.toggle("oculto", !dono()); $("abaHorarios").classList.toggle("oculto", !dono()); $("abaCreditos").classList.toggle("oculto", !dono()); $("abaNotas").classList.toggle("oculto", !dono()); $("abaCustos").classList.toggle("oculto", !dono()); document.querySelectorAll(".aba.ger").forEach(x => x.classList.toggle("oculto", !dono())); $("abaRanking").classList.toggle("oculto", !vende()); $("abaEtiquetas").classList.toggle("oculto", !vende()); $("abaProducao").classList.toggle("oculto", !PERM.producao);
     $("quem").textContent = ADMIN ? "Equipe Nervia (Dono)" : dono() ? "Dono" : controla() ? "Estoque · sem custos" : "Vendedora" + (MINHA_LOJA ? " · " + loja(MINHA_LOJA).nome : "");
     $("aviso").classList.add("oculto"); $("app").classList.remove("oculto");
     render();
@@ -489,6 +490,7 @@ function render() {
   if (VISTA === "giro" && dono()) return telaGiro();
   if (VISTA === "horarios" && dono()) return telaHorarios();
   if (VISTA === "creditos" && dono()) return telaCreditos();
+  if (VISTA === "notas" && dono() && window.telaNotas) return telaNotas();
   if (VISTA === "custos" && dono()) return telaCustos();
   if ((VISTA === "ger_rede" || VISTA === "ger_analise") && dono()) return telaGerencialVendas(VISTA.slice(4));
   if (VISTA === "ger_pagar" && dono()) return telaGerencialPagar();
