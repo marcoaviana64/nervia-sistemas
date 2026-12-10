@@ -124,6 +124,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.1", "Clientes: a ficha ganhou o perfil da cliente — tamanho que veste, cores e peças que mais leva, de quanto em quanto tempo volta, trocas, ajustes, malinhas, sugestões do estoque nos tamanhos dela e tudo o que ela já comprou (valores só para a Dona)."],
     ["3.0", "Nota fiscal: venda que já tem nota válida não oferece mais emitir outra (nem de teste); para emitir outra, cancele a nota antes."],
     ["2.99", "Nota fiscal: quem é do Estoque só vê e imprime (térmica ou página) as notas já emitidas; emitir, cancelar e inutilizar ficam com a Dona."],
     ["2.98", "Nota fiscal: quem é do Estoque também emite a nota (na térmica ou em página) de qualquer venda, pela aba Notas fiscais digitando o número da venda, e vê todas as notas. Cancelar e inutilizar número continuam só com a Dona."],
