@@ -51,7 +51,7 @@ const FALSO = `(() => {
   const fns = {
     lin_estoque_ler: () => ok(JSON.parse(JSON.stringify(S.D))),
     lin_meu_horario: () => ok({ liberado: true }), lin_minhas_permissoes: () => ok({}),
-    lin_benef_no_estoque: () => ok([]), lin_cond_no_estoque: () => ok([]), lin_vendas_sem_cliente: () => ok([]), lin_creditos_saldos: () => ok({}),
+    lin_benef_no_estoque: () => ok([]), lin_cond_no_estoque: () => ok([]), lin_vendas_sem_cliente: () => ok([]), lin_vendas_devolucoes: ({ p_vendas }) => ok(p_vendas.includes(6) ? [{ venda_id: 6, troca_id: 1, data: S.vendas[0].data, variante_id: 'v1', referencia: 'A25', descricao: 'Vestido Artesanal', cor: 'Natural', tamanho: 'G', quantidade: 1 }] : []), lin_creditos_saldos: () => ok({}),
     lin_vendedoras: () => ok([{ user_id: 'u-vendedora', nome: 'Beatriz' }, { user_id: 'u-dono', nome: 'Dona' }]),
     lin_venda_registrar: ({ p }) => { const id = 10 + S.vendas.length; S.vendas.push(Object.assign(${JSON.stringify(venda(0, 'x', []))}, { id, vendedora_id: p.vendedora_id || eu, data: p.data, pagamentos: p.pagamentos })); return ok(id); },
     lin_venda_comprovante: ({ p_venda, p_cvs }) => { const v = S.vendas.find(x => x.id === p_venda);
@@ -155,6 +155,13 @@ async function nova(pg) {
     // 2.83: venda paga em parte com crédito de troca conta só o que entrou (2.808 − 889 = 1.919)
     ok((await d.pg.locator('.vrow[data-v="7"] td.num').innerText()).includes('1.919,00'), '2.83: lista mostra o valor pago sem o crédito (R$ 1.919)');
     ok((await d.pg.locator('.kpis').innerText()).includes('3.617,00'), '2.83: Total vendido não soma o crédito duas vezes');
+    // 2.85: devolução na lista e peças em duas linhas (ref + nome, embaixo tamanho · cor)
+    ok((await d.pg.locator('.vrow[data-v="6"] td').first().innerText()).includes('devolvida'), '2.85: venda com a peça devolvida tem a etiqueta "devolvida"');
+    ok(!(await d.pg.locator('.vrow[data-v="5"] td').first().innerText()).includes('devolvida'), '2.85: venda sem devolução não tem a etiqueta');
+    const pc = await d.pg.locator('.vrow[data-v="5"] .vpc').first().innerText();
+    ok(/A25 Vestido Artesanal\s*\n\s*G · Natural/.test(pc), '2.85: peça com referência e nome, e embaixo tamanho · cor');
+    ok(await d.pg.locator('.vrow[data-v="6"] .vpc.dev').count() === 1, '2.85: a peça devolvida aparece riscada');
+    await print(d.pg, 'vendas_lista_285');
     await d.pg.click('.vrow[data-v="7"]'); await d.pg.waitForSelector('#dlg[open]');
     const bol = (await d.pg.locator('#dlgf').innerText()).replace(/\s+/g, ' ');
     ok(bol.includes('Total da venda') && bol.includes('2.808,00') && bol.includes('− R$ 889,00') && bol.includes('Valor pago R$ 1.919,00'), '2.83: boleta com total, crédito usado e valor pago');

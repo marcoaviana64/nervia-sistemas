@@ -168,7 +168,8 @@ h2.temesp::after{content:"★";color:#c9a227;font-size:.7em;margin-left:5px;vert
 .vlin input{width:110px}
 .grade3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 dialog.largo{max-width:860px}
-tr.cancelada td{color:var(--ink-faint);text-decoration:line-through}tr.cancelada td:last-child{text-decoration:none}
+tr.cancelada td{color:var(--ink-faint);text-decoration:line-through}
+.vpc{font-size:.84em;line-height:1.15}.vpc+.vpc{margin-top:3px}.vpc small{display:block;color:var(--ink-faint);font-size:.92em}.vpc.dev{opacity:.6}.vpc.dev .vpcn{text-decoration:line-through}tr.cancelada td:last-child{text-decoration:none}
 .ingrade{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:start}
 .ingrade .card{margin-bottom:0}.inq.alerta{border-left:4px solid var(--crit)}
 .inqcab{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}.inqcab h2{margin:0;font-size:15px}
@@ -1055,12 +1056,21 @@ function periodoPadrao() {
 async function telaVendas() {
   periodoPadrao();
   $("tela").innerHTML = '<div class="card">Carregando…</div>';
-  let semCli = [], nfs = [];
+  let semCli = [], nfs = [], devs = [];
   try { await Promise.all([carregarVendas(), carregarTrocas(), carregarVisitas(), carregarClientes(), carregarVendedoras(),
     sb.rpc("lin_vendas_sem_cliente", { p_dias: 60 }).then(r => { semCli = r.error ? [] : r.data || []; })]); }
   catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   // 2.78: vendas com nota fiscal (NFC-e) autorizada, para a etiqueta "NF" — toda a equipe, nas vendas que já vê
   if (VENDAS.length) { const r = await sb.rpc("lin_vendas_com_nf", { p_vendas: VENDAS.map(v => v.id) }); nfs = r.error ? [] : r.data || []; }
+  // 2.85: peças devolvidas em troca (mesma regra de leitura das vendas)
+  if (VENDAS.length) { const r = await sb.rpc("lin_vendas_devolucoes", { p_vendas: VENDAS.map(v => v.id) }); devs = r.error ? [] : r.data || []; }
+  const devTag = v => { const ds = devs.filter(x => x.venda_id === v.id); if (!ds.length) return "";
+    const q = ds.reduce((a, x) => a + x.quantidade, 0), tot = ITENS.filter(i => i.venda_id === v.id).reduce((a, i) => a + i.quantidade, 0);
+    const tit = "Peça(s) devolvida(s) em troca: " + ds.map(x => `${dataBR(x.data)} ${x.quantidade > 1 ? x.quantidade + "× " : ""}${x.referencia} ${x.cor} ${x.tamanho}`).join("; ");
+    return ` <span class="tag fora" title="${esc(tit)}">${q >= tot ? "devolvida" : `${n(q)} devolvida${q > 1 ? "s" : ""}`}</span>`; };
+  // quantas de cada linha voltaram (a devolução tira primeiro das primeiras linhas da mesma cor/tamanho)
+  const devLinha = (v, its) => { const resta = {}; devs.filter(x => x.venda_id === v.id).forEach(x => { resta[x.variante_id] = (resta[x.variante_id] || 0) + x.quantidade; });
+    return its.map(i => { const d = Math.min(i.quantidade, resta[i.variante_id] || 0); if (d) resta[i.variante_id] -= d; return d; }); };
   const ok = VENDAS.filter(v => !v.cancelada_em);
   const nfTag = v => nfs.filter(x => x.venda_id === v.id).sort((a, b) => a.ambiente - b.ambiente).slice(0, 1)
     .map(x => ` <span class="tag ${x.ambiente === 1 ? "ok" : "fora"}" title="Nota fiscal (NFC-e) autorizada${x.ambiente === 2 ? " em homologação (teste, sem valor fiscal)" : ""}">${x.ambiente === 1 ? "NF" : "NF teste"}</span>`).join("");
@@ -1096,9 +1106,9 @@ async function telaVendas() {
       ${semCli.map(x => `<div class="vlin"><span>Nº ${x.id} · ${dataBR(x.data)} · ${esc(loja(x.loja_id).nome)} · ${esc(x.vendedora_nome)} · <span class="mut">${esc(x.pecas)}</span></span><button type="button" class="lnk" data-semcli="${x.id}">Colocar cliente</button></div>`).join("")}</div>` : ""}
     <div class="card"><div class="tw"><table><thead><tr><th>Nº</th><th>Data</th><th>Loja</th><th>Vendedora</th><th>Cliente</th><th>Peças</th><th>Pagamento</th><th class="num">Total</th></tr></thead><tbody>
       ${VENDAS.length ? VENDAS.map(v => { const its = ITENS.filter(i => i.venda_id === v.id), c = cliente(v.cliente_id);
-        return `<tr class="vrow ${v.cancelada_em ? "cancelada" : ""}" data-v="${v.id}" style="cursor:pointer"><td>${v.id}${nfTag(v)}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td>
+        return `<tr class="vrow ${v.cancelada_em ? "cancelada" : ""}" data-v="${v.id}" style="cursor:pointer"><td>${v.id}${nfTag(v)}${devTag(v)}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td>
           <td>${esc(v.vendedora_nome)}</td><td>${c ? esc(c.nome) : '<span class="mut">—</span>'}</td>
-          <td>${esc(its.map(i => `${i.quantidade > 1 ? i.quantidade + "× " : ""}${i.referencia} ${i.cor} ${i.tamanho}`).join(", "))}</td>
+          <td>${(dl => its.map((i, k) => `<div class="vpc${dl[k] ? " dev" : ""}"${dl[k] ? ` title="${dl[k] === i.quantidade ? "Devolvida" : dl[k] + " devolvida(s)"} em troca"` : ""}><span class="vpcn">${i.quantidade > 1 ? i.quantidade + "× " : ""}<b>${esc(i.referencia)}</b> ${esc(i.descricao || "")}</span><small>${esc([i.tamanho, i.cor].filter(Boolean).join(" · "))}${dl[k] ? " · devolvida" : ""}</small></div>`).join(""))(devLinha(v, its))}</td>
           <td>${esc(pagTxt(v))}</td><td class="num">${v.cancelada_em ? '<span class="tag">cancelada</span> ' : ""}${brl(vPago(v))}${Number(v.credito_usado) ? `<div class="mut" style="font-size:.8em">+ crédito ${brl(v.credito_usado)}</div>` : ""}</td></tr>`; }).join("")
       : '<tr><td colspan="8" class="mut">Nenhuma venda no período.</td></tr>'}
     </tbody></table></div></div>
