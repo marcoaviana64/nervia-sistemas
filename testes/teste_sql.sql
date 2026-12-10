@@ -5113,6 +5113,10 @@ create temp table p294 as select _lin_nfce_preparar('00000000-0000-0000-0000-000
 select pg_temp.ok((select (j #>> '{nfce,emitente}')::int = 2 and (j #>> '{nfce,serie}')::int = 1 and (j #>> '{nfce,numero}')::int = 1
   and j #>> '{config,cnpj}' = '65353004000107' and j #>> '{config,crt}' = '4' from p294), 'nfce 2.94: nota pela Gávea com a numeração e o CNPJ dela');
 select pg_temp.ok((select proximo_homolog = 2 from lin_nfce_config where id = 2), 'nfce 2.94: próximo número da Gávea sobe');
+select pg_temp.ok((select (select tributos_aprox from lin_nfce_config where id = 1) and not (select tributos_aprox from lin_nfce_config where id = 2)),
+  'nfce 2.95: Ipanema com tributos aproximados, Gávea (MEI) sem');
+select pg_temp.ok((select j -> 'ibpt' = 'null'::jsonb and not exists (select 1 from jsonb_array_elements(j -> 'itens') x where x -> 'ibpt' <> 'null'::jsonb) from p294),
+  'nfce 2.95: nota da Gávea sai sem os tributos aproximados (sem tabela do IBPT nem alíquotas)');
 create temp table ip294 as select proximo_homolog as p from lin_nfce_config where id = 1;
 select pg_temp.ok((select (_lin_nfce_ler('00000000-0000-0000-0000-00000000000b', (select (j #>> '{nfce,id}')::bigint from p294)) #>> '{config,cnpj}') = '65353004000107'),
   'nfce 2.94: cancelar/consultar usa o emitente da própria nota');
