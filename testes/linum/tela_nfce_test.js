@@ -59,7 +59,7 @@ const FALSO = `(() => {
   const consulta = tab => { const f = []; let head = false, um = false, conta = false;
     const q = { select: (c, o) => { head = !!(o && o.head); conta = !!(o && o.count); return q; }, order: () => q, limit: () => q, not: () => q,
       eq: (c, v) => { f.push(x => x[c] === v); return q; }, in: (c, v) => { f.push(x => v.includes(x[c])); return q; }, is: (c, v) => { f.push(x => (x[c] ?? null) === v); return q; },
-      gte: (c, v) => { f.push(x => x[c] >= v); return q; }, lte: (c, v) => { f.push(x => x[c] <= v); return q; },
+      gte: (c, v) => { f.push(x => x[c] >= v); return q; }, lt: (c, v) => { f.push(x => x[c] < v); return q; }, lte: (c, v) => { f.push(x => x[c] <= v); return q; },
       or: () => q, maybeSingle: () => { if (tab === 'perfis') return ok({ admin: false }); um = true; return q; }, single: () => { um = true; return q; },
       range: (a, b) => ok(tabela(tab).filter(x => f.every(g => g(x))).slice(a, b + 1)),
       then: (r, j) => { const l = tabela(tab).filter(x => f.every(g => g(x)));
@@ -89,9 +89,9 @@ const FALSO = `(() => {
       if (body.acao === 'emitir') {
         if (!S.cfg.ie) return { data: null, error: { message: 'x', context: { json: async () => ({ ok: false, mensagem: 'Configuração da NFC-e incompleta: falta Inscrição estadual do emitente' }) } } };
         const tentativa = S.nfce.find(n => n.venda_id === body.venda && n.situacao === 'rejeitada');
-        if (S.rejeitar) { S.rejeitar = false; S.nfce.push({ id: 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: 1, chave: '', situacao: 'rejeitada', cstat: '778', xmotivo: 'Rejeição: Informado NCM inexistente', protocolo: '' });
+        if (S.rejeitar) { S.rejeitar = false; S.nfce.push({ id: 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: 1, criado_em: new Date().toISOString(), valor: 100, chave: '', situacao: 'rejeitada', cstat: '778', xmotivo: 'Rejeição: Informado NCM inexistente', protocolo: '' });
           return { data: { ok: false, situacao: 'rejeitada', mensagem: 'SEFAZ recusou: 778 Rejeição: Informado NCM inexistente' }, error: null }; }
-        const n = tentativa || { id: S.nfce.length + 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: S.nfce.length + 1 }; if (!tentativa) S.nfce.push(n);
+        const n = tentativa || { id: S.nfce.length + 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: S.nfce.length + 1, criado_em: new Date().toISOString(), valor: 100 }; if (!tentativa) S.nfce.push(n);
         Object.assign(n, { situacao: 'autorizada', cstat: '100', xmotivo: 'Autorizado', protocolo: '333260000000001', chave: CHAVE, obs_nota: body.obs_nota || '', obs_interna: body.obs_interna || '', emitente: body.emitente || 1, dest_cpf: body.cpf.replace(/\\D/g, ''), xml: XML });
         return { data: { ok: true, situacao: 'autorizada', mensagem: 'NFC-e nº 1 autorizada (homologação, sem valor fiscal).' }, error: null }; }
       if (body.acao === 'inutilizar') {
@@ -101,7 +101,7 @@ const FALSO = `(() => {
         S.inut.unshift(Object.assign({ id: S.inut.length + 1, emitente: n ? (n.emitente || 1) : (body.emitente || 1), ambiente: 2, situacao: 'homologada', protocolo: '333260000000009', motivo: body.motivo.trim(), xml: '<procInutNFe/>',
           criado_nome: 'Dona', criado_em: new Date().toISOString(), cstat: '102', xmotivo: '' }, fx));
         return { data: { ok: true, mensagem: 'Número nº ' + fx.ini + ' (série ' + fx.serie + ') inutilizado na SEFAZ (protocolo 333260000000009).' }, error: null }; }
-      if (body.acao === 'cancelar') { const n = S.nfce.find(x => x.id === body.id); Object.assign(n, { situacao: 'cancelada', cancel_motivo: body.motivo });
+      if (body.acao === 'cancelar') { const n = S.nfce.find(x => x.id === body.id); Object.assign(n, { situacao: 'cancelada', cancel_motivo: body.motivo, cancel_xml: '<procEventoNFe>cancelamento</procEventoNFe>' });
         return { data: { ok: true, mensagem: 'NFC-e nº 1 cancelada (protocolo 333260000000002).' }, error: null }; }
       return { data: { ok: false, mensagem: '?' }, error: null }; } },
     rpc: async (fn, args) => { S.rpc.push([fn, args]); return fns[fn] ? fns[fn](args || {}) : { data: null, error: null }; } }) };
@@ -317,6 +317,12 @@ async function abrirBoleta(pg, id) {
     pg.once('dialog', d => d.accept('Cliente pediu a nota com outro CPF'));
     await pg.click('[data-nfcanc]'); await pg.waitForTimeout(400);
     ok((await pg.locator('#vnfce').innerText()).includes('cancelada') && await pg.locator('#nfemitir').count() === 1, 'cancelada: pode emitir de novo');
+    ok(await pg.locator('#vnfce [data-nfdanfe]').count() === 1 && await pg.locator('#vnfce [data-nfterm]').count() === 1 && await pg.locator('#vnfce [data-nfxmlc]').count() === 1,
+      '2.96: nota cancelada tem DANFE, térmica, XML da nota e XML do cancelamento');
+    { const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#vnfce [data-nfxmlc]')]);
+      ok(dl.suggestedFilename().endsWith('-cancelamento.xml'), '2.96: baixa o XML do cancelamento'); }
+    { const [pop] = await Promise.all([pg.waitForEvent('popup'), pg.click('#vnfce [data-nfdanfe]')]); await pop.waitForLoadState();
+      ok((await pop.content()).includes('NFC-e CANCELADA'), '2.96: DANFE da nota cancelada sai com a tarja CANCELADA'); await pop.close(); }
     // 2.73: venda de R$ 10.000 ou mais sem CPF pede confirmação
     await pg.evaluate(() => document.getElementById('dlg').close());
     await abrirBoleta(pg, 7);
@@ -354,6 +360,25 @@ async function abrirBoleta(pg, id) {
     await pg.selectOption('#nfc_emit', '1'); await pg.waitForTimeout(300);
     ok(await pg.locator('#nfc_cnpj').inputValue() === '46469501000112', '2.94: troca para a configuração de Ipanema');
     await pg.evaluate(() => document.getElementById('dlg2').close());
+    // 2.96: aba Notas fiscais (só a Dona/admin)
+    for (const i of ['dlg2', 'dlg']) await pg.evaluate(i => { const d = document.getElementById(i); if (d.open) d.close(); }, i);
+    await pg.click('.barra .grupo[data-g="vendas"]'); await pg.waitForTimeout(150);
+    ok(await pg.locator('#abaNotas').isVisible(), '2.96: Dona vê a aba Notas fiscais');
+    await pg.click('#abaNotas'); await pg.waitForSelector('#nftab');
+    ok((await pg.locator('#nftab tbody').innerText()).includes('Nenhuma nota'), '2.96: abre em produção (as notas do teste são de homologação)');
+    await pg.selectOption('#nfamb', '2'); await pg.waitForSelector('#nftab [data-nfv]');
+    const linhas = await pg.locator('#nftab tbody tr').count(), total = await pg.evaluate(() => window.__S.nfce.length);
+    ok(linhas === total && linhas > 1, `2.96: teste lista todas as notas (${linhas})`);
+    ok((await pg.locator('#nftab').innerText()).includes('cancelada') && await pg.locator('#nftab [data-nfxmlc]').count() >= 1, '2.96: nota cancelada na lista com o XML do cancelamento');
+    await pg.selectOption('#nfsit', 'cancelada'); await pg.waitForSelector('#nftab');  await pg.waitForTimeout(300);
+    ok(await pg.locator('#nftab tbody tr').count() === await pg.evaluate(() => window.__S.nfce.filter(x => x.situacao === 'cancelada').length), '2.96: filtro de situação');
+    { const [dl] = await Promise.all([pg.waitForEvent('download'), pg.click('#nfcsv')]);
+      const t = fs.readFileSync(await dl.path(), 'utf8'); ok(dl.suggestedFilename().startsWith('notas-fiscais-linum') && t.includes('cancelada') && t.includes('Motivo do cancelamento'), '2.96: CSV das notas'); }
+    await pg.click('#nftab [data-nfv]'); await pg.waitForSelector('#dlg[open] #vnfce');
+    ok(await pg.locator('#dlg[open]').count() === 1, '2.96: o número da venda abre a boleta');
+    await pg.evaluate(() => document.getElementById('dlg').close());
+    { const v3 = await pagina(ctx, 'vendedora'); await v3.pg.click('.barra .grupo[data-g="vendas"]'); await v3.pg.waitForTimeout(150);
+      ok(!(await v3.pg.locator('#abaNotas').isVisible()), '2.96: vendedora não vê a aba Notas fiscais'); await v3.pg.close(); }
     ok(erros.length === 0, 'sem erro de JavaScript (Dona) ' + erros.join(' | '));
 
     const cel = await b.newContext({ viewport: { width: 390, height: 844 } });
