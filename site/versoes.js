@@ -124,6 +124,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["2.87", "Gerencial → Vendas Rede: novo Relatório diário. Escolha o dia (abre no último dia importado; ◀ ▶ passam pelos dias com venda) e a loja: bruto, taxas, líquido, ticket, comparação com o dia anterior e com o mesmo dia da semana anterior, por loja, modalidade, bandeira e horário, cada venda com o CV e a venda do sistema, conferência do dia e o dia a dia do mês. Imprimir/PDF e CSV do dia."],
     ["2.86", "Na venda e na malinha, as peças da busca vêm em ordem de referência, nome, tamanho (PP, P, M, G, GG…) e cor. Na lista de vendas aparecem as 3 primeiras peças e “+ N peças”; clique na venda para ver todas."],
     ["2.85", "Lista de vendas: a venda com peça devolvida em troca ganha a etiqueta “devolvida” (ou quantas voltaram), e a peça aparece riscada. A coluna Peças mostra a referência e o nome e, embaixo, o tamanho e a cor, em letra menor, sem aumentar a linha."],
     ["2.84", "Ranking: o valor vendido de cada pessoa conta só o que a cliente pagou de novo, sem o crédito de troca. Lucro: a peça devolvida numa troca sai da venda original; a peça nova entra na venda nova."],

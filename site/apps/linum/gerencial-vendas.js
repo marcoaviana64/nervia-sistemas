@@ -7,7 +7,7 @@
 // numBR, gGraf, gEixo, gTip, gPct, gerChartJs, gCsvLinhas, gLerTexto, GER_MESES, GER_CORES, GER_CH).
 
 let GERV = null;   // {rede, outras, terminais, imps, lido}
-const FGV = { ano: null, mes: "", loja: "", acum: false, q: "" };
+const FGV = { ano: null, mes: "", loja: "", acum: false, q: "", diario: false, dia: "" };   // 2.87: diario = relatório do dia
 const GV_DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 const GV_MS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 let GV_IMP = null;   // CSV da Rede em conferência
@@ -47,7 +47,7 @@ async function telaGerencialVendas(sub) {
   try { await Promise.all([gvCarregar(), gerChartJs()]); }
   catch (e) { if (VISTA === vista) $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   if (VISTA !== vista) return;
-  (sub === "rede" ? gerRede : gerAnalise)();
+  (sub === "rede" ? (FGV.diario ? gerRedeDiario : gerRede) : gerAnalise)();
 }
 // tabela agrupada: vendas, bruto, taxas, taxa média, ticket médio
 function gvTabela(ls, chave, titulo, ordem) {
@@ -120,7 +120,7 @@ function gerRede() {
   const anoLoja = FGV.ano || hoje().slice(0, 4);
   const det = ls.filter(r => !FGV.q || semAc([r.bandeira, r.modalidade, r.tipo, r.loja, r.terminal, r.nsu].join(" ")).includes(semAc(FGV.q))).slice().reverse();
   $("tela").innerHTML = `
-    <div class="cabtela"><h2>Gerencial · Vendas Rede</h2><span class="noprint" style="display:flex;gap:8px"><button class="bt" id="gvcsv">Baixar CSV</button><button class="bt" id="gvimp">Imprimir</button></span></div>
+    <div class="cabtela"><h2>Gerencial · Vendas Rede</h2><span class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt pri" id="gvdiario">Relatório diário</button><button class="bt" id="gvcsv">Baixar CSV</button><button class="bt" id="gvimp">Imprimir</button></span></div>
     <div class="mut" style="margin:-2px 0 10px">${esc(gvUltima())}. Data e hora reais da venda (relatório da maquininha), não a do crédito no banco. A loja vem do terminal.</div>
     ${semLoja ? `<div class="msg info">${n(semLoja)} venda(s) sem loja: terminal sem cadastro. Cadastre em “Terminais” abaixo; vale para as próximas importações.</div>` : ""}
     ${gvFiltrosHtml()}
@@ -155,6 +155,7 @@ function gerRede() {
       </tbody></table></div></div>
     ${gvCadastrosHtml()}`;
   gvFiltrosLigar(gerRede);
+  $("gvdiario").onclick = () => { FGV.diario = true; gerRedeDiario(); };
   $("gvimp").onclick = () => window.print();
   $("gvq").oninput = e => { FGV.q = e.target.value; clearTimeout(gerRede.t); gerRede.t = setTimeout(() => { if (VISTA !== "ger_rede") return; gerRede(); const i = $("gvq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
   document.querySelectorAll(".gvdel").forEach(bt => bt.onclick = async () => {
@@ -184,6 +185,101 @@ function gerRede() {
   gGraf("gv3", { type: "bar", data: { labels: hk.map(h => h + "h"), datasets: [{ label: "Vendas", data: hk.map(h => hs[h]), backgroundColor: "#107e99aa" }] }, options: { plugins: { legend: { display: false }, tooltip: gTip }, scales: { y: gEixo } } });
   const dv = Array(7).fill(0), dn = Array(7).fill(0); ls.forEach(r => { const d = gvDia(r.data); dv[d] += Number(r.bruto); dn[d]++; });
   gGraf("gv4", { type: "bar", data: { labels: GV_DIAS, datasets: [{ label: "Ticket médio", data: dv.map((v, i) => dn[i] ? v / dn[i] : 0), backgroundColor: "#c9a227aa" }] }, options: { plugins: { legend: { display: false }, tooltip: gTip }, scales: { y: gEixo } } });
+}
+
+// ---------------------------------------------------------------- 2.87: Relatório diário das vendas Rede
+// Um dia (padrão = último dia importado): KPIs com comparação ao dia anterior com venda e ao mesmo dia da semana anterior,
+// por loja/modalidade/bandeira/horário, cada venda com o CV e a venda do sistema, conferência do dia e o dia a dia do mês.
+// O Pix mensal da maquininha (chave pix|AAAA-MM, lançado no último dia do mês) não entra: não é venda daquele dia.
+const gvEhPixMes = r => String(r.chave || "").startsWith("pix|");
+const gvSoma = (ls, c) => ls.reduce((a, r) => a + Number(r[c] || 0), 0);
+const gvMaisDias = (d, k) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + k); return x.toISOString().slice(0, 10); };
+function gvComp(atual, antes, rot) {
+  if (!antes) return `<span class="mut">${rot}: sem venda</span>`;
+  const p = (atual - antes) / antes * 100;
+  return `<span class="${p >= 0 ? "gpos" : "gneg"}">${p >= 0 ? "▲" : "▼"} ${decBR(Math.abs(p).toFixed(0))}%</span> <span class="mut">${rot} (${brl(antes)})</span>`;
+}
+function gerRedeDiario() {
+  const base = GERV.rede.filter(r => !gvEhPixMes(r) && (!FGV.loja || r.loja === FGV.loja));
+  const dias = [...new Set(GERV.rede.filter(r => !gvEhPixMes(r)).map(r => r.data))].sort();
+  if (!FGV.dia) FGV.dia = dias[dias.length - 1] || hoje();
+  const dia = FGV.dia, cj = gvConciliar();
+  const ls = base.filter(r => r.data === dia).sort((a, b) => (a.hora || "").localeCompare(b.hora || "") || a.id - b.id);
+  const b = gvSoma(ls, "bruto"), t = gvSoma(ls, "tx_val"), l = gvSoma(ls, "liquido");
+  const antDia = dias.filter(d => d < dia).pop(), proxDia = dias.find(d => d > dia);
+  const bAnt = antDia ? gvSoma(base.filter(r => r.data === antDia), "bruto") : 0;
+  const semana = gvMaisDias(dia, -7), bSem = gvSoma(base.filter(r => r.data === semana), "bruto");
+  const mes = dia.slice(0, 7), doMes = base.filter(r => r.data.startsWith(mes) && r.data <= dia);
+  const pixMes = GERV.rede.filter(r => gvEhPixMes(r) && r.data.startsWith(mes) && (!FGV.loja || r.loja === FGV.loja));
+  // dia a dia do mês do dia escolhido
+  const pd = {}; base.filter(r => r.data.startsWith(mes)).forEach(r => { const x = pd[r.data] = pd[r.data] || { n: 0, b: 0, t: 0, l: 0 }; x.n++; x.b += Number(r.bruto); x.t += Number(r.tx_val); x.l += Number(r.liquido); });
+  const pdK = Object.keys(pd).sort(), pdT = pdK.reduce((a, k) => ({ n: a.n + pd[k].n, b: a.b + pd[k].b, t: a.t + pd[k].t, l: a.l + pd[k].l }), { n: 0, b: 0, t: 0, l: 0 });
+  // conferência do dia
+  const redeSem = cj.redeSem.filter(r => r.data === dia && (!FGV.loja || r.loja === FGV.loja));
+  const semRede = cj.semRede.filter(c => c.data === dia && (!FGV.loja || semAc(FGV.loja) === c.loja));
+  const nLig = ls.filter(r => cj.lig.has(r.id)).length;
+  const lojaNome = FGV.loja || "todas as lojas";
+  $("tela").innerHTML = `
+    <div class="cabtela"><h2>Gerencial · Vendas Rede · Relatório diário</h2><span class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" id="gvvoltar">← Vendas Rede</button><button class="bt" id="gvdcsv">Baixar CSV do dia</button><button class="bt" id="gvdimp">Imprimir / PDF</button></span></div>
+    <div class="mut" style="margin:-2px 0 10px">${esc(gvUltima())}. Data e hora reais da venda na maquininha · ${esc(lojaNome)}.</div>
+    <div class="filtros noprint">
+      <button type="button" class="bt" id="gvdant" ${antDia ? "" : "disabled"} title="Dia anterior com venda">◀</button>
+      <input type="date" id="gvddia" value="${dia}" aria-label="Dia" style="max-width:170px">
+      <button type="button" class="bt" id="gvdprox" ${proxDia ? "" : "disabled"} title="Próximo dia com venda">▶</button>
+      <select id="gvdloja" aria-label="Loja"><option value="">Todas as lojas</option>${gvLojas().map(x => `<option ${x === FGV.loja ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+    </div>
+    <h3 id="gvdtit" style="margin:4px 0 8px">${GV_DIAS[gvDia(dia)]}, ${dataBR(dia)}${gvComem(dia) ? ` <span class="tag">${esc(gvComem(dia))}</span>` : ""}</h3>
+    <div class="kpis" id="gvdkpis">
+      <div class="kpi"><small>Vendas brutas</small><b>${brl(b)}</b><span>${n(ls.length)} venda(s)</span></div>
+      <div class="kpi"><small>Taxas</small><b class="gneg">${brl(t)}</b><span>${gPct(t, b)} do bruto</span></div>
+      <div class="kpi"><small>Líquido</small><b class="gpos">${brl(l)}</b><span>bruto − taxas</span></div>
+      <div class="kpi"><small>Ticket médio</small><b>${brl(ls.length ? b / ls.length : 0)}</b><span>por venda</span></div>
+      <div class="kpi"><small>No mês até o dia</small><b>${brl(gvSoma(doMes, "bruto"))}</b><span>${n(doMes.length)} venda(s) em ${n(new Set(doMes.map(r => r.data)).size)} dia(s)</span></div>
+    </div>
+    <div class="card" id="gvdcomp"><div>${gvComp(b, bAnt, antDia ? "dia anterior com venda, " + dataBR(antDia) : "dia anterior")}</div>
+      <div>${gvComp(b, bSem, "mesmo dia da semana anterior (" + GV_DIAS[gvDia(semana)].toLowerCase() + ", " + dataBR(semana) + ")")}</div>
+      ${pixMes.length ? `<div class="mut" style="margin-top:4px">O Pix da maquininha entra por mês (${brl(gvSoma(pixMes, "bruto"))} em ${GER_MESES[Number(mes.slice(5)) - 1].toLowerCase()}) e não aparece no dia.</div>` : ""}</div>
+    ${ls.length ? `<div class="ggraf" style="grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr))">
+      ${gvTabela(ls, r => r.loja, "Por loja")}
+      ${gvTabela(ls, r => r.modalidade + (r.tipo ? " · " + r.tipo : ""), "Por modalidade")}
+      ${gvTabela(ls, r => r.bandeira || "(sem bandeira)", "Por bandeira")}
+      ${gvTabela(ls.filter(r => r.hora), r => r.hora.slice(0, 2) + "h", "Por horário", (a, c) => a.localeCompare(c))}
+    </div>` : `<div class="msg info">Nenhuma venda da maquininha em ${dataBR(dia)}${FGV.loja ? " em " + esc(FGV.loja) : ""}.</div>`}
+    <div class="card" id="gvdvendas"><h2>Vendas do dia <span class="mut">(${n(ls.length)})</span></h2>
+      <div class="tw"><table><thead><tr><th>Hora</th><th>Loja</th><th>Terminal</th><th>Modalidade</th><th>Bandeira</th><th class="num">Parc.</th><th class="num">Bruto</th><th class="num">Taxa</th><th class="num">Líquido</th><th>CV</th><th>Venda no sistema</th></tr></thead><tbody>
+      ${ls.map(r => `<tr><td>${r.hora ? r.hora.slice(0, 5) : "—"}</td><td>${esc(r.loja)}</td><td>${esc(r.terminal || "")}</td><td>${esc(r.modalidade)}${r.tipo ? ` <span class="mut">${esc(r.tipo)}</span>` : ""}</td><td>${esc(r.bandeira || "")}</td>
+        <td class="num">${r.parcelas || 1}</td><td class="num">${brl(r.bruto)}</td><td class="num">${brl(r.tx_val)} <span class="mut">${decBR(Number(r.tx_pct).toFixed(2))}%</span></td><td class="num">${brl(r.liquido)}</td><td>${esc(r.nsu || "")}</td><td>${gvVendaTxt(cj.lig.get(r.id))}</td></tr>`).join("") || '<tr><td colspan="11" class="mut">Sem vendas.</td></tr>'}
+      ${ls.length ? `<tr><td colspan="6"><b>Total</b></td><td class="num"><b>${brl(b)}</b></td><td class="num"><b>${brl(t)}</b></td><td class="num"><b>${brl(l)}</b></td><td colspan="2"></td></tr>` : ""}
+      </tbody></table></div></div>
+    ${GERV.vendas.length && cj.inicio && dia >= cj.inicio ? `<div class="card" id="gvdconf"><h2>Conferência do dia com as vendas do sistema</h2>
+      <div class="kpis">
+        <div class="kpi"><small>Ligadas</small><b>${n(nLig)}</b><span>de ${n(ls.length)} da Rede (CV ou provável)</span></div>
+        <div class="kpi"><small>Rede sem venda no sistema</small><b class="${redeSem.length ? "gneg" : ""}">${n(redeSem.length)}</b><span>${brl(gvSoma(redeSem, "bruto"))}</span></div>
+        <div class="kpi"><small>Venda no cartão sem a Rede</small><b class="${semRede.length ? "gneg" : ""}">${n(semRede.length)}</b><span>${brl(semRede.reduce((a, c) => a + c.valor, 0))}</span></div>
+      </div>
+      ${semRede.map(c => `<div class="vlin"><span>Venda nº ${c.v.id} · ${esc(loja(c.v.loja_id).nome)} · ${esc(c.v.vendedora_nome)} · ${c.forma === "credito" ? "crédito" : "débito"}${c.cv ? " · CV " + esc(c.cv) : ' · <span class="tag fora">sem CV</span>'}</span><b>${brl(c.valor)}</b></div>`).join("")}
+    </div>` : ""}
+    <div class="card" id="gvdmes"><h2>Dia a dia — ${GER_MESES[Number(mes.slice(5)) - 1]} de ${mes.slice(0, 4)}</h2>
+      <div class="tw"><table><thead><tr><th>Dia</th><th></th><th class="num">Vendas</th><th class="num">Bruto</th><th class="num">Taxas</th><th class="num">Líquido</th><th class="num">Ticket médio</th></tr></thead><tbody>
+      ${pdK.map(k => `<tr class="gvdlin${k === dia ? " sel" : ""}" data-d="${k}" style="cursor:pointer${k === dia ? ";font-weight:700" : ""}" title="Abrir o dia"><td>${dataBR(k)}</td><td>${GV_DIAS[gvDia(k)].slice(0, 3)}${gvComem(k) ? ` <span class="mut">${esc(gvComem(k))}</span>` : ""}</td><td class="num">${n(pd[k].n)}</td><td class="num">${brl(pd[k].b)}</td><td class="num">${brl(pd[k].t)}</td><td class="num">${brl(pd[k].l)}</td><td class="num">${brl(pd[k].b / pd[k].n)}</td></tr>`).join("") || '<tr><td colspan="7" class="mut">Sem vendas no mês.</td></tr>'}
+      ${pdK.length ? `<tr><td colspan="2"><b>Total do mês</b></td><td class="num"><b>${n(pdT.n)}</b></td><td class="num"><b>${brl(pdT.b)}</b></td><td class="num"><b>${brl(pdT.t)}</b></td><td class="num"><b>${brl(pdT.l)}</b></td><td class="num"><b>${brl(pdT.b / pdT.n)}</b></td></tr>` : ""}
+      </tbody></table></div><div class="mut">Clique num dia para abrir o relatório dele.</div></div>`;
+  const ir = d => { if (!d) return; FGV.dia = d; gerRedeDiario(); };
+  $("gvvoltar").onclick = () => { FGV.diario = false; gerRede(); };
+  $("gvdant").onclick = () => ir(antDia);
+  $("gvdprox").onclick = () => ir(proxDia);
+  $("gvddia").onchange = e => ir(e.target.value);
+  $("gvdloja").onchange = e => { FGV.loja = e.target.value; gerRedeDiario(); };
+  document.querySelectorAll(".gvdlin").forEach(tr => tr.onclick = () => ir(tr.dataset.d));
+  $("gvdimp").onclick = () => window.print();
+  $("gvdcsv").onclick = () => {
+    const c = x => `"${String(x ?? "").replace(/"/g, '""')}"`, num = x => Number(x).toFixed(2).replace(".", ",");
+    const lin = [["Data", "Hora", "Loja", "Terminal", "Modalidade", "Tipo", "Parcelas", "Bandeira", "Bruto", "Taxa %", "Taxa R$", "Líquido", "CV", "Venda no sistema", "Ligação"].map(c).join(";"),
+      ...ls.map(r => { const x = cj.lig.get(r.id); return [dataBR(r.data), r.hora || "", r.loja, r.terminal, r.modalidade, r.tipo, r.parcelas, r.bandeira, num(r.bruto), num(r.tx_pct), num(r.tx_val), num(r.liquido), r.nsu || "", x ? x.c.v.id : "", x ? (x.tipo === "cv" ? "CV" : "provável") : ""].map(c).join(";"); })];
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["﻿" + lin.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+    a.download = `linum-vendas-rede-${dia}${FGV.loja ? "-" + semAc(FGV.loja).replace(/\W+/g, "-") : ""}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
 }
 
 // ---------------------------------------------------------------- Análise de vendas (por dia: só a maquininha; totais: + outras vendas)
