@@ -360,6 +360,13 @@ async function abrirBoleta(pg, id) {
     await pg.selectOption('#nfc_emit', '1'); await pg.waitForTimeout(300);
     ok(await pg.locator('#nfc_cnpj').inputValue() === '46469501000112', '2.94: troca para a configuração de Ipanema');
     await pg.evaluate(() => document.getElementById('dlg2').close());
+    // 2.97: venda com nota de TESTE da Ipanema e a Gávea em produção: "Emitir por" continua à vista
+    await pg.evaluate(() => { const d = document.getElementById('dlg2'); if (d.open) d.close(); document.getElementById('dlg').close(); window.__S.cfg2.ambiente = 1; });
+    await abrirBoleta(pg, 7);
+    ok(await pg.locator('#nfemit').count() === 1 && await pg.locator('#nfemitir').count() === 0 && (await pg.locator('#vnfce').innerText()).includes('já tem nota autorizada'),
+      '2.97: com nota de teste da Ipanema, "Emitir por" aparece (sem o botão de emitir pela Ipanema)');
+    await pg.selectOption('#nfemit', '2'); await pg.waitForTimeout(300);
+    ok(await pg.locator('#nfemitir').count() === 1 && (await pg.locator('#vnfce').innerText()).includes('produção'), '2.97: trocando para a Gávea (produção) aparece Emitir NFC-e');
     // 2.96: aba Notas fiscais (só a Dona/admin)
     for (const i of ['dlg2', 'dlg']) await pg.evaluate(i => { const d = document.getElementById(i); if (d.open) d.close(); }, i);
     await pg.click('.barra .grupo[data-g="vendas"]'); await pg.waitForTimeout(150);
