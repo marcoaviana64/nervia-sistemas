@@ -124,6 +124,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["2.95", "Nota fiscal pela Linum Gávea (MEI): sai sem o valor aproximado dos tributos."],
     ["2.94", "Nota fiscal: agora dá para escolher por qual empresa a nota sai. Vem pela Linum Ipanema e, em \"Emitir por\", pode ser trocada para a Linum Gávea (MEI), com a sua própria configuração, série e numeração."],
     ["2.93", "Vendas por dia → Imprimir: agora é uma folha para recortar e colar no caderno de vendas (17,5 × 24,5 cm, em pé): um dia por linha do mês inteiro, com a venda, o desconto e o líquido da Rede e as colunas Outras vendas e Total do dia em branco para escrever; total do mês e conferido por."],
     ["2.92", "Vendas Rede → Vendas por dia → Imprimir: folha só com o quadro do mês (A4 deitada), com cabeçalho e um rodapé para lançar à mão as outras vendas (Pix direto, dinheiro, outras) e chegar ao total do mês, mais observações e conferido por."],
