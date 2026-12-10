@@ -54,7 +54,7 @@ const FALSO = `(() => {
   const ok = data => Promise.resolve({ data, error: null }), erro = m => Promise.resolve({ data: null, error: { message: m } });
   const pode = v => S.D.papel === 'dono' || v.vendedora_id === eu;
   const tabela = t => ({ lin_clientes: S.cli, lin_vendas: S.vendas.filter(pode), lin_venda_itens: S.itens.filter(i => pode(S.vendas.find(v => v.id === i.venda_id))),
-    lin_nfce: S.D.papel === 'dono' ? S.nfce : [], lin_nfce_config: S.D.papel === 'dono' ? [S.cfg].concat(S.cfg2 ? [S.cfg2] : []) : [],
+    lin_nfce: ['dono', 'estoque'].includes(S.D.papel) ? S.nfce : [], lin_nfce_config: ['dono', 'estoque'].includes(S.D.papel) ? [S.cfg].concat(S.cfg2 ? [S.cfg2] : []) : [],
     lin_ibpt: S.D.papel === 'dono' ? S.ibpt : [], lin_nfce_inut: S.D.papel === 'dono' ? S.inut : [] }[t] || []);
   const consulta = tab => { const f = []; let head = false, um = false, conta = false;
     const q = { select: (c, o) => { head = !!(o && o.head); conta = !!(o && o.count); return q; }, order: () => q, limit: () => q, not: () => q,
@@ -67,6 +67,10 @@ const FALSO = `(() => {
     return q; };
   const fns = {
     lin_estoque_ler: () => ok(JSON.parse(JSON.stringify(S.D))),
+    lin_nfce_venda: ({ p_venda }) => { if (!['dono', 'estoque'].includes(S.D.papel)) return erro('Somente o Dono ou o Estoque emitem a nota fiscal');
+      const v = S.vendas.find(x => x.id === p_venda); if (!v) return erro('Venda nº ' + p_venda + ' não encontrada');
+      const w = Object.assign({}, v); delete w.comissao_pct; delete w.comissao_valor;
+      return ok({ venda: w, itens: S.itens.filter(i => i.venda_id === v.id), cliente: null, loja: 'Ipanema' }); },
     lin_meu_horario: () => ok({ liberado: true }), lin_minhas_permissoes: () => ok({}),
     lin_benef_no_estoque: () => ok([]), lin_cond_no_estoque: () => ok([]), lin_vendas_sem_cliente: () => ok([]), lin_creditos_saldos: () => ok({}),
     lin_vendedoras: () => ok([{ user_id: 'u-vendedora', nome: 'Beatriz' }, { user_id: 'u-dono', nome: 'Dona' }]),
@@ -386,6 +390,26 @@ async function abrirBoleta(pg, id) {
     await pg.evaluate(() => document.getElementById('dlg').close());
     { const v3 = await pagina(ctx, 'vendedora'); await v3.pg.click('.barra .grupo[data-g="vendas"]'); await v3.pg.waitForTimeout(150);
       ok(!(await v3.pg.locator('#abaNotas').isVisible()), '2.96: vendedora não vê a aba Notas fiscais'); await v3.pg.close(); }
+    // 2.98: Estoque emite e imprime (sem cancelar, inutilizar nem configurar)
+    { const e = await pagina(ctx, 'estoque'); e.pg.on('dialog', d => d.accept());
+      await e.pg.evaluate(([n, c2]) => { window.__S.nfce = n; window.__S.cfg2 = c2; }, await pg.evaluate(() => [window.__S.nfce, window.__S.cfg2]));
+      await e.pg.click('.barra .grupo[data-g="vendas"]'); await e.pg.waitForTimeout(150);
+      ok(await e.pg.locator('#abaNotas').isVisible(), '2.98: Estoque vê a aba Notas fiscais');
+      await e.pg.click('#abaNotas'); await e.pg.waitForSelector('#nftab'); await e.pg.selectOption('#nfamb', '2'); await e.pg.waitForSelector('#nftab [data-nfv]');
+      ok(await e.pg.locator('#nftab tbody tr').count() === await e.pg.evaluate(() => window.__S.nfce.length), '2.98: Estoque vê todas as notas (de todas as vendedoras)');
+      ok(await e.pg.locator('#nftab [data-nfterm]').count() >= 1, '2.98: Estoque imprime na térmica pela lista');
+      await e.pg.fill('#nfvnum', '7'); await e.pg.click('#nfvabrir'); await e.pg.waitForSelector('#dlg[open] #vnfce .campo'); await e.pg.waitForTimeout(300);
+      ok((await e.pg.locator('#dlg[open]').innerText()).includes('Venda nº 7') && (await ultimaRpc(e.pg, 'lin_nfce_venda')).p_venda === 7, '2.98: abre a venda de outra vendedora pelo número');
+      ok(await e.pg.locator('#dlg [data-nfcanc]').count() === 0 && await e.pg.locator('#dlg [data-nfinut]').count() === 0 && await e.pg.locator('#nfcfg').count() === 0
+        && await e.pg.locator('#dlg [data-nfobs]').count() === 0, '2.98: sem Cancelar, Inutilizar, Configurar nem editar observação interna');
+      ok(await e.pg.locator('#dlg [data-nfterm]').count() >= 1 && await e.pg.locator('#dlg [data-nfdanfe]').count() >= 1, '2.98: térmica e DANFE na venda');
+      await e.pg.selectOption('#nfemit', '2'); await e.pg.waitForSelector('#nfemitir'); await e.pg.click('#nfemitir'); await e.pg.waitForTimeout(500);
+      const ul = await e.pg.evaluate(() => window.__S.fn[window.__S.fn.length - 1]);
+      ok(ul && ul[1].acao === 'emitir' && ul[1].venda === 7 && ul[1].emitente === 2, '2.98: Estoque emite a nota da venda');
+      await e.pg.click('#vfechar'); await e.pg.waitForSelector('#nftab');
+      await e.pg.click('#nftab [data-nfv]'); await e.pg.waitForSelector('#dlg[open] #vnfce');
+      ok(await e.pg.locator('#vcanc').count() === 0 && (await ultimaRpc(e.pg, 'lin_nfce_venda')) !== null, '2.98: o nº da venda na lista abre o resumo (sem a boleta completa)');
+      ok(e.erros.length === 0, 'sem erro de JavaScript (Estoque) ' + e.erros.join(' | ')); await e.pg.close(); }
     ok(erros.length === 0, 'sem erro de JavaScript (Dona) ' + erros.join(' | '));
 
     const cel = await b.newContext({ viewport: { width: 390, height: 844 } });
