@@ -124,6 +124,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["2.98", "Nota fiscal: quem é do Estoque também emite a nota (na térmica ou em página) de qualquer venda, pela aba Notas fiscais digitando o número da venda, e vê todas as notas. Cancelar e inutilizar número continuam só com a Dona."],
     ["2.97", "Nota fiscal: \"Emitir por\" aparece também quando a venda já tem uma nota de teste, para emitir a nota de verdade pela outra empresa."],
     ["2.96", "Nova aba Notas fiscais (só a Dona): todas as notas emitidas, canceladas e recusadas, com filtros, impressão, XML e planilha para o contador. Nota cancelada agora também pode ser impressa e baixada."],
     ["2.95", "Nota fiscal pela Linum Gávea (MEI): sai sem o valor aproximado dos tributos."],

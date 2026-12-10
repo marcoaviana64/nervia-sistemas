@@ -23,7 +23,8 @@ async function nfceFuncao(body) {
 
 // quadro "Nota fiscal (NFC-e)" dentro da boleta
 async function nfcePainel(v, c, el, reabrir) {
-  if (!el || !dono()) return;
+  if (!el || !controla()) return;   // 2.98: o Estoque também emite (só emitir e imprimir)
+  const ehDono = dono();
   const [{ data: notas, error }, { data: cfgs }] = await Promise.all([
     sb.from("lin_nfce").select("id, emitente, ambiente, serie, numero, chave, situacao, cstat, xmotivo, protocolo, autorizada_em, valor, dest_cpf, cancel_motivo, obs_nota, obs_interna, criado_em")
       .eq("venda_id", v.id).order("id", { ascending: false }),
@@ -50,11 +51,11 @@ async function nfcePainel(v, c, el, reabrir) {
       ${x.situacao === "rejeitada" || x.situacao === "erro" ? `<br><span class="mut">${esc([x.cstat, x.xmotivo].filter(Boolean).join(" "))}</span>` : ""}
       ${x.situacao === "cancelada" ? `<br><span class="mut">${esc(x.cancel_motivo)}</span>` : ""}
       ${x.obs_nota ? `<br><span class="mut">Na nota: ${esc(x.obs_nota)}</span>` : ""}
-      <br><span class="mut">Interna: ${x.obs_interna ? esc(x.obs_interna) : "—"}</span> <button type="button" class="lnk" data-nfobs="${x.id}">editar</button></span>
-      <span>${x.situacao === "autorizada" ? `<button type="button" class="lnk" data-nfterm="${x.id}">Imprimir na térmica</button> · <button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE (página)</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button> · <button type="button" class="lnk" data-nfcanc="${x.id}" style="color:var(--crit)">Cancelar</button>` : ""}
+      <br><span class="mut">Interna: ${x.obs_interna ? esc(x.obs_interna) : "—"}</span>${ehDono ? ` <button type="button" class="lnk" data-nfobs="${x.id}">editar</button>` : ""}</span>
+      <span>${x.situacao === "autorizada" ? `<button type="button" class="lnk" data-nfterm="${x.id}">Imprimir na térmica</button> · <button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE (página)</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML</button>${ehDono ? ` · <button type="button" class="lnk" data-nfcanc="${x.id}" style="color:var(--crit)">Cancelar</button>` : ""}` : ""}
       ${x.situacao === "cancelada" ? `<button type="button" class="lnk" data-nfterm="${x.id}">Imprimir na térmica</button> · <button type="button" class="lnk" data-nfdanfe="${x.id}">DANFE (página)</button> · <button type="button" class="lnk" data-nfxml="${x.id}">XML da nota</button> · <button type="button" class="lnk" data-nfxmlc="${x.id}">XML do cancelamento</button>` : ""}
       ${x.situacao === "erro" || x.situacao === "enviando" ? `<button type="button" class="lnk" data-nfcons="${x.id}">Consultar na SEFAZ</button>` : ""}
-      ${["rejeitada", "erro", "enviando"].includes(x.situacao) ? `${x.situacao !== "rejeitada" ? " · " : ""}<button type="button" class="lnk" data-nfinut="${x.id}" title="Para a nota que não vai mais ser emitida com este número">Inutilizar número</button>` : ""}</span></div>`).join("")}
+      ${ehDono && ["rejeitada", "erro", "enviando"].includes(x.situacao) ? `${x.situacao !== "rejeitada" ? " · " : ""}<button type="button" class="lnk" data-nfinut="${x.id}" title="Para a nota que não vai mais ser emitida com este número">Inutilizar número</button>` : ""}</span></div>`).join("")}
     ${!v.cancelada_em && autorizada && !soCredito && emits.length > 1 ? `<div class="duas"><div class="mut" style="align-self:end">Esta venda já tem nota autorizada pela ${esc(cfg.nome || "empresa")}${amb === 2 ? " em teste (homologação)" : ""}. Para emitir pela outra empresa, troque em "Emitir por".</div><div>${selEmit}</div></div>` : ""}
     ${!v.cancelada_em && !autorizada && soCredito ? '<div class="msg info">Venda paga inteira com crédito de troca/devolução: não se emite nota fiscal, porque a nota já saiu na compra original da peça.</div>' : ""}
     ${!v.cancelada_em && !autorizada && Number(v.credito_usado) > 0 && !soCredito ? `<div class="msg info">Venda com crédito de troca/devolução: a nota sai só da diferença paga (${brl(Number(v.valor_total) - Number(v.credito_usado))}); o crédito de ${brl(v.credito_usado)} entra como desconto.</div>` : ""}
@@ -63,12 +64,13 @@ async function nfcePainel(v, c, el, reabrir) {
       <div class="duas"><div><label for="nfobsn">Observação na nota <span class="mut">(sai impressa)</span></label><textarea id="nfobsn" rows="2" maxlength="500" placeholder="ex.: troca em até 30 dias com a etiqueta"></textarea></div>
       <div><label for="nfobsi">Observação interna <span class="mut">(só a Linum vê)</span></label><textarea id="nfobsi" rows="2" maxlength="500" placeholder="ex.: cliente pediu a nota por WhatsApp"></textarea></div></div>
       <div class="duas"><div></div><div style="align-self:end"><button type="button" class="bt pri" id="nfemitir">${(notas || []).some(x => x.ambiente === amb && ["rejeitada", "erro", "enviando"].includes(x.situacao)) ? "Tentar de novo" : "Emitir NFC-e"}</button></div></div>` : ""}
-    ${!cfg || !cfg.ie || !cfg.razao || !cfg.logradouro || !cfg.cep ? `<div class="msg err">Antes de emitir pela ${esc(cfg ? cfg.nome : "loja")}, complete a configuração (inscrição estadual, razão social, endereço) em Configurar NFC-e.</div>` : ""}
+    ${!cfg || !cfg.ie || !cfg.razao || !cfg.logradouro || !cfg.cep ? `<div class="msg err">Antes de emitir pela ${esc(cfg ? cfg.nome : "loja")}, complete a configuração (inscrição estadual, razão social, endereço) em Configurar NFC-e${ehDono ? "" : " (peça à Dona)"}.</div>` : ""}
+    ${!ehDono && autorizada ? '<div class="mut">Para cancelar uma nota, fale com a Dona.</div>' : ""}
     <div id="nferr"></div>
-    <div class="acoes" style="justify-content:flex-start"><button type="button" class="lnk" id="nfcfg">Configurar NFC-e</button></div></div>`;
+    ${ehDono ? '<div class="acoes" style="justify-content:flex-start"><button type="button" class="lnk" id="nfcfg">Configurar NFC-e</button></div>' : ""}</div>`;
   const erroEm = m => { $("nferr").innerHTML = `<div class="msg err">${esc(m)}</div>`; };
   const okEm = m => { $("nferr").innerHTML = `<div class="msg ok">${esc(m)}</div>`; };
-  $("nfcfg").onclick = () => nfceConfig(() => nfcePainel(v, c, el, reabrir), eid);
+  if ($("nfcfg")) $("nfcfg").onclick = () => nfceConfig(() => nfcePainel(v, c, el, reabrir), eid);
   if ($("nfemit")) $("nfemit").onchange = () => { el.dataset.emit = $("nfemit").value; nfcePainel(v, c, el, reabrir); };
   if ($("nfemitir")) $("nfemitir").onclick = async () => {
     const cpf = $("nfcpf").value.replace(/\D/g, "");
@@ -167,6 +169,9 @@ async function telaNotas() {
       <div class="kpi"><small>Recusadas / sem resposta</small><b>${n(cont("rejeitada") + cont("erro") + cont("enviando"))}</b><span>precisam de atenção</span></div>
       <div class="kpi"><small>Números inutilizados</small><b>${n(cont("inutilizada"))}</b><span>no período</span></div>
     </div>
+    <div class="card noprint"><div class="duas"><div><label for="nfvnum">Emitir ou ver a nota de uma venda</label><input id="nfvnum" inputmode="numeric" maxlength="9" placeholder="nº da venda"></div>
+      <div style="align-self:end"><button type="button" class="bt pri" id="nfvabrir">Abrir a venda</button></div></div>
+      <div class="mut">O número está na boleta e na lista de vendas. A nota sai na térmica ou em página (DANFE).</div></div>
     <div class="card"><div id="nflmsg"></div><div class="tw"><table id="nftab"><thead><tr><th>Quando</th><th>Nota</th><th>Emitente</th><th>Venda</th><th>Situação</th><th class="num">Valor</th><th class="noprint"></th></tr></thead><tbody>
       ${notas.length ? notas.map(x => `<tr><td>${quandoN(x)}</td>
         <td>nº ${x.numero} série ${x.serie}${x.ambiente === 2 ? ' <span class="tag fora">teste</span>' : ""}${x.dest_cpf ? `<br><span class="mut">CPF ${esc(nfceCpf(x.dest_cpf))}</span>` : ""}</td>
@@ -185,8 +190,12 @@ async function telaNotas() {
   document.querySelectorAll("#nftab [data-nfdanfe]").forEach(b => b.onclick = () => nfceDanfe(+b.dataset.nfdanfe).catch(e => erroL(e.message)));
   document.querySelectorAll("#nftab [data-nfxml]").forEach(b => b.onclick = () => nfceBaixarXml(+b.dataset.nfxml).catch(e => erroL(e.message)));
   document.querySelectorAll("#nftab [data-nfxmlc]").forEach(b => b.onclick = () => nfceBaixarXml(+b.dataset.nfxmlc, true).catch(e => erroL(e.message)));
+  const abrirV = () => { const id = Number($("nfvnum").value.replace(/\D/g, "")); if (!id) return erroL("Digite o número da venda."); nfceVendaDlg(id, telaNotas).catch(e => erroL(e.message)); };
+  $("nfvabrir").onclick = abrirV;
+  $("nfvnum").onkeydown = e => { if (e.key === "Enter") abrirV(); };
   document.querySelectorAll("#nftab [data-nfv]").forEach(b => b.onclick = async () => {
     const id = Number(b.dataset.nfv);
+    if (!dono()) return nfceVendaDlg(id, telaNotas).catch(e => erroL(e.message));   // 2.98: o Estoque abre só o resumo para a nota
     if (!VENDAS.find(v => v.id === id)) { try { VENDAS.push(...checar(await sb.from("lin_vendas").select("*").eq("id", id))); ITENS.push(...checar(await sb.from("lin_venda_itens").select("*").eq("venda_id", id))); await carregarClientes(); } catch (e) { return erroL(e.message); } }
     verVenda(id);
   });
@@ -199,6 +208,28 @@ async function telaNotas() {
     a.href = URL.createObjectURL(new Blob(["\ufeff" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" }));
     a.download = `notas-fiscais-linum-${FNF.de}-a-${FNF.ate}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
+}
+
+// 2.98: resumo da venda (sem comissão) com o quadro da nota, para quem emite e não lê a venda (o Estoque só lê as próprias)
+async function nfceVendaDlg(id, depois) {
+  const { data: r, error } = await sb.rpc("lin_nfce_venda", { p_venda: id });
+  if (error) throw new Error(error.message);
+  const v = r.venda, its = r.itens || [], c = r.cliente, f = $("dlgf");
+  $("dlg").classList.add("largo");
+  f.innerHTML = `<h3>Venda nº ${v.id}${v.cancelada_em ? ' <span class="tag">cancelada</span>' : ""}</h3>
+    <div class="mut">${dataBR(v.data)} · ${esc(r.loja || "")} · vendedora ${esc(v.vendedora_nome || "")}</div>
+    <div class="campo"><b>Cliente:</b> ${c ? esc(c.nome) : '<span class="mut">não informado</span>'}</div>
+    <div class="campo tw"><table><thead><tr><th>Peça</th><th class="num">Qtd</th><th class="num">Total</th></tr></thead><tbody>
+      ${its.map(i => `<tr><td><b>${esc(i.referencia)}</b> ${esc(i.descricao)}<br><span class="mut">${esc([i.cor, i.tamanho, i.edicao].filter(Boolean).join(" · "))}</span></td><td class="num">${n(i.quantidade)}</td><td class="num">${brl(i.valor_total)}</td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="campo"><div class="vlin"><span>Total da venda</span><b>${brl(v.valor_total)}</b></div>
+      ${Number(v.credito_usado) > 0 ? `<div class="vlin"><span>Crédito de troca usado</span><span>${brl(v.credito_usado)}</span></div>` : ""}
+      ${(v.pagamentos || []).map(p => `<div class="vlin"><span>${esc(FORMAS[p.forma] || p.forma)}${Number(p.parcelas) > 1 ? ` · ${p.parcelas}x` : ""}</span><span>${brl(p.valor)}</span></div>`).join("")}</div>
+    <div id="vnfce"></div>
+    <div class="acoes"><button type="button" class="bt pri" id="vfechar">Fechar</button></div>`;
+  $("vfechar").onclick = () => { $("dlg").close(); if (depois) depois(); };
+  if (!$("dlg").open) $("dlg").showModal();
+  nfcePainel(v, c, $("vnfce"), () => nfceVendaDlg(id, depois));
 }
 
 // configuração do emitente (só a Dona/admin)

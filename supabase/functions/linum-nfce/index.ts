@@ -180,6 +180,7 @@ servir(async (req, quem) => {
       return erro((e as Error).message);
     }
     const nf = l.nfce, cfg = l.config;
+    if (acao === "cancelar" && !l.dono) return erro("Somente o Dono cancela a nota fiscal.", 403);   // 2.98: o Estoque só emite
     const amb = Number(nf.ambiente) as N.Ambiente;
     const g = await certificado(cfg.cnpj);
     if (acao === "consultar") {
@@ -215,6 +216,7 @@ servir(async (req, quem) => {
       } catch (e) {
         return erro((e as Error).message);
       }
+      if (!l.dono) return erro("Somente o Dono inutiliza números da nota fiscal.", 403);   // 2.98: o Estoque só emite
       g = await certificado(l.config.cnpj);
       if (l.nfce.chave) {
         let ret: N.Retorno | null;

@@ -5129,6 +5129,31 @@ select pg_temp.ok((select emitente = 2 from lin_nfce_inut where id = (select (j 
   and (select proximo_homolog = 3 from lin_nfce_config where id = 2) and (select proximo_homolog = (select p from ip294) from lin_nfce_config where id = 1),
   'nfce 2.94: inutilização da Gávea reserva números só da Gávea');
 select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'linum_nfce_config' and detalhes ->> 'emitente' = '2'), 'nfce 2.94: auditoria da configuração com o emitente');
+-- 2.98: o Estoque emite (só emitir e imprimir); cancelar e inutilizar continuam do Dono
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000d', 999999999, '', '', '', 1::smallint)$$,
+  'Venda não encontrada', 'nfce 2.98: Estoque passa da permissão de emitir');
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000c', 999999999, '', '', '', 1::smallint)$$,
+  'Somente o Dono ou o Estoque', 'nfce 2.98: vendedora continua sem emitir');
+select pg_temp.ok((select (_lin_nfce_ler('00000000-0000-0000-0000-00000000000d', null) ->> 'dono') = 'false'
+  and (_lin_nfce_ler('00000000-0000-0000-0000-00000000000b', null) ->> 'dono') = 'true'), 'nfce 2.98: leitura diz à função se quem pede é o Dono');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000d', null, 1, 50, 50, 'Número pulado por engano no teste', 1::smallint)$$,
+  'Somente o Dono inutiliza', 'nfce 2.98: Estoque não inutiliza número');
+create temp table nfaut298 as select id from lin_nfce where situacao = 'autorizada' order by id limit 1;
+insert into nfaut298 select id from lin_nfce where not exists (select 1 from nfaut298) order by id limit 1;
+update lin_nfce set situacao = 'autorizada' where id = (select id from nfaut298) and situacao <> 'autorizada';
+select pg_temp.erro2($$select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000d', (select id from nfaut298), '{"situacao":"cancelada","protocolo":"1","motivo":"teste de cancelamento do estoque"}'::jsonb)$$,
+  'Somente o Dono cancela', 'nfce 2.98: Estoque não cancela (segunda trava no banco)');
+grant select on nfaut298, v294 to authenticated;
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.ok((select count(*) > 0 from lin_nfce) and (select count(*) = 2 from lin_nfce_config), 'nfce 2.98: Estoque vê todas as notas e os emitentes');
+select pg_temp.ok((select count(*) = 0 from lin_nfce_inut), 'nfce 2.98: Estoque não vê as inutilizações');
+select pg_temp.ok((select r -> 'venda' ? 'valor_total' and not (r -> 'venda' ? 'comissao_valor') and not (r -> 'venda' ? 'comissao_pct')
+  and jsonb_array_length(r -> 'itens') > 0 from (select lin_nfce_venda((select venda from v294)) r) x), 'nfce 2.98: resumo da venda para a nota, sem comissão');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select lin_nfce_venda((select venda from v294))$$, 'Somente o Dono ou o Estoque', 'nfce 2.98: vendedora não lê o resumo de outra venda');
+select pg_temp.ok((select count(*) = 0 from lin_nfce), 'nfce 2.98: vendedora continua sem ver as notas');
+reset role;
 reset role;
 reset request.jwt.claim.sub;
 -- ---------------------------------------------------------------- Buscador 1.11 / Painel 1.3: leves (totais no servidor)
