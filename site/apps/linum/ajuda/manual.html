@@ -382,6 +382,7 @@
     <li><b>Custo</b>: o preço de custo do cadastro <b>valendo no dia da venda</b> (pelo histórico de preços; a peça especial com custo próprio usa o dela). Vendas de antes de 30/10/2026, quando o histórico começou, usam o primeiro custo registrado;</li>
     <li><b>Lucro direto</b> = vendido − custo, sem os outros custos da loja (aluguel, salários, cartão…); <b>margem</b> = lucro ÷ vendido e <b>markup</b> = vendido ÷ custo.</li>
   </ul>
+  <p>Peça devolvida numa troca sai da venda original; a peça nova entra na venda nova, pelo valor inteiro (inclusive a parte paga com o crédito).</p>
   <p>Escolha o período, a loja, quem vendeu e como agrupar (por peça, venda, quem vendeu, loja ou mês). Peças vendidas sem preço de custo aparecem num aviso e ficam fora do custo, do lucro e da margem: cadastre o custo em Produtos ou pela ficha de custo. Trocas e devoluções não mudam a venda neste relatório. <b>Baixar CSV</b> traz uma linha por peça vendida.</p>
 
   <h2 id="giro">7a1a. Giro do estoque (Dono)</h2>
@@ -472,7 +473,7 @@
   <ol>
     <li>Aba <b>Ranking</b>: vem o mês atual. <b>Ano</b> mostra o ano; <b>‹ ›</b> trocam o período.</li>
     <li>A <b>nota final</b> (1 a 5) é a média de três critérios, com o mesmo peso:
-      <ul><li><b>Vendas</b>: valor vendido no período, sem canceladas. Quem mais vendeu tira 5; as outras, na proporção (metade do valor = 3).</li>
+      <ul><li><b>Vendas</b>: valor vendido no período, sem canceladas e sem o crédito de troca usado pela cliente (ele já contou na venda original). Quem mais vendeu tira 5; as outras, na proporção (metade do valor = 3).</li>
         <li><b>Cliente na venda</b>: quanto das vendas teve a cliente identificada na boleta (100% = 5, nenhuma = 1).</li>
         <li><b>Acompanhamento</b>: contatos registrados na ficha das clientes, visitas sem contato e clientes cadastradas. Quem mais registrou tira 5; as outras, na proporção. Os registros automáticos das vendas não contam aqui.</li></ul></li>
     <li>Critério sem dados no período (ex.: sem vendas) não entra na média; a tabela mostra "2 de 3 critérios".</li>

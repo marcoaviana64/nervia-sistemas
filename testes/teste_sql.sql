@@ -4058,6 +4058,25 @@ select pg_temp.ok((select quantidade = 3 from lin_estoque where variante_id = (s
 select lin_produto_salvar(jsonb_build_object('id', (select v from lin_sp where k = 'p'), 'referencia', 'SP-282', 'descricao', 'Colar sem preço', 'preco_venda', 120));
 select pg_temp.ok(lin_venda_registrar(format('{"loja_id":"%s","itens":[{"variante_id":"%s","quantidade":1}],"pagamentos":[{"forma":"pix","valor":120}]}',
   (select v from lin_ids where k = 'gav'), (select v from lin_sp where k = 'v'))::jsonb) > 0, 'linum 2.82: com o preço cadastrado vende');
+-- linum 2.84: peça devolvida sai do Lucro da venda original; ranking sem o crédito da cliente
+insert into lin_sp values ('va', lin_venda_registrar(format('{"loja_id":"%s","vendedora_id":"00000000-0000-0000-0000-00000000000c","cliente_id":"%s","itens":[{"variante_id":"%s","quantidade":1}],"pagamentos":[{"forma":"pix","valor":120}]}',
+  (select v from lin_ids where k = 'gav'), (select v from lin_vd where k = 'cli'), (select v from lin_sp where k = 'v'))::jsonb)::text);
+select pg_temp.ok((select count(*) = 1 and sum(vendido) = 120 from lin_lucro_itens(current_date - 60, current_date + 1) where venda_id = (select v from lin_sp where k = 'va')::bigint),
+  'linum 2.84: venda entra no Lucro');
+select lin_troca_registrar(jsonb_build_object('loja_id', (select v from lin_ids where k = 'gav'), 'venda_id', (select v from lin_sp where k = 'va')::bigint,
+  'devolvidas', jsonb_build_array(jsonb_build_object('variante_id', (select v from lin_sp where k = 'v'), 'quantidade', 1)), 'devolucao_forma', 'credito_loja'));
+select pg_temp.ok((select count(*) = 0 from lin_lucro_itens(current_date - 60, current_date + 1) where venda_id = (select v from lin_sp where k = 'va')::bigint),
+  'linum 2.84: peça devolvida na troca sai do Lucro da venda original');
+insert into lin_sp values ('vb', lin_venda_registrar(format('{"loja_id":"%s","vendedora_id":"00000000-0000-0000-0000-00000000000c","cliente_id":"%s","itens":[{"variante_id":"%s","quantidade":2}],"pagamentos":[{"forma":"credito_loja","valor":120},{"forma":"pix","valor":120}]}',
+  (select v from lin_ids where k = 'gav'), (select v from lin_vd where k = 'cli'), (select v from lin_sp where k = 'v'))::jsonb)::text);
+select pg_temp.ok((select sum(quantidade) = 2 and sum(vendido) = 240 from lin_lucro_itens(current_date - 60, current_date + 1) where venda_id = (select v from lin_sp where k = 'vb')::bigint)
+  and (select credito_usado = 120 from lin_vendas where id = (select v from lin_sp where k = 'vb')::bigint),
+  'linum 2.84: a venda nova com o crédito entra inteira no Lucro (R$ 240)');
+select pg_temp.ok((select (p->>'valor')::numeric = (select sum(valor_total - credito_usado) from lin_vendas where vendedora_id = '00000000-0000-0000-0000-00000000000c'
+      and cancelada_em is null and data between date_trunc('month', current_date)::date and (date_trunc('month', current_date) + interval '1 month - 1 day')::date)
+    from jsonb_array_elements(lin_ranking(date_trunc('month', current_date)::date, (date_trunc('month', current_date) + interval '1 month - 1 day')::date)->'participantes') p
+   where p->>'user_id' = '00000000-0000-0000-0000-00000000000c'),
+  'linum 2.84: ranking soma o valor das vendas sem o crédito da cliente');
 select lin_produto_salvar(jsonb_build_object('id', (select v from lin_sp where k = 'p'), 'referencia', 'SP-282', 'descricao', 'Colar sem preço', 'preco_venda', 0));
 reset role;
 select pg_temp.erro2(format($$insert into lin_cond_itens (condicional_id, variante_id, quantidade, referencia, descricao, cor, tamanho, edicao, preco_venda) values (999999, '%s', 1, 'SP-282', 'Colar sem preço', 'Metal', 'Único', '', 0)$$,
