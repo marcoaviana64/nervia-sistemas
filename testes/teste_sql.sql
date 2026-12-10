@@ -4881,7 +4881,7 @@ grant select on nfce_ids to authenticated;
 select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000c', (select venda from nfce_ids), '')$$, 'Somente o Dono', 'nfce: vendedora não emite');
 update lin_produtos set classificacao_id = null where id in (select va.produto_id from lin_venda_itens i join lin_variantes va on va.id = i.variante_id where i.venda_id = (select venda from nfce_ids));
 select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '')$$, 'sem NCM', 'nfce: peça sem NCM recusada antes de reservar número');
-select pg_temp.ok((select proximo_homolog = 1 from lin_nfce_config), 'nfce: recusa não gasta número');
+select pg_temp.ok((select proximo_homolog = 1 from lin_nfce_config where id = 1), 'nfce: recusa não gasta número');
 update lin_produtos set classificacao_id = (select id from lin_classificacoes where length(ncm) = 8 order by ordem limit 1)
   where id in (select va.produto_id from lin_venda_itens i join lin_variantes va on va.id = i.variante_id where i.venda_id = (select venda from nfce_ids));
 update lin_venda_itens set variante_id = (select variante_id from lin_venda_itens where venda_id = (select venda from nfce_ids) and variante_id is not null limit 1)
@@ -4891,7 +4891,7 @@ create temp table nfce_p as select _lin_nfce_preparar('00000000-0000-0000-0000-0
 select pg_temp.ok((select (j #>> '{nfce,numero}')::int = 1 and (j #>> '{nfce,serie}')::int = 2 and (j #>> '{nfce,ambiente}')::int = 2
   and length(j #>> '{nfce,cnf}') = 8 and j #>> '{nfce,dest_cpf}' = '12345678909' and jsonb_array_length(j -> 'itens') > 0
   and (j #>> '{itens,0,ncm}') ~ '^\d{8}$' from nfce_p), 'nfce: reserva o nº 1 da série 2 em homologação, com itens e NCM');
-select pg_temp.ok((select proximo_homolog = 2 and proximo_producao = 1 from lin_nfce_config), 'nfce: próximo número de homologação sobe; produção não');
+select pg_temp.ok((select proximo_homolog = 2 and proximo_producao = 1 from lin_nfce_config where id = 1), 'nfce: próximo número de homologação sobe; produção não');
 select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{nfce,numero}')::int = 1), 'nfce: tentativa sem resposta usa o mesmo número');
 select pg_temp.ok((select tentativas = 2 and cnf = (select j #>> '{nfce,cnf}' from nfce_p) from lin_nfce where venda_id = (select venda from nfce_ids)), 'nfce: mesmo cNF na nova tentativa');
 select _lin_nfce_gravar('00000000-0000-0000-0000-00000000000b', (select id from lin_nfce where venda_id = (select venda from nfce_ids)),
@@ -4914,7 +4914,7 @@ select pg_temp.erro2($$select lin_nfce_config_salvar('{"proximo_homolog":1}')$$,
 select pg_temp.erro2($$select lin_nfce_config_salvar('{"ambiente":1}')$$, 'preencha IE', 'nfce: produção exige IE e endereço');
 select pg_temp.erro2($$select lin_nfce_config_salvar('{"uf":"SP"}')$$, 'só sai pelo RJ', 'nfce: só RJ');
 select lin_nfce_config_salvar('{"ie":"12.345.678","razao":"LINUM ROUPAS DE LINHO LTDA","logradouro":"Rua Teste","numero":"10","bairro":"Ipanema","cep":"22410-000"}');
-select pg_temp.ok((select ie = '12345678' and cep = '22410000' and ambiente = 2 from lin_nfce_config), 'nfce: Dono salva a configuração (só dígitos)');
+select pg_temp.ok((select ie = '12345678' and cep = '22410000' and ambiente = 2 from lin_nfce_config where id = 1), 'nfce: Dono salva a configuração (só dígitos)');
 select pg_temp.erro2('update lin_nfce_config set ambiente = 1', 'permission', 'nfce: tela não altera a configuração direto');
 select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', 1, '')$$, 'permission', 'nfce: tela não chama a função da emissão');
 select pg_temp.como('00000000-0000-0000-0000-00000000000c');
@@ -4937,7 +4937,7 @@ select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'linum_nfce_o
 -- 2.73: CFOP produção própria × revenda
 select pg_temp.ok((select bool_and(revenda) from lin_classificacoes where tipo_peca ilike 'Bolsa%' or tipo_peca ilike 'Bijuteria%')
   and (select not bool_or(revenda) from lin_classificacoes where grupo like 'Feminino%'), 'nfce cfop: bolsa e bijuteria = revenda; roupas = produção própria');
-select pg_temp.ok((select cfop = '5101' and cfop_revenda = '5102' from lin_nfce_config), 'nfce cfop: produção própria 5101 e revenda 5102');
+select pg_temp.ok((select cfop = '5101' and cfop_revenda = '5102' from lin_nfce_config where id = 1), 'nfce cfop: produção própria 5101 e revenda 5102');
 update lin_produtos set classificacao_id = (select id from lin_classificacoes where tipo_peca ilike 'Bolsa%' order by ordem limit 1)
   where id = (select va.produto_id from lin_venda_itens i join lin_variantes va on va.id = i.variante_id where i.venda_id = (select venda from nfce_ids) limit 1);
 select pg_temp.ok((select bool_or((x->>'revenda')::boolean) from jsonb_array_elements(_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') -> 'itens') x),
@@ -4945,15 +4945,15 @@ select pg_temp.ok((select bool_or((x->>'revenda')::boolean) from jsonb_array_ele
 set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
 select pg_temp.erro2($$select lin_nfce_config_salvar('{"cfop_revenda":"6102"}')$$, 'começando por 5', 'nfce cfop: só CFOP de venda dentro do estado');
 select lin_nfce_config_salvar('{"cfop_revenda":"5405"}');
-select pg_temp.ok((select cfop_revenda = '5405' from lin_nfce_config), 'nfce cfop: Dono troca o CFOP de revenda');
+select pg_temp.ok((select cfop_revenda = '5405' from lin_nfce_config where id = 1), 'nfce cfop: Dono troca o CFOP de revenda');
 reset role;
 -- ======================================================== Linum 2.75: tributos aproximados (IBPT) e inutilização
 select pg_temp.ok((select j -> 'ibpt' = 'null'::jsonb and j #> '{itens,0,ibpt}' = 'null'::jsonb
   from (select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') j) x), 'nfce ibpt: homologação sem tabela sai sem os tributos');
-update lin_nfce_config set ambiente = 1;
+update lin_nfce_config set ambiente = 1 where id = 1;
 select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '')$$, 'importe a tabela do IBPT', 'nfce ibpt: produção exige a tabela');
-select pg_temp.ok((select proximo_producao = 1 from lin_nfce_config), 'nfce ibpt: recusa não gasta número de produção');
-update lin_nfce_config set ambiente = 2;
+select pg_temp.ok((select proximo_producao = 1 from lin_nfce_config where id = 1), 'nfce ibpt: recusa não gasta número de produção');
+update lin_nfce_config set ambiente = 2 where id = 1;
 create temp table ibpt_linhas as select jsonb_agg(jsonb_build_array(g::text, '', 'Produto ' || g, 13.45, 15.45, 20, 0)) as l from generate_series(10000000, 10000149) g;
 grant select on ibpt_linhas to authenticated;
 set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
@@ -4974,10 +4974,10 @@ reset role;
 select pg_temp.ok((select j #>> '{ibpt,chave}' = 'A1B2C3' and j #>> '{ibpt,versao}' = '26.2.B' and (j #>> '{itens,0,ibpt,federal}')::numeric = 13.45
   and (j #>> '{itens,0,ibpt,estadual}')::numeric = 20
   from (select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') j) x), 'nfce ibpt: peças levam as alíquotas e a chave da tabela');
-update lin_nfce_config set origem = '1';
+update lin_nfce_config set origem = '1' where id = 1;
 select pg_temp.ok((select (_lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from nfce_ids), '') #>> '{itens,0,ibpt,federal}')::numeric = 15.45),
   'nfce ibpt: mercadoria importada usa a alíquota federal de importados');
-update lin_nfce_config set origem = '0';
+update lin_nfce_config set origem = '0' where id = 1;
 select pg_temp.ok((select count(*) = 2 from auditoria where acao = 'linum_ibpt_importado'), 'nfce ibpt: auditoria da importação');
 select pg_temp.como('00000000-0000-0000-0000-00000000000c'); set role authenticated;
 select pg_temp.ok((select count(*) = 0 from lin_ibpt), 'nfce ibpt: vendedora não vê a tabela');
@@ -5002,9 +5002,9 @@ select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-0
 -- faixa sem nota no sistema
 select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, 1, 3, 'Faixa com notas do sistema dentro')$$, 'Há nota do sistema', 'nfce inut: faixa com nota do sistema recusada');
 select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, 500, 501, 'Faixa longe do próximo número')$$, 'passa muito', 'nfce inut: faixa longe do próximo número recusada');
-create temp table inut_prox as select proximo_homolog as p from lin_nfce_config;
+create temp table inut_prox as select proximo_homolog as p from lin_nfce_config where id = 1;
 create temp table inut_f as select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, (select p from inut_prox), (select p + 2 from inut_prox), 'Números pulados por engano no teste') j;
-select pg_temp.ok((select proximo_homolog = (select p + 3 from inut_prox) from lin_nfce_config), 'nfce inut: faixa que alcança o próximo número reserva os números');
+select pg_temp.ok((select proximo_homolog = (select p + 3 from inut_prox) from lin_nfce_config where id = 1), 'nfce inut: faixa que alcança o próximo número reserva os números');
 select _lin_nfce_inut_gravar('00000000-0000-0000-0000-00000000000b', (select (j #>> '{inut,id}')::bigint from inut_f), '{"situacao":"rejeitada","cstat":"241","xmotivo":"teste"}');
 create temp table inut_f2 as select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 2, (select p from inut_prox), (select p + 2 from inut_prox), 'Números pulados por engano no teste') j;
 select pg_temp.ok((select count(*) = 1 from inut_f2), 'nfce inut: recusada pode pedir de novo');
@@ -5086,6 +5086,45 @@ select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-000000
 select pg_temp.ok((select (j #>> '{venda,credito_usado}')::numeric = 60 and (j #>> '{venda,valor_total}')::numeric = 100
   from (select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select parte from vcred), '') j) x),
   'nfce 2.80: paga em parte com crédito: emite e a função recebe o crédito usado (vira desconto na nota)');
+reset role;
+-- ======================================================== Linum 2.94: dois emitentes (Ipanema padrão; Gávea MEI)
+select pg_temp.ok((select count(*) = 0 from lin_nfce where emitente <> 1) and (select count(*) = 0 from lin_nfce_inut where emitente <> 1),
+  'nfce 2.94: notas e inutilizações que já existiam ficam com a Linum Ipanema');
+select pg_temp.ok((select nome = 'Linum Gávea (MEI)' and cnpj = '65353004000107' and crt = '4' and csosn = '102' and cfop = '5102' and serie = 1
+  and ambiente = 2 and proximo_homolog = 1 from lin_nfce_config where id = 2), 'nfce 2.94: Gávea MEI criada (CRT 4, CSOSN 102, CFOP 5102, série 1, homologação)');
+select pg_temp.ok((select nome = 'Linum Ipanema' from lin_nfce_config where id = 1), 'nfce 2.94: o emitente que existia vira Linum Ipanema');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+create temp table v294 as select lin_venda_registrar(jsonb_build_object('loja_id', (select loja_id from lin_vendas where id = (select venda from nfce_ids)),
+  'itens', jsonb_build_array(jsonb_build_object('variante_id', (select variante_id from lin_venda_itens where venda_id = (select venda from nfce_ids) limit 1), 'quantidade', 1, 'valor_unitario', 50)),
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', 50)))) as venda;
+reset role;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from v294), '', '', '', 2::smallint)$$,
+  'Complete os dados do emitente Linum Gávea', 'nfce 2.94: Gávea sem IE/endereço não reserva número');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.erro2($$select lin_nfce_config_salvar('{"id":2,"cnpj":"46469501000112"}')$$, 'do outro emitente', 'nfce 2.94: CNPJ do outro emitente recusado');
+select pg_temp.erro2($$select lin_nfce_config_salvar('{"id":2,"crt":"3"}')$$, 'CRT', 'nfce 2.94: CRT só 1 ou 4');
+select lin_nfce_config_salvar('{"id":2,"ie":"99.999.999","razao":"RACHEL CORREIA DIENER SHOR","logradouro":"Rua da Gávea","numero":"1","bairro":"Gávea","cep":"22451-000"}');
+select pg_temp.ok((select ie = '99999999' and crt = '4' from lin_nfce_config where id = 2) and (select ie = '12345678' from lin_nfce_config where id = 1),
+  'nfce 2.94: Dono configura a Gávea sem mexer em Ipanema');
+reset role;
+select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select parte from vcred), '', '', '', 2::smallint)$$,
+  'tentativa de nota pela Linum Ipanema', 'nfce 2.94: venda com tentativa pendente de Ipanema não troca de emitente sem inutilizar');
+create temp table p294 as select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda from v294), '', '', '', 2::smallint) as j;
+select pg_temp.ok((select (j #>> '{nfce,emitente}')::int = 2 and (j #>> '{nfce,serie}')::int = 1 and (j #>> '{nfce,numero}')::int = 1
+  and j #>> '{config,cnpj}' = '65353004000107' and j #>> '{config,crt}' = '4' from p294), 'nfce 2.94: nota pela Gávea com a numeração e o CNPJ dela');
+select pg_temp.ok((select proximo_homolog = 2 from lin_nfce_config where id = 2), 'nfce 2.94: próximo número da Gávea sobe');
+create temp table ip294 as select proximo_homolog as p from lin_nfce_config where id = 1;
+select pg_temp.ok((select (_lin_nfce_ler('00000000-0000-0000-0000-00000000000b', (select (j #>> '{nfce,id}')::bigint from p294)) #>> '{config,cnpj}') = '65353004000107'),
+  'nfce 2.94: cancelar/consultar usa o emitente da própria nota');
+select pg_temp.ok((select (_lin_nfce_ler('00000000-0000-0000-0000-00000000000b', null) #>> '{config,cnpj}') = '46469501000112'),
+  'nfce 2.94: sem nota e sem emitente = Ipanema');
+select pg_temp.erro2($$select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 1, 1, 1, 'Faixa da Gávea com nota dentro', 2::smallint)$$,
+  'Há nota do sistema', 'nfce 2.94: inutilização por faixa olha as notas do emitente escolhido');
+create temp table inut294 as select _lin_nfce_inut_preparar('00000000-0000-0000-0000-00000000000b', null, 1, 2, 2, 'Número pulado por engano na Gávea', 2::smallint) j;
+select pg_temp.ok((select emitente = 2 from lin_nfce_inut where id = (select (j #>> '{inut,id}')::bigint from inut294))
+  and (select proximo_homolog = 3 from lin_nfce_config where id = 2) and (select proximo_homolog = (select p from ip294) from lin_nfce_config where id = 1),
+  'nfce 2.94: inutilização da Gávea reserva números só da Gávea');
+select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'linum_nfce_config' and detalhes ->> 'emitente' = '2'), 'nfce 2.94: auditoria da configuração com o emitente');
 reset role;
 reset request.jwt.claim.sub;
 -- ---------------------------------------------------------------- Buscador 1.11 / Painel 1.3: leves (totais no servidor)

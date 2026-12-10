@@ -1,6 +1,8 @@
 // Sistema Linum 2.72 — NFC-e da venda (pedido do Marco em 01/12/2026). Só o Dono/admin (conferido no banco).
 // Ações:
-//   {acao:"emitir", venda, cpf?, obs_nota?, obs_interna?}  reserva o número (_lin_nfce_preparar), monta, assina e envia à SVRS; grava o resultado.
+// 2.94: dois emitentes (lin_nfce_config id 1 = Linum Ipanema, padrão; id 2 = Linum Gávea, MEI) — "emitente" em emitir,
+//   status e inutilizar por faixa; cancelar/consultar/inutilizar uma nota usam o emitente da própria nota.
+//   {acao:"emitir", venda, cpf?, obs_nota?, obs_interna?, emitente?}  reserva o número (_lin_nfce_preparar), monta, assina e envia à SVRS; grava o resultado.
 //   {acao:"cancelar", id, motivo}  evento 110111 com a justificativa (15+ caracteres).
 //   {acao:"consultar", id}         consulta a chave na SEFAZ (para tentativa que ficou sem resposta).
 //   {acao:"status"}                status do serviço da SVRS no ambiente configurado.
@@ -76,8 +78,11 @@ servir(async (req, quem) => {
   const c = await req.json().catch(() => ({}));
   const acao = String(c.acao ?? "");
 
+  const emitenteId = c.emitente == null || c.emitente === "" ? 1 : Number(c.emitente);
+  if (![1, 2].includes(emitenteId)) return erro("Emitente inválido.");
+
   if (acao === "status") {
-    const { config } = await rpc("_lin_nfce_ler", { p_user: quem.userId, p_id: null });
+    const { config } = await rpc("_lin_nfce_ler", { p_user: quem.userId, p_id: null, p_emitente: emitenteId });
     const g = await certificado(config.cnpj);
     const amb = Number(config.ambiente) as N.Ambiente;
     try {
@@ -94,7 +99,7 @@ servir(async (req, quem) => {
     let p: J;
     try {
       p = await rpc("_lin_nfce_preparar", { p_user: quem.userId, p_venda: venda, p_cpf: String(c.cpf ?? ""),
-        p_obs_nota: String(c.obs_nota ?? ""), p_obs_interna: String(c.obs_interna ?? "") });
+        p_obs_nota: String(c.obs_nota ?? ""), p_obs_interna: String(c.obs_interna ?? ""), p_emitente: emitenteId });
     } catch (e) {
       return erro((e as Error).message);
     }
@@ -152,7 +157,7 @@ servir(async (req, quem) => {
       await rpc("_lin_nfce_gravar", { p_user: quem.userId, p_id: nf.id, p: { situacao: "autorizada", cstat: ret.cStat, xmotivo: ret.xMotivo,
         protocolo: ret.protocolo, chave: m.chave, autorizada_em: ret.dhRecbto || null, xml: N.nfeProc(nfe, ret.protXml) } });
       return json({ ok: true, situacao: "autorizada", id: nf.id, chave: m.chave, numero: nf.numero, serie: nf.serie, ambiente: amb,
-        protocolo: ret.protocolo, mensagem: `NFC-e nº ${nf.numero} autorizada${amb === 2 ? " (homologação, sem valor fiscal)" : ""}.` });
+        protocolo: ret.protocolo, mensagem: `NFC-e nº ${nf.numero} (${cfg.nome || cfg.cnpj}) autorizada${amb === 2 ? " (homologação, sem valor fiscal)" : ""}.` });
     }
     // duplicidade (204/539): a nota pode já estar autorizada — consulta
     if (ret.cStat === "204" || ret.cStat === "539") {
@@ -229,7 +234,7 @@ servir(async (req, quem) => {
     let pr: J;
     try {
       pr = await rpc("_lin_nfce_inut_preparar", { p_user: quem.userId, p_nfce: id, p_serie: c.serie == null || c.serie === "" ? null : Number(c.serie),
-        p_ini: c.ini == null ? null : Number(c.ini), p_fim: c.fim == null ? null : Number(c.fim), p_motivo: motivo });
+        p_ini: c.ini == null ? null : Number(c.ini), p_fim: c.fim == null ? null : Number(c.fim), p_motivo: motivo, p_emitente: emitenteId });
     } catch (e) {
       return erro((e as Error).message);
     }
