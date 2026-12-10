@@ -50,9 +50,9 @@ async function telaInicio() {
     leve(carregarClientes()),
     leve(sb.from("lin_ajustes").select("*").in("situacao", ["na_costureira", "pronto"]).order("prazo")),
     leve(sb.from("lin_condicionais").select("*").eq("situacao", "aberta").lte("prazo", sem).order("prazo")),
-    leve(sb.from("lin_vendas").select("id, loja_id, valor_total, vendedora_nome").eq("data", h).is("cancelada_em", null)),
+    leve(sb.from("lin_vendas").select("id, loja_id, valor_total, credito_usado, vendedora_nome").eq("data", h).is("cancelada_em", null)),
     leve(sb.rpc("lin_vendas_sem_cliente", { p_dias: 30 })),
-    leve(sb.from("lin_vendas").select("id, data, loja_id, vendedora_nome, valor_total, pagamentos, cancelada_em").gte("data", somaDias(h, -29)).is("cancelada_em", null)),
+    leve(sb.from("lin_vendas").select("id, data, loja_id, vendedora_nome, valor_total, credito_usado, pagamentos, cancelada_em").gte("data", somaDias(h, -29)).is("cancelada_em", null)),
     controla() ? leve(sb.from("lin_beneficiamentos").select("id, servico, beneficiador, previsto, loja_id").eq("situacao", "no_beneficiamento").lt("previsto", h)) : null,
     controla() ? leve(sb.rpc("lin_mais_vendidos", { p_dias: FIN.dias })) : null,
   ]).then(([, ...r]) => r);
@@ -74,8 +74,8 @@ async function telaInicio() {
   const vh = vendasHoje || [];
   const porLoja = LOJAS.map(l => ({ l, vs: vh.filter(v => v.loja_id === l.id) })).filter(x => x.vs.length);
   const qVendas = quadro("invendas", dono() ? "Vendas de hoje" : "Suas vendas hoje", null,
-    `<div class="inbig">${n(vh.length)} <small>venda(s)</small> · ${brl(vh.reduce((s, v) => s + Number(v.valor_total), 0))}</div>
-     ${porLoja.length > 1 ? porLoja.map(x => `<div class="mut">${esc(x.l.nome)}: ${n(x.vs.length)} · ${brl(x.vs.reduce((s, v) => s + Number(v.valor_total), 0))}</div>`).join("") : ""}`,
+    `<div class="inbig">${n(vh.length)} <small>venda(s)</small> · ${brl(vh.reduce((s, v) => s + Number(v.valor_total) - Number(v.credito_usado || 0), 0))}</div>
+     ${porLoja.length > 1 ? porLoja.map(x => `<div class="mut">${esc(x.l.nome)}: ${n(x.vs.length)} · ${brl(x.vs.reduce((s, v) => s + Number(v.valor_total) - Number(v.credito_usado || 0), 0))}</div>`).join("") : ""}`,
     `<button type="button" class="lnk" data-inir="vendas">Abrir Vendas</button>`);
 
   // aniversários da semana
