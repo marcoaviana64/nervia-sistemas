@@ -142,17 +142,17 @@ const brl = t => t.replace(/\s/g, ' ');
     ok(fs.readFileSync(await dl.path(), 'utf8').split('\r\n').length === 6, 'CSV do detalhamento');
     await print(pg, 'gv_rede');
     // 2.89: quadro "Vendas por dia" na própria página (padrão = ano 2026 sem mês → último mês importado, out/2026)
-    let pd = (await pg.locator('#gvpordia').innerText()).replace(/\s+/g, ' ');
-    ok(pd.includes('01 qui') && pd.includes('02 sex') && pd.includes('291,00') && pd.includes('1.128,00') && pd.includes('venda R$ 1.500,00 · líquido R$ 1.419,00'), 'por dia: out/2026 com venda e líquido por dia e total ' + pd.replace(/\s+/g, ' ').slice(-120));
-    ok(await pg.locator('#gvpordia table.gvpd').count() >= 1 && !pd.includes('03 sáb'), 'por dia: em colunas, até o último dia importado');
-    await pg.selectOption('#gvpdmes', '2026-09');
-    pd = (await pg.locator('#gvpordia').innerText()).replace(/\s+/g, ' ');
-    ok(pd.includes('Pix da maquininha do mês (fora dos dias): R$ 400,00') === false && pd.includes('30 qua') && pd.includes('400,00'), 'por dia: setembro (Pix QR do dia 30) ' + pd.replace(/\s+/g, ' ').slice(-120));
+    const linhaPd = async rot => (await pg.locator(`#gvpordia tbody tr:has(th:text-is("${rot}")) td`).allInnerTexts()).map(x => x.trim());
+    let cab = (await pg.locator('#gvpordia thead th').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim());
+    ok(cab.length === 33 && cab[1] === '01 qui' && cab[31] === '31 sáb' && cab[32] === 'TOTAL', 'por dia: cabeçalho 01 a 31 com o dia da semana embaixo ' + cab.slice(0, 3).join('|') + '…' + cab.slice(-2).join('|'));
+    let vd = await linhaPd('Venda'), ds = await linhaPd('Desconto Rede'), lq = await linhaPd('Líquido');
+    ok(vd[0] === '300,00' && vd[1] === '1.200,00' && vd[2] === '—' && vd[31] === '1.500,00', 'por dia: linha Venda ' + vd.slice(0, 3).join('|') + ' total ' + vd[31]);
+    ok(ds[0] === '9,00' && ds[1] === '72,00' && ds[31] === '81,00' && lq[0] === '291,00' && lq[1] === '1.128,00' && lq[31] === '1.419,00', 'por dia: linhas Desconto Rede e Líquido');
     await pg.selectOption('#gvpdmes', '2026-05');
-    pd = (await pg.locator('#gvpordia').innerText()).replace(/\s+/g, ' ');
-    ok(pd.includes('10 dom') && pd.includes('1.455,00') && pd.includes('09 sáb'), 'por dia: maio, dias sem venda com —');
+    vd = await linhaPd('Venda');
+    ok(vd.length === 32 && vd[9] === '1.500,00' && vd[8] === '—' && (await linhaPd('Líquido'))[9] === '1.455,00', 'por dia: escolher o mês (maio)');
     const [dd] = await Promise.all([pg.waitForEvent('download'), pg.click('#gvpdcsv')]);
-    ok(dd.suggestedFilename() === 'linum-vendas-rede-por-dia-2026-05.csv' && fs.readFileSync(await dd.path(), 'utf8').includes('"10/05/2026";"2";"1500,00";"1455,00"'), 'por dia: CSV do mês');
+    ok(dd.suggestedFilename() === 'linum-vendas-rede-por-dia-2026-05.csv' && fs.readFileSync(await dd.path(), 'utf8').includes('"10/05/2026";"2";"1500,00";"45,00";"1455,00"'), 'por dia: CSV do mês');
     // importar CSV
     await pg.setInputFiles('#gvarq', { name: 'Rede_Rel_Vendas_11_2026.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV, 'utf8') });
     await pg.waitForSelector('#gvok');
