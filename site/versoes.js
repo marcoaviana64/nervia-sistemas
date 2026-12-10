@@ -124,6 +124,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["2.85", "Lista de vendas: a venda com peça devolvida em troca ganha a etiqueta “devolvida” (ou quantas voltaram), e a peça aparece riscada. A coluna Peças mostra a referência e o nome e, embaixo, o tamanho e a cor, em letra menor, sem aumentar a linha."],
     ["2.84", "Ranking: o valor vendido de cada pessoa conta só o que a cliente pagou de novo, sem o crédito de troca. Lucro: a peça devolvida numa troca sai da venda original; a peça nova entra na venda nova."],
     ["2.83", "Venda paga em parte com o crédito de uma troca: a lista de vendas, os totais, o ticket médio, as comissões, a tela inicial e as compras da cliente contam só o que a cliente pagou de novo. Antes o valor do crédito era somado duas vezes (na venda original e na nova). A boleta mostra o total da venda, o crédito usado e o valor pago."],
     ["2.82", "Peça sem preço de venda não pode ser vendida: ela aparece na busca da venda como “sem preço — não vende” e também não entra em malinha, reserva ou troca. A Dona cadastra o preço em Produtos (ou pela ficha de custo) e a peça volta a vender."],

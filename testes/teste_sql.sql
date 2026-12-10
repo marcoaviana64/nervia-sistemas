@@ -4077,6 +4077,15 @@ select pg_temp.ok((select (p->>'valor')::numeric = (select sum(valor_total - cre
     from jsonb_array_elements(lin_ranking(date_trunc('month', current_date)::date, (date_trunc('month', current_date) + interval '1 month - 1 day')::date)->'participantes') p
    where p->>'user_id' = '00000000-0000-0000-0000-00000000000c'),
   'linum 2.84: ranking soma o valor das vendas sem o crédito da cliente');
+select pg_temp.ok((select count(*) = 1 and sum(quantidade) = 1 from lin_vendas_devolucoes(array[(select v from lin_sp where k = 'va')::bigint, (select v from lin_sp where k = 'vb')::bigint])),
+  'linum 2.85: Dono vê a peça devolvida da venda (e nada na venda sem devolução)');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.ok((select count(*) = 1 from lin_vendas_devolucoes(array[(select v from lin_sp where k = 'va')::bigint])),
+  'linum 2.85: quem vendeu vê a devolução, mesmo feita por outra pessoa');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+select pg_temp.ok((select count(*) = 0 from lin_vendas_devolucoes(array[(select v from lin_sp where k = 'va')::bigint])),
+  'linum 2.85: outra vendedora não vê');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select lin_produto_salvar(jsonb_build_object('id', (select v from lin_sp where k = 'p'), 'referencia', 'SP-282', 'descricao', 'Colar sem preço', 'preco_venda', 0));
 reset role;
 select pg_temp.erro2(format($$insert into lin_cond_itens (condicional_id, variante_id, quantidade, referencia, descricao, cor, tamanho, edicao, preco_venda) values (999999, '%s', 1, 'SP-282', 'Colar sem preço', 'Metal', 'Único', '', 0)$$,
