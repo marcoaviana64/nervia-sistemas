@@ -390,7 +390,7 @@ async function abrirBoleta(pg, id) {
     await pg.evaluate(() => document.getElementById('dlg').close());
     { const v3 = await pagina(ctx, 'vendedora'); await v3.pg.click('.barra .grupo[data-g="vendas"]'); await v3.pg.waitForTimeout(150);
       ok(!(await v3.pg.locator('#abaNotas').isVisible()), '2.96: vendedora não vê a aba Notas fiscais'); await v3.pg.close(); }
-    // 2.98: Estoque emite e imprime (sem cancelar, inutilizar nem configurar)
+    // 2.98/2.99: Estoque vê e imprime as notas (sem emitir, cancelar, inutilizar nem configurar)
     { const e = await pagina(ctx, 'estoque'); e.pg.on('dialog', d => d.accept());
       await e.pg.evaluate(([n, c2]) => { window.__S.nfce = n; window.__S.cfg2 = c2; }, await pg.evaluate(() => [window.__S.nfce, window.__S.cfg2]));
       await e.pg.click('.barra .grupo[data-g="vendas"]'); await e.pg.waitForTimeout(150);
@@ -403,9 +403,9 @@ async function abrirBoleta(pg, id) {
       ok(await e.pg.locator('#dlg [data-nfcanc]').count() === 0 && await e.pg.locator('#dlg [data-nfinut]').count() === 0 && await e.pg.locator('#nfcfg').count() === 0
         && await e.pg.locator('#dlg [data-nfobs]').count() === 0, '2.98: sem Cancelar, Inutilizar, Configurar nem editar observação interna');
       ok(await e.pg.locator('#dlg [data-nfterm]').count() >= 1 && await e.pg.locator('#dlg [data-nfdanfe]').count() >= 1, '2.98: térmica e DANFE na venda');
-      await e.pg.selectOption('#nfemit', '2'); await e.pg.waitForSelector('#nfemitir'); await e.pg.click('#nfemitir'); await e.pg.waitForTimeout(500);
-      const ul = await e.pg.evaluate(() => window.__S.fn[window.__S.fn.length - 1]);
-      ok(ul && ul[1].acao === 'emitir' && ul[1].venda === 7 && ul[1].emitente === 2, '2.98: Estoque emite a nota da venda');
+      ok(await e.pg.locator('#nfemitir').count() === 0 && await e.pg.locator('#nfemit').count() === 0 && await e.pg.locator('#dlg [data-nfcons]').count() === 0
+        && (await e.pg.locator('#vnfce').innerText()).includes('fale com a Dona'), '2.99: Estoque não emite (sem Emitir NFC-e nem Emitir por)');
+      ok((await e.pg.locator('label[for="nfvnum"]').textContent()).trim() === 'Ver e imprimir a nota de uma venda', '2.99: caixa da aba diz ver e imprimir');
       await e.pg.click('#vfechar'); await e.pg.waitForSelector('#nftab');
       await e.pg.click('#nftab [data-nfv]'); await e.pg.waitForSelector('#dlg[open] #vnfce');
       ok(await e.pg.locator('#vcanc').count() === 0 && (await ultimaRpc(e.pg, 'lin_nfce_venda')) !== null, '2.98: o nº da venda na lista abre o resumo (sem a boleta completa)');
