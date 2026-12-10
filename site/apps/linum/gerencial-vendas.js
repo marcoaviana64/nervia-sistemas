@@ -7,7 +7,7 @@
 // numBR, gGraf, gEixo, gTip, gPct, gerChartJs, gCsvLinhas, gLerTexto, GER_MESES, GER_CORES, GER_CH).
 
 let GERV = null;   // {rede, outras, terminais, imps, lido}
-const FGV = { ano: null, mes: "", loja: "", acum: false, q: "", diario: false, dia: "" };   // 2.87: diario = relatório do dia
+const FGV = { ano: null, mes: "", loja: "", acum: false, q: "", mesDia: "" };   // 2.89: mesDia = mês do quadro "Vendas por dia"
 const GV_DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 const GV_MS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 let GV_IMP = null;   // CSV da Rede em conferência
@@ -47,7 +47,7 @@ async function telaGerencialVendas(sub) {
   try { await Promise.all([gvCarregar(), gerChartJs()]); }
   catch (e) { if (VISTA === vista) $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   if (VISTA !== vista) return;
-  (sub === "rede" ? (FGV.diario ? gerRedeDiario : gerRede) : gerAnalise)();
+  (sub === "rede" ? gerRede : gerAnalise)();
 }
 // tabela agrupada: vendas, bruto, taxas, taxa média, ticket médio
 function gvTabela(ls, chave, titulo, ordem) {
@@ -120,7 +120,7 @@ function gerRede() {
   const anoLoja = FGV.ano || hoje().slice(0, 4);
   const det = ls.filter(r => !FGV.q || semAc([r.bandeira, r.modalidade, r.tipo, r.loja, r.terminal, r.nsu].join(" ")).includes(semAc(FGV.q))).slice().reverse();
   $("tela").innerHTML = `
-    <div class="cabtela"><h2>Gerencial · Vendas Rede</h2><span class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt pri" id="gvdiario">Vendas do dia</button><button class="bt" id="gvcsv">Baixar CSV</button><button class="bt" id="gvimp">Imprimir</button></span></div>
+    <div class="cabtela"><h2>Gerencial · Vendas Rede</h2><span class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" id="gvcsv">Baixar CSV</button><button class="bt" id="gvimp">Imprimir</button></span></div>
     <div class="mut" style="margin:-2px 0 10px">${esc(gvUltima())}. Data e hora reais da venda (relatório da maquininha), não a do crédito no banco. A loja vem do terminal.</div>
     ${semLoja ? `<div class="msg info">${n(semLoja)} venda(s) sem loja: terminal sem cadastro. Cadastre em “Terminais” abaixo; vale para as próximas importações.</div>` : ""}
     ${gvFiltrosHtml()}
@@ -130,6 +130,7 @@ function gerRede() {
       <div class="kpi"><small>Líquido recebido</small><b class="gpos">${brl(l)}</b><span>bruto − taxas</span></div>
       <div class="kpi"><small>Ticket médio</small><b>${brl(ls.length ? b / ls.length : 0)}</b><span>por venda</span></div>
     </div>
+    ${gvPorDiaHtml()}
     ${gvConferenciaHtml(cj)}
     ${window.Chart ? `<div class="ggraf">
       <div class="card"><h2>Comparativo mês a mês por ano</h2><canvas id="gv1"></canvas><label class="chk noprint" style="margin-top:6px;text-transform:none;letter-spacing:0"><input type="checkbox" id="gvacum" ${FGV.acum ? "checked" : ""}> Acumulado no ano</label></div>
@@ -155,7 +156,7 @@ function gerRede() {
       </tbody></table></div></div>
     ${gvCadastrosHtml()}`;
   gvFiltrosLigar(gerRede);
-  $("gvdiario").onclick = () => { FGV.diario = true; gerRedeDiario(); };
+  gvPorDiaLigar();
   $("gvimp").onclick = () => window.print();
   $("gvq").oninput = e => { FGV.q = e.target.value; clearTimeout(gerRede.t); gerRede.t = setTimeout(() => { if (VISTA !== "ger_rede") return; gerRede(); const i = $("gvq"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
   document.querySelectorAll(".gvdel").forEach(bt => bt.onclick = async () => {
@@ -187,47 +188,40 @@ function gerRede() {
   gGraf("gv4", { type: "bar", data: { labels: GV_DIAS, datasets: [{ label: "Ticket médio", data: dv.map((v, i) => dn[i] ? v / dn[i] : 0), backgroundColor: "#c9a227aa" }] }, options: { plugins: { legend: { display: false }, tooltip: gTip }, scales: { y: gEixo } } });
 }
 
-// ---------------------------------------------------------------- 2.87/2.88: Vendas Rede por dia (lista para a conferência)
-// Só a listagem das vendas da maquininha de um dia (padrão = último dia importado; ◀ ▶ = dias com venda), com o total.
-// O Pix mensal da maquininha (chave pix|AAAA-MM, lançado no último dia do mês) não entra: não é venda daquele dia.
+// ---------------------------------------------------------------- 2.89: Vendas por dia do mês (quadro na própria página, para a conferência)
+// Mês escolhido (padrão = mês do filtro ou o último importado): cada dia com a venda (bruto) e o líquido, em colunas lado a lado.
+// O Pix mensal da maquininha (chave pix|AAAA-MM, lançado no último dia do mês) não entra nos dias: aparece à parte.
 const gvEhPixMes = r => String(r.chave || "").startsWith("pix|");
-const gvSoma = (ls, c) => ls.reduce((a, r) => a + Number(r[c] || 0), 0);
-function gerRedeDiario() {
-  const dias = [...new Set(GERV.rede.filter(r => !gvEhPixMes(r)).map(r => r.data))].sort();
-  if (!FGV.dia) FGV.dia = dias[dias.length - 1] || hoje();
-  const dia = FGV.dia, cj = gvConciliar();
-  const ls = GERV.rede.filter(r => !gvEhPixMes(r) && r.data === dia && (!FGV.loja || r.loja === FGV.loja))
-    .sort((a, b) => (a.hora || "").localeCompare(b.hora || "") || a.id - b.id);
-  const b = gvSoma(ls, "bruto"), t = gvSoma(ls, "tx_val"), l = gvSoma(ls, "liquido");
-  const antDia = dias.filter(d => d < dia).pop(), proxDia = dias.find(d => d > dia);
-  $("tela").innerHTML = `
-    <div class="cabtela"><h2>Vendas Rede do dia</h2><span class="noprint" style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" id="gvvoltar">← Vendas Rede</button><button class="bt" id="gvdcsv">Baixar CSV</button><button class="bt" id="gvdimp">Imprimir / PDF</button></span></div>
-    <div class="filtros noprint">
-      <button type="button" class="bt" id="gvdant" ${antDia ? "" : "disabled"} title="Dia anterior com venda">◀</button>
-      <input type="date" id="gvddia" value="${dia}" aria-label="Dia" style="max-width:170px">
-      <button type="button" class="bt" id="gvdprox" ${proxDia ? "" : "disabled"} title="Próximo dia com venda">▶</button>
-      <select id="gvdloja" aria-label="Loja"><option value="">Todas as lojas</option>${gvLojas().map(x => `<option ${x === FGV.loja ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
-    </div>
-    <div class="card" id="gvdvendas"><h2 id="gvdtit">${GV_DIAS[gvDia(dia)]}, ${dataBR(dia)} · ${esc(FGV.loja || "todas as lojas")} <span class="mut">(${n(ls.length)} venda${ls.length === 1 ? "" : "s"})</span></h2>
-      <div class="tw"><table><thead><tr><th>Hora</th><th>Loja</th><th>Modalidade</th><th>Bandeira</th><th class="num">Parc.</th><th class="num">Bruto</th><th class="num">Taxa</th><th class="num">Líquido</th><th>CV</th><th>Venda no sistema</th></tr></thead><tbody>
-      ${ls.map(r => `<tr><td>${r.hora ? r.hora.slice(0, 5) : "—"}</td><td>${esc(r.loja)}</td><td>${esc(r.modalidade)}${r.tipo ? ` <span class="mut">${esc(r.tipo)}</span>` : ""}</td><td>${esc(r.bandeira || "")}</td>
-        <td class="num">${r.parcelas || 1}</td><td class="num">${brl(r.bruto)}</td><td class="num">${brl(r.tx_val)}</td><td class="num">${brl(r.liquido)}</td><td>${esc(r.nsu || "")}</td><td>${gvVendaTxt(cj.lig.get(r.id))}</td></tr>`).join("") || `<tr><td colspan="10" class="mut">Nenhuma venda da maquininha neste dia.</td></tr>`}
-      ${ls.length ? `<tr><td colspan="5"><b>Total</b></td><td class="num"><b>${brl(b)}</b></td><td class="num"><b>${brl(t)}</b></td><td class="num"><b>${brl(l)}</b></td><td colspan="2"></td></tr>` : ""}
-      </tbody></table></div></div>`;
-  const ir = d => { if (!d) return; FGV.dia = d; gerRedeDiario(); };
-  $("gvvoltar").onclick = () => { FGV.diario = false; gerRede(); };
-  $("gvdant").onclick = () => ir(antDia);
-  $("gvdprox").onclick = () => ir(proxDia);
-  $("gvddia").onchange = e => ir(e.target.value);
-  $("gvdloja").onchange = e => { FGV.loja = e.target.value; gerRedeDiario(); };
-  $("gvdimp").onclick = () => window.print();
-  $("gvdcsv").onclick = () => {
-    const c = x => `"${String(x ?? "").replace(/"/g, '""')}"`, num = x => Number(x).toFixed(2).replace(".", ",");
-    const lin = [["Data", "Hora", "Loja", "Terminal", "Modalidade", "Tipo", "Parcelas", "Bandeira", "Bruto", "Taxa R$", "Líquido", "CV", "Venda no sistema"].map(c).join(";"),
-      ...ls.map(r => { const x = cj.lig.get(r.id); return [dataBR(r.data), r.hora || "", r.loja, r.terminal, r.modalidade, r.tipo, r.parcelas, r.bandeira, num(r.bruto), num(r.tx_val), num(r.liquido), r.nsu || "", x ? x.c.v.id + (x.tipo === "cv" ? "" : " (provável)") : ""].map(c).join(";"); })];
+function gvPorDiaHtml() {
+  const meses = [...new Set(GERV.rede.map(r => r.data.slice(0, 7)))].sort().reverse();
+  if (!FGV.mesDia || !meses.includes(FGV.mesDia)) FGV.mesDia = (FGV.ano && FGV.mes && meses.includes(FGV.ano + "-" + FGV.mes)) ? FGV.ano + "-" + FGV.mes : meses[0] || hoje().slice(0, 7);
+  const m = FGV.mesDia, [y, mm] = m.split("-").map(Number);
+  const ls = GERV.rede.filter(r => r.data.startsWith(m) && (!FGV.loja || r.loja === FGV.loja));
+  const pd = {}; ls.filter(r => !gvEhPixMes(r)).forEach(r => { const x = pd[r.data] = pd[r.data] || { n: 0, b: 0, l: 0 }; x.n++; x.b += Number(r.bruto); x.l += Number(r.liquido); });
+  const ult = GERV.rede.reduce((a, r) => r.data > a ? r.data : a, "");
+  const ndias = new Date(y, mm, 0).getDate(), dias = [];
+  for (let d = 1; d <= ndias; d++) { const k = m + "-" + String(d).padStart(2, "0"); if (k > ult && !pd[k]) break; dias.push(k); }
+  const pix = ls.filter(gvEhPixMes), tb = Object.values(pd).reduce((a, x) => a + x.b, 0), tl = Object.values(pd).reduce((a, x) => a + x.l, 0);
+  const col = Math.max(8, Math.ceil(dias.length / 3)), blocos = [0, 1, 2].map(i => dias.slice(i * col, (i + 1) * col)).filter(x => x.length);
+  const tab = ds => `<table class="gvpd"><thead><tr><th>Dia</th><th class="num">Venda</th><th class="num">Líquido</th></tr></thead><tbody>
+    ${ds.map(k => { const x = pd[k]; return `<tr${x ? "" : ' class="mut"'}><td>${k.slice(8)} <span class="mut">${GV_DIAS[gvDia(k)].slice(0, 3).toLowerCase()}</span></td><td class="num">${x ? brl(x.b) : "—"}</td><td class="num">${x ? brl(x.l) : "—"}</td></tr>`; }).join("")}</tbody></table>`;
+  return `<div class="card" id="gvpordia"><div class="cabtela"><h2>Vendas por dia</h2><span style="display:flex;gap:8px;align-items:center">
+      <select id="gvpdmes" aria-label="Mês das vendas por dia" style="width:auto">${meses.map(x => `<option value="${x}" ${x === m ? "selected" : ""}>${GER_MESES[Number(x.slice(5)) - 1]} de ${x.slice(0, 4)}</option>`).join("")}</select>
+      <button type="button" class="bt noprint" id="gvpdcsv">CSV</button></span></div>
+    <div class="ggraf" style="grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:10px">${blocos.map(tab).join("") || '<div class="mut">Sem vendas no mês.</div>'}</div>
+    <div style="margin-top:8px"><b>Total do mês${FGV.loja ? " · " + esc(FGV.loja) : ""}:</b> venda ${brl(tb)} · líquido ${brl(tl)}${pix.length ? ` <span class="mut">· Pix da maquininha do mês (fora dos dias): ${brl(pix.reduce((a, r) => a + Number(r.bruto), 0))}</span>` : ""}</div></div>`;
+}
+function gvPorDiaLigar() {
+  if (!$("gvpdmes")) return;
+  $("gvpdmes").onchange = e => { FGV.mesDia = e.target.value; const c = $("gvpordia"); c.outerHTML = gvPorDiaHtml(); gvPorDiaLigar(); };
+  $("gvpdcsv").onclick = () => {
+    const m = FGV.mesDia, pd = {};
+    GERV.rede.filter(r => r.data.startsWith(m) && !gvEhPixMes(r) && (!FGV.loja || r.loja === FGV.loja)).forEach(r => { const x = pd[r.data] = pd[r.data] || { n: 0, b: 0, l: 0 }; x.n++; x.b += Number(r.bruto); x.l += Number(r.liquido); });
+    const num = x => Number(x).toFixed(2).replace(".", ",");
+    const lin = ['"Dia";"Vendas";"Venda";"Líquido"', ...Object.keys(pd).sort().map(k => [dataBR(k), pd[k].n, num(pd[k].b), num(pd[k].l)].map(x => `"${x}"`).join(";"))];
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob(["﻿" + lin.join("\r\n")], { type: "text/csv;charset=utf-8" }));
-    a.download = `linum-vendas-rede-${dia}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    a.download = `linum-vendas-rede-por-dia-${m}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 }
 
