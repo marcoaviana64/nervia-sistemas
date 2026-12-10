@@ -54,7 +54,7 @@ const FALSO = `(() => {
   const ok = data => Promise.resolve({ data, error: null }), erro = m => Promise.resolve({ data: null, error: { message: m } });
   const pode = v => S.D.papel === 'dono' || v.vendedora_id === eu;
   const tabela = t => ({ lin_clientes: S.cli, lin_vendas: S.vendas.filter(pode), lin_venda_itens: S.itens.filter(i => pode(S.vendas.find(v => v.id === i.venda_id))),
-    lin_nfce: S.D.papel === 'dono' ? S.nfce : [], lin_nfce_config: S.D.papel === 'dono' ? [S.cfg] : [],
+    lin_nfce: S.D.papel === 'dono' ? S.nfce : [], lin_nfce_config: S.D.papel === 'dono' ? [S.cfg].concat(S.cfg2 ? [S.cfg2] : []) : [],
     lin_ibpt: S.D.papel === 'dono' ? S.ibpt : [], lin_nfce_inut: S.D.papel === 'dono' ? S.inut : [] }[t] || []);
   const consulta = tab => { const f = []; let head = false, um = false, conta = false;
     const q = { select: (c, o) => { head = !!(o && o.head); conta = !!(o && o.count); return q; }, order: () => q, limit: () => q, not: () => q,
@@ -79,7 +79,7 @@ const FALSO = `(() => {
       S.ibpt = p.linhas.map(l => ({ codigo: l[0], versao: p.versao, chave: p.chave, vigencia_inicio: p.vigencia_inicio, vigencia_fim: p.vigencia_fim,
         importado_em: new Date().toISOString(), importado_nome: 'Dona' })); return ok({ linhas: p.linhas.length, ncm_sem_aliquota: [] }); },
     lin_nfce_obs_salvar: ({ p_id, p_texto }) => { S.nfce.find(n => n.id === p_id).obs_interna = p_texto; return ok(null); },
-    lin_nfce_config_salvar: ({ p }) => { if (p.ambiente === 1 && !p.ie) return erro('Para emitir em produção, preencha IE, razão social e endereço'); Object.assign(S.cfg, p); return ok(null); },
+    lin_nfce_config_salvar: ({ p }) => { if (p.ambiente === 1 && !p.ie) return erro('Para emitir em produção, preencha IE, razão social e endereço'); Object.assign(p.id === 2 ? S.cfg2 : S.cfg, p); return ok(null); },
   };
   window.supabase = { createClient: () => ({
     auth: { getSession: async () => ({ data: { session: { user: { id: eu } } } }) },
@@ -92,13 +92,13 @@ const FALSO = `(() => {
         if (S.rejeitar) { S.rejeitar = false; S.nfce.push({ id: 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: 1, chave: '', situacao: 'rejeitada', cstat: '778', xmotivo: 'Rejeição: Informado NCM inexistente', protocolo: '' });
           return { data: { ok: false, situacao: 'rejeitada', mensagem: 'SEFAZ recusou: 778 Rejeição: Informado NCM inexistente' }, error: null }; }
         const n = tentativa || { id: S.nfce.length + 1, venda_id: body.venda, ambiente: 2, serie: 2, numero: S.nfce.length + 1 }; if (!tentativa) S.nfce.push(n);
-        Object.assign(n, { situacao: 'autorizada', cstat: '100', xmotivo: 'Autorizado', protocolo: '333260000000001', chave: CHAVE, obs_nota: body.obs_nota || '', obs_interna: body.obs_interna || '', dest_cpf: body.cpf.replace(/\\D/g, ''), xml: XML });
+        Object.assign(n, { situacao: 'autorizada', cstat: '100', xmotivo: 'Autorizado', protocolo: '333260000000001', chave: CHAVE, obs_nota: body.obs_nota || '', obs_interna: body.obs_interna || '', emitente: body.emitente || 1, dest_cpf: body.cpf.replace(/\\D/g, ''), xml: XML });
         return { data: { ok: true, situacao: 'autorizada', mensagem: 'NFC-e nº 1 autorizada (homologação, sem valor fiscal).' }, error: null }; }
       if (body.acao === 'inutilizar') {
         if (String(body.motivo || '').trim().length < 15) return { data: null, error: { message: 'x', context: { json: async () => ({ mensagem: 'A justificativa precisa de pelo menos 15 caracteres' }) } } };
         const n = body.id ? S.nfce.find(x => x.id === body.id) : null; if (n) n.situacao = 'inutilizada';
         const fx = n ? { serie: n.serie, ini: n.numero, fim: n.numero } : { serie: body.serie, ini: body.ini, fim: body.fim };
-        S.inut.unshift(Object.assign({ id: S.inut.length + 1, ambiente: 2, situacao: 'homologada', protocolo: '333260000000009', motivo: body.motivo.trim(), xml: '<procInutNFe/>',
+        S.inut.unshift(Object.assign({ id: S.inut.length + 1, emitente: n ? (n.emitente || 1) : (body.emitente || 1), ambiente: 2, situacao: 'homologada', protocolo: '333260000000009', motivo: body.motivo.trim(), xml: '<procInutNFe/>',
           criado_nome: 'Dona', criado_em: new Date().toISOString(), cstat: '102', xmotivo: '' }, fx));
         return { data: { ok: true, mensagem: 'Número nº ' + fx.ini + ' (série ' + fx.serie + ') inutilizado na SEFAZ (protocolo 333260000000009).' }, error: null }; }
       if (body.acao === 'cancelar') { const n = S.nfce.find(x => x.id === body.id); Object.assign(n, { situacao: 'cancelada', cancel_motivo: body.motivo });
@@ -329,6 +329,31 @@ async function abrirBoleta(pg, id) {
     pg.once('dialog', d => { msg = d.message(); d.dismiss(); });
     await pg.click('#nfemitir'); await pg.waitForTimeout(400);
     ok(msg === '' && await pg.evaluate(() => window.__S.fn.length) === antes + 1, '2.73: com CPF não pede confirmação');
+    // 2.94: dois emitentes — padrão Linum Ipanema, troca para a Gávea (MEI) na hora de emitir
+    await pg.evaluate(() => { const S = window.__S; document.getElementById('dlg').close(); S.cfg.nome = 'Linum Ipanema';
+      S.cfg2 = Object.assign({}, S.cfg, { id: 2, nome: 'Linum Gávea (MEI)', cnpj: '65353004000107', crt: '4', cfop: '5102', serie: 1, ie: '99999999' }); });
+    await abrirBoleta(pg, 6);
+    ok(await pg.locator('#nfemit').count() === 1 && await pg.locator('#nfemit').inputValue() === '1'
+      && (await pg.locator('#nfemit option').allInnerTexts()).some(t => t.includes('Gávea') && t.includes('65.353.004/0001-07')), '2.94: "Emitir por" vem em Linum Ipanema e oferece a Gávea com o CNPJ');
+    await pg.selectOption('#nfemit', '2'); await pg.waitForTimeout(300);
+    ok(await pg.locator('#nfemit').inputValue() === '2', '2.94: troca para a Gávea');
+    msg = ''; pg.removeAllListeners('dialog');   // o "once" do teste anterior (com CPF) não chegou a ser usado
+    pg.once('dialog', d => { msg = d.message(); d.accept(); });
+    await pg.click('#nfemitir'); await pg.waitForTimeout(400);
+    const eg = await pg.evaluate(() => window.__S.fn.filter(x => x[1].acao === 'emitir').pop()[1]);
+    ok(msg.includes('Gávea') && msg.includes('65353004000107') && eg.venda === 6 && eg.emitente === 2, '2.94: confirma o CNPJ da Gávea e manda emitente 2');
+    ok((await pg.locator('#vnfce').innerText()).includes('Linum Gávea (MEI)'), '2.94: a nota aparece com o nome do emitente');
+    await pg.click('#nfcfg'); await pg.waitForSelector('#nfc_emit');
+    ok(await pg.locator('#nfc_emit').inputValue() === '2' && await pg.locator('#nfc_crt').inputValue() === '4' && await pg.locator('#nfc_cnpj').inputValue() === '65353004000107',
+      '2.94: Configurar NFC-e abre no emitente da Gávea (CRT 4)');
+    await pg.fill('#nfc_fone', '21 3333-4444');
+    await pg.click('#nfcsalvar'); await pg.waitForTimeout(300);
+    const cg = await ultimaRpc(pg, 'lin_nfce_config_salvar');
+    ok(cg && cg.p.id === 2 && cg.p.crt === '4', '2.94: salva a configuração da Gávea (id 2)');
+    await pg.click('#nfcfg'); await pg.waitForSelector('#nfc_emit');
+    await pg.selectOption('#nfc_emit', '1'); await pg.waitForTimeout(300);
+    ok(await pg.locator('#nfc_cnpj').inputValue() === '46469501000112', '2.94: troca para a configuração de Ipanema');
+    await pg.evaluate(() => document.getElementById('dlg2').close());
     ok(erros.length === 0, 'sem erro de JavaScript (Dona) ' + erros.join(' | '));
 
     const cel = await b.newContext({ viewport: { width: 390, height: 844 } });

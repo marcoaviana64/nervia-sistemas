@@ -112,7 +112,9 @@ Deno.test("assinatura da NFC-e e do cancelamento conferidas pelo C14N do Python"
     const comIbpt = base();
     comIbpt.ibpt = { fonte: "IBPT/empresometro.com.br", chave: "A1B2C3", versao: "26.2.A" };
     comIbpt.itens.forEach((i) => i.ibpt = { federal: 13.45, estadual: 20, municipal: 0 });
-    for (const [nome, d] of [["homolog", base()], ["producao", { ...base(), ambiente: 1 as N.Ambiente, dest_cpf: "12345678909" }], ["ibpt", comIbpt]] as const) {
+    // 2.94: Linum Gávea (MEI) = CRT 4
+    const mei = { ...base(), emit: { ...base().emit, cnpj: "65353004000107", crt: "4" }, fiscal: { cfop: "5102", cfop_revenda: "5102", csosn: "102", origem: "0" } };
+    for (const [nome, d] of [["homolog", base()], ["producao", { ...base(), ambiente: 1 as N.Ambiente, dest_cpf: "12345678909" }], ["ibpt", comIbpt], ["mei", mei]] as const) {
       await Deno.writeTextFile(`${tmp}/${nome}.xml`, await N.assinarNFe(cert, N.montarInfNFe(d)));
       const r = await new Deno.Command("xmllint", { args: ["--noout", "--schema", xsd, `${tmp}/${nome}.xml`] }).output();
       assert(r.success, new TextDecoder().decode(r.stderr));
@@ -229,4 +231,14 @@ Deno.test("crédito de troca na venda (2.80): vira desconto e a nota sai só da 
   // sem crédito: nada muda
   const sem = N.creditoComoDesconto(10, 0, [{ forma: "pix", valor: 5 }]);
   assertEquals([sem.desconto_geral, sem.pagamentos.length, sem.texto], [10, 1, ""]);
+});
+
+Deno.test("2.94: emitente MEI (Linum Gávea) sai com CRT 4, CSOSN 102 e o CNPJ dele na chave", () => {
+  const d = base();
+  d.emit = { ...d.emit, cnpj: "65353004000107", crt: "4" };
+  d.fiscal = { cfop: "5102", cfop_revenda: "5102", csosn: "102", origem: "0" };
+  const m = N.montarInfNFe(d);
+  assert(m.infNFe.includes("<CRT>4</CRT>"));
+  assert(m.infNFe.includes("<CSOSN>102</CSOSN>") && !m.infNFe.includes("<CFOP>5101</CFOP>"));
+  assertEquals(m.chave.slice(6, 20), "65353004000107");
 });
