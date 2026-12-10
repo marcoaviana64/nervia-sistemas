@@ -219,36 +219,34 @@ function gvPorDiaHtml() {
     <div style="margin-top:8px"><b>Total do mês:</b> venda ${brl(D.tot.b)} · desconto Rede ${brl(D.tot.t)} · líquido ${brl(D.tot.l)}</div>
     <div class="mut">Valores em R$. Desconto Rede = taxas da maquininha (MDR + recebimento antecipado).${D.pix ? ` Pix da maquininha do mês (entra por mês, fora dos dias): ${brl(D.pix)}.` : ""}</div></div>`;
 }
-// 2.92: folha para a conferência (A4 deitada): cabeçalho, o quadro do mês e um rodapé com espaço para a Gorette lançar à mão
-// as outras vendas (dinheiro, Pix direto…) e chegar ao total do mês.
+// 2.93: folha para COLAR NO CADERNO onde a Gorette anota a venda dia a dia (pedido do Marco): retrato, área de no máximo
+// 17,5 × 24,5 cm (cabe na página do caderno universitário, ~20 × 27,5 cm) com linha de recorte; um dia por linha do mês
+// INTEIRO, com a venda da Rede preenchida e as colunas "Outras vendas" e "Total do dia" em branco para escrever.
 function gvPorDiaImprimir() {
-  const D = gvPorDiaDados();
+  const D = gvPorDiaDados(), [y, mm] = D.m.split("-").map(Number);
+  const dias = Array.from({ length: new Date(y, mm, 0).getDate() }, (_, i) => D.m + "-" + String(i + 1).padStart(2, "0"));
   const w = window.open("", "_blank"); if (!w) return msg("err", "O navegador bloqueou a janela de impressão.");
-  const lin = (rot, val) => `<tr><td>${rot}</td><td class="num">${val ? "R$ " + gvV(val) : ""}</td></tr>`;
   w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Vendas por dia — ${D.nomeMes} — Linum</title>
-    <style>@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font:11px system-ui,sans-serif;margin:0;color:#111}
-    .cab{display:flex;border:1px solid #444;align-items:stretch}.cab .emp{flex:2;padding:6px 10px}.cab .emp b{font-size:20px;letter-spacing:2px}
-    .cab .doc{flex:1.4;border-left:1px solid #444;padding:6px 10px;text-align:center}.cab .doc b{font-size:15px;display:block}.mut{color:#666}
-    .blocos{display:grid;grid-template-columns:repeat(3,1fr);gap:0 10px;align-items:start;margin-top:8px}
-    table{width:100%;border-collapse:collapse}th,td{padding:2.5px 5px;border-bottom:1px solid #ccc;white-space:nowrap}th{font-size:9px;text-transform:uppercase;color:#333;text-align:left;font-weight:600;border-bottom:1px solid #444}
-    td+td,th+th{border-left:1px dashed #999}.num{text-align:right}.gneg{color:#a11}tr.mut td{color:#999}
-    .tot{margin-top:6px;font-size:12px}
-    .rod{display:flex;gap:14px;margin-top:10px}.rod>div{border:1px solid #444;padding:6px 10px}.rod h3{margin:0 0 4px;font-size:10px;text-transform:uppercase;letter-spacing:.3px}
-    .contas{flex:1.1}.contas td{height:28px;border-bottom:1px solid #999}.contas td:first-child{width:55%}.contas tr.fim td{font-weight:700;border-bottom:2px solid #444}
-    .obs{flex:1}.obs .l{height:28px;border-bottom:1px solid #999}.ass{display:flex;gap:20px;margin-top:16px}.ass div{flex:1;border-top:1px solid #444;padding-top:2px;text-align:center;font-size:9px}</style></head><body>
-    <div class="cab"><div class="emp"><b>LINUM</b><div>Roupas de Linho · ${esc(FGV.loja || "todas as lojas")}</div></div>
-      <div class="doc"><span class="mut">VENDAS POR DIA — MAQUININHA REDE</span><b>${D.nomeMes}</b><span class="mut">Impresso em ${dataBR(hoje())} · ${esc(gvUltima())}</span></div></div>
-    <div class="blocos">${D.blocos.map(ds => gvPdTab(ds, D.pd)).join("")}</div>
-    <div class="tot"><b>Total da maquininha no mês:</b> venda R$ ${gvV(D.tot.b)} · desconto Rede R$ ${gvV(D.tot.t)} · líquido R$ ${gvV(D.tot.l)}</div>
-    <div class="rod">
-      <div class="contas"><h3>Outras vendas do mês (preencher)</h3><table><tbody>
-        ${lin("Vendas na maquininha Rede (cartão)", D.tot.b)}${D.pix ? lin("Pix da maquininha", D.pix) : lin("Pix da maquininha", 0)}
-        ${lin("Pix direto na conta", 0)}${lin("Dinheiro", 0)}${lin("Outras:", 0)}${lin("Outras:", 0)}
-        <tr class="fim"><td>TOTAL DE VENDAS DO MÊS</td><td class="num"></td></tr></tbody></table></div>
-      <div class="obs"><h3>Observações</h3><div class="l"></div><div class="l"></div><div class="l"></div><div class="l"></div><div class="l"></div>
-        <div class="ass"><div>Conferido por</div><div>Data</div></div></div>
-    </div>
-    <script>window.onload = () => { window.focus(); window.print(); };<\/script></body></html>`);
+    <style>@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font:10.5px system-ui,sans-serif;margin:0;color:#111}
+    .folha{width:175mm;height:245mm;margin:0 auto;border:1px dashed #888;padding:4mm 5mm;position:relative;display:flex;flex-direction:column}
+    .corte{width:175mm;margin:0 auto 1mm;font-size:8px;color:#888}
+    .cab{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5px solid #333;padding-bottom:2mm}.cab b.l{font-size:17px;letter-spacing:2px}
+    .cab .m{text-align:right}.cab .m b{font-size:14px;display:block}.mut{color:#666}
+    table{width:100%;border-collapse:collapse;margin-top:2mm;flex:1}th,td{padding:0 4px;border-bottom:1px solid #bbb;white-space:nowrap}
+    th{font-size:8.5px;text-transform:uppercase;color:#333;font-weight:600;border-bottom:1.5px solid #333;padding:1mm 4px;text-align:right}th:first-child{text-align:left}
+    tbody td{height:6.1mm}td+td,th+th{border-left:1px dashed #999}.num{text-align:right}.gneg{color:#a11}.esc{background:#fafafa;width:24mm}
+    tr.fds td:first-child{font-weight:700}tr.tot td{font-weight:700;border-top:1.5px solid #333;border-bottom:1.5px solid #333;height:7mm}
+    .pe{display:flex;justify-content:space-between;gap:6mm;margin-top:2mm;font-size:9.5px}.pe span{flex:1;border-top:1px solid #444;padding-top:1px;text-align:center;margin-top:6mm}</style></head><body>
+    <div class="corte">✂ recortar na linha tracejada e colar no caderno</div><div class="folha">
+    <div class="cab"><div><b class="l">LINUM</b><div class="mut">Vendas por dia · ${esc(FGV.loja || "todas as lojas")}</div></div>
+      <div class="m"><b>${D.nomeMes}</b><span class="mut">Maquininha Rede · impresso em ${dataBR(hoje())}</span></div></div>
+    <table><thead><tr><th>Dia</th><th>Venda Rede</th><th>Desconto Rede</th><th>Líquido Rede</th><th>Outras vendas</th><th>Total do dia</th></tr></thead><tbody>
+      ${dias.map(k => { const x = D.pd[k], d = gvDia(k); return `<tr${d >= 5 ? ' class="fds"' : ""}><td>${k.slice(8)} <span class="mut">${GV_DIAS[d].slice(0, 3).toLowerCase()}</span></td>
+        <td class="num">${x ? gvV(x.b) : ""}</td><td class="num gneg">${x ? gvV(x.t) : ""}</td><td class="num">${x ? gvV(x.l) : ""}</td><td class="esc"></td><td class="esc"></td></tr>`; }).join("")}
+      <tr class="tot"><td>Total</td><td class="num">${gvV(D.tot.b)}</td><td class="num gneg">${gvV(D.tot.t)}</td><td class="num">${gvV(D.tot.l)}</td><td class="esc"></td><td class="esc"></td></tr>
+    </tbody></table>
+    <div class="pe">${D.pix ? `<div style="flex:2;margin-top:2mm">Pix da maquininha do mês (fora dos dias): <b>R$ ${gvV(D.pix)}</b></div>` : ""}<span>Conferido por</span><span>Data</span></div>
+    </div><script>window.onload = () => { window.focus(); window.print(); };<\/script></body></html>`);
   w.document.close();
 }
 function gvPorDiaLigar() {

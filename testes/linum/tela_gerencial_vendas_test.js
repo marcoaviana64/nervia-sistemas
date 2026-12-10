@@ -153,9 +153,10 @@ const brl = t => t.replace(/\s/g, ' ');
     const [pop] = await Promise.all([pg.waitForEvent('popup'), pg.click('#gvpdimp')]);
     await pop.waitForLoadState();
     const fl = (await pop.locator('body').innerText()).replace(/\s+/g, ' ');
-    ok(fl.includes('Maio de 2026') && fl.includes('10 dom 1.500,00 45,00 1.455,00') && fl.includes('Vendas na maquininha Rede (cartão) R$ 1.500,00')
-      && fl.includes('Dinheiro') && fl.includes('Pix direto na conta') && fl.includes('TOTAL DE VENDAS DO MÊS') && fl.includes('Conferido por'), 'imprimir: só o quadro, com cabeçalho e rodapé para lançar outras vendas');
-    if (SAIDA) { await pop.pdf({ path: path.join(SAIDA, 'gv_por_dia.pdf'), format: 'A4', landscape: true, preferCSSPageSize: true, printBackground: true });
+    ok(fl.includes('Maio de 2026') && fl.includes('10 dom 1.500,00 45,00 1.455,00') && fl.includes('31 dom') && fl.includes('recortar') && fl.includes('OUTRAS VENDAS') && fl.includes('TOTAL DO DIA')
+      && fl.includes('Total 1.500,00 45,00 1.455,00') && fl.includes('Conferido por'), 'imprimir: folha do caderno com o mês inteiro, colunas para escrever e total ' + fl.slice(0, 160) + ' … ' + fl.slice(-120));
+    ok(await pop.locator('tbody tr').count() === 32, 'imprimir: 31 dias + total');
+    if (SAIDA) { await pop.pdf({ path: path.join(SAIDA, 'gv_por_dia.pdf'), format: 'A4', preferCSSPageSize: true, printBackground: true });
       await pop.screenshot({ path: path.join(SAIDA, 'gv_por_dia_folha.png'), fullPage: true }); }
     await pop.close();
     const [dd] = await Promise.all([pg.waitForEvent('download'), pg.click('#gvpdcsv')]);
