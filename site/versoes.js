@@ -124,6 +124,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["2.93", "Vendas por dia → Imprimir: agora é uma folha para recortar e colar no caderno de vendas (17,5 × 24,5 cm, em pé): um dia por linha do mês inteiro, com a venda, o desconto e o líquido da Rede e as colunas Outras vendas e Total do dia em branco para escrever; total do mês e conferido por."],
     ["2.92", "Vendas Rede → Vendas por dia → Imprimir: folha só com o quadro do mês (A4 deitada), com cabeçalho e um rodapé para lançar à mão as outras vendas (Pix direto, dinheiro, outras) e chegar ao total do mês, mais observações e conferido por."],
     ["2.91", "Vendas Rede → Vendas por dia: de volta com um dia por linha, em blocos lado a lado, agora com Venda, Desconto Rede e Líquido e um tracejado fino entre as colunas; total do mês embaixo."],
     ["2.90", "Vendas Rede → Vendas por dia: os dias do mês (01 a 31, com o dia da semana embaixo) viram colunas, e as linhas são Venda, Desconto Rede (taxas da maquininha) e Líquido, com o total do mês na última coluna."],
