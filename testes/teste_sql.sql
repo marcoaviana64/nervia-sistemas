@@ -5148,6 +5148,22 @@ update lin_nfce set ambiente = 1 where id = (select id from nfaut298);
 select pg_temp.erro2($$select _lin_nfce_preparar('00000000-0000-0000-0000-00000000000b', (select venda_id from lin_nfce where id = (select id from nfaut298)), '', '', '', 1::smallint)$$,
   'já tem NFC-e válida (produção)', 'nfce 3.0: venda com nota em produção não emite nem nota de teste');
 update lin_nfce set ambiente = 2 where id = (select id from nfaut298);
+-- 3.1: perfil da cliente (todas as compras para quem vende, sem valores; valor e formas só para o Dono)
+create temp table pf31 as select v.cliente_id c, count(*) n from lin_vendas v where v.cliente_id is not null and v.cancelada_em is null
+  group by 1 having bool_or(v.vendedora_id <> '00000000-0000-0000-0000-00000000000c') order by 2 desc limit 1;
+grant select on pf31 to authenticated;
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.ok((select jsonb_array_length(r -> 'compras') = (select n from pf31) and (r -> 'compras' -> 0 ->> 'valor') is not null and (r ->> 'dono')::boolean
+  and jsonb_array_length(r -> 'compras' -> 0 -> 'itens') > 0 from (select lin_cliente_perfil((select c from pf31)) r) x), 'perfil 3.1: Dono vê todas as compras com valor');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select jsonb_array_length(r -> 'compras') = (select n from pf31) and (r -> 'compras' -> 0 -> 'valor') = 'null'::jsonb
+  and (r -> 'compras' -> 0 -> 'formas') = 'null'::jsonb and not (r ->> 'dono')::boolean from (select lin_cliente_perfil((select c from pf31)) r) x),
+  'perfil 3.1: vendedora vê todas as compras da cliente (inclusive de outras vendedoras), sem valor nem forma de pagamento');
+select pg_temp.erro2($$select lin_cliente_perfil(gen_random_uuid())$$, 'Cliente não encontrada', 'perfil 3.1: cliente inexistente');
+select pg_temp.como('00000000-0000-0000-0000-0000000a0001');
+select pg_temp.erro2($$select lin_cliente_perfil((select c from pf31))$$, 'Sem acesso ao Sistema Linum', 'perfil 3.1: login sem papel no Linum não lê o perfil');
+reset role;
 grant select on nfaut298, v294 to authenticated;
 set role authenticated;
 select pg_temp.como('00000000-0000-0000-0000-00000000000d');
