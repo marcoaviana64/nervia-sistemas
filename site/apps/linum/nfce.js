@@ -39,13 +39,15 @@ async function nfcePainel(v, c, el, reabrir) {
   const eid = +(el.dataset.emit || 1);
   const cfg = emits.find(e => e.id === eid) || emits[0];
   const amb = cfg ? cfg.ambiente : 2;
-  const autorizada = (notas || []).find(x => x.situacao === "autorizada" && x.ambiente === amb);
+  // 3.0: nota válida (produção, qualquer emitente) encerra a emissão da venda até ser cancelada
+  const valida = (notas || []).find(x => x.situacao === "autorizada" && x.ambiente === 1);
+  const autorizada = valida || (notas || []).find(x => x.situacao === "autorizada" && x.ambiente === amb);
   const soCredito = Number(v.credito_usado) > 0 && Number(v.credito_usado) >= Number(v.valor_total);   // 2.80: paga inteira com crédito = sem nota
   // 2.97: "Emitir por" aparece também quando a venda já tem nota autorizada pelo emitente escolhido (ex.: nota de teste da Ipanema e a Gávea em produção)
   const selEmit = emits.length > 1 ? `<label for="nfemit">Emitir por</label><select id="nfemit"${pend ? ' disabled title="Há uma tentativa sem autorização por este emitente: tente de novo ou inutilize o número antes de trocar"' : ""}>
         ${emits.map(e => `<option value="${e.id}"${e.id === eid ? " selected" : ""}>${esc(e.nome || e.cnpj)} · CNPJ ${esc(e.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5"))}${e.ambiente === 2 ? " (homologação)" : ""}</option>`).join("")}</select>` : "";
   const cpfCli = c && c.cpf ? String(c.cpf).replace(/\D/g, "") : "";
-  el.innerHTML = `<div class="campo"><b>Nota fiscal (NFC-e)</b> ${!ehDono ? "" : amb === 2 ? '<span class="tag fora" title="Ambiente de testes da SEFAZ: a nota não tem valor fiscal">homologação</span>' : '<span class="tag ok">produção</span>'}
+  el.innerHTML = `<div class="campo"><b>Nota fiscal (NFC-e)</b> ${!ehDono ? "" : amb === 2 && !valida ? '<span class="tag fora" title="Ambiente de testes da SEFAZ: a nota não tem valor fiscal">homologação</span>' : '<span class="tag ok">produção</span>'}
     ${(notas || []).map(x => `<div class="vlin"><span>${x.ambiente === 2 ? "Teste · " : ""}${emits.length > 1 ? `<b>${esc(nomeEm(x.emitente))}</b> · ` : ""}nº ${x.numero} série ${x.serie} · <b>${NFCE_SIT[x.situacao] || x.situacao}</b>
       ${x.situacao === "autorizada" ? `<span class="mut"> · protocolo ${esc(x.protocolo)}</span>` : ""}
       ${x.situacao === "rejeitada" || x.situacao === "erro" ? `<br><span class="mut">${esc([x.cstat, x.xmotivo].filter(Boolean).join(" "))}</span>` : ""}
@@ -57,7 +59,8 @@ async function nfcePainel(v, c, el, reabrir) {
       ${ehDono && (x.situacao === "erro" || x.situacao === "enviando") ? `<button type="button" class="lnk" data-nfcons="${x.id}">Consultar na SEFAZ</button>` : ""}
       ${ehDono && ["rejeitada", "erro", "enviando"].includes(x.situacao) ? `${x.situacao !== "rejeitada" ? " · " : ""}<button type="button" class="lnk" data-nfinut="${x.id}" title="Para a nota que não vai mais ser emitida com este número">Inutilizar número</button>` : ""}</span></div>`).join("")}
     ${!ehDono ? `<div class="mut">${(notas || []).some(x => x.situacao === "autorizada" || x.situacao === "cancelada") ? "Para emitir ou cancelar uma nota, fale com a Dona." : "Esta venda ainda não tem nota emitida. A nota é emitida pela Dona."}</div>` : ""}
-    ${ehDono && !v.cancelada_em && autorizada && !soCredito && emits.length > 1 ? `<div class="duas"><div class="mut" style="align-self:end">Esta venda já tem nota autorizada pela ${esc(cfg.nome || "empresa")}${amb === 2 ? " em teste (homologação)" : ""}. Para emitir pela outra empresa, troque em "Emitir por".</div><div>${selEmit}</div></div>` : ""}
+    ${ehDono && !v.cancelada_em && valida ? `<div class="mut">Esta venda já tem nota fiscal válida${emits.length > 1 ? ` pela ${esc(nomeEm(valida.emitente))}` : ""}. Para emitir outra, cancele essa antes.</div>` : ""}
+    ${ehDono && !v.cancelada_em && autorizada && !valida && !soCredito && emits.length > 1 ? `<div class="duas"><div class="mut" style="align-self:end">Esta venda já tem nota autorizada pela ${esc(cfg.nome || "empresa")}${amb === 2 ? " em teste (homologação)" : ""}. Para emitir pela outra empresa, troque em "Emitir por".</div><div>${selEmit}</div></div>` : ""}
     ${ehDono && !v.cancelada_em && !autorizada && soCredito ? '<div class="msg info">Venda paga inteira com crédito de troca/devolução: não se emite nota fiscal, porque a nota já saiu na compra original da peça.</div>' : ""}
     ${ehDono && !v.cancelada_em && !autorizada && Number(v.credito_usado) > 0 && !soCredito ? `<div class="msg info">Venda com crédito de troca/devolução: a nota sai só da diferença paga (${brl(Number(v.valor_total) - Number(v.credito_usado))}); o crédito de ${brl(v.credito_usado)} entra como desconto.</div>` : ""}
     ${ehDono && !v.cancelada_em && !autorizada && !soCredito ? `<div class="duas"><div><label for="nfcpf">CPF na nota (opcional)</label><input id="nfcpf" inputmode="numeric" maxlength="14" value="${esc(cpfCli)}" placeholder="só se a cliente pedir"></div>
