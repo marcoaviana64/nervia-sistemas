@@ -321,6 +321,9 @@ function ordemTam(a, b) {
   if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
   return String(a).localeCompare(String(b), "pt-BR", { numeric: true });
 }
+// 2.86: escolha de peça (venda, malinha): referência, nome, tamanho (PP…GG) e cor
+const ordemPeca = ([pa, va], [pb, vb]) => (pa.referencia || "").localeCompare(pb.referencia || "", "pt-BR", { numeric: true }) ||
+  (pa.descricao || "").localeCompare(pb.descricao || "", "pt-BR") || ordemVar(va, vb);
 const ordemVar = (a, b) => ordemTam(a.tamanho || "", b.tamanho || "") || (a.cor || "").localeCompare(b.cor || "", "pt-BR") || (a.edicao || "").localeCompare(b.edicao || "", "pt-BR");
 // 2.82: peça sem preço de venda (variação ou produto) não entra na venda nem na malinha/reserva
 const semPreco = (p, v) => !(Number(v.preco_venda != null ? v.preco_venda : p.preco_venda) > 0);
@@ -1108,7 +1111,8 @@ async function telaVendas() {
       ${VENDAS.length ? VENDAS.map(v => { const its = ITENS.filter(i => i.venda_id === v.id), c = cliente(v.cliente_id);
         return `<tr class="vrow ${v.cancelada_em ? "cancelada" : ""}" data-v="${v.id}" style="cursor:pointer"><td>${v.id}${nfTag(v)}${devTag(v)}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td>
           <td>${esc(v.vendedora_nome)}</td><td>${c ? esc(c.nome) : '<span class="mut">—</span>'}</td>
-          <td>${(dl => its.map((i, k) => `<div class="vpc${dl[k] ? " dev" : ""}"${dl[k] ? ` title="${dl[k] === i.quantidade ? "Devolvida" : dl[k] + " devolvida(s)"} em troca"` : ""}><span class="vpcn">${i.quantidade > 1 ? i.quantidade + "× " : ""}<b>${esc(i.referencia)}</b> ${esc(i.descricao || "")}</span><small>${esc([i.tamanho, i.cor].filter(Boolean).join(" · "))}${dl[k] ? " · devolvida" : ""}</small></div>`).join(""))(devLinha(v, its))}</td>
+          <td>${(dl => its.map((i, k) => `<div class="vpc${dl[k] ? " dev" : ""}"${dl[k] ? ` title="${dl[k] === i.quantidade ? "Devolvida" : dl[k] + " devolvida(s)"} em troca"` : ""}><span class="vpcn">${i.quantidade > 1 ? i.quantidade + "× " : ""}<b>${esc(i.referencia)}</b> ${esc(i.descricao || "")}</span><small>${esc([i.tamanho, i.cor].filter(Boolean).join(" · "))}${dl[k] ? " · devolvida" : ""}</small></div>`).slice(0, 3).join("") +
+            (its.length > 3 ? `<div class="vpc mut" title="Clique na venda para ver todas as peças">+ ${n(its.length - 3)} peça${its.length - 3 > 1 ? "s" : ""}…</div>` : ""))(devLinha(v, its))}</td>
           <td>${esc(pagTxt(v))}</td><td class="num">${v.cancelada_em ? '<span class="tag">cancelada</span> ' : ""}${brl(vPago(v))}${Number(v.credito_usado) ? `<div class="mut" style="font-size:.8em">+ crédito ${brl(v.credito_usado)}</div>` : ""}</td></tr>`; }).join("")
       : '<tr><td colspan="8" class="mut">Nenhuma venda no período.</td></tr>'}
     </tbody></table></div></div>
@@ -1417,8 +1421,8 @@ async function novaVenda(pre = {}) {
     for (const p of PRODUTOS) {
       const casaP = semAc(p.referencia).includes(t) || semAc(p.descricao).includes(t) || (p.codigo_barras || "") === t;
       for (const v of p.variantes) if ((casaP || (v.codigo_barras || "") === t) && disp(v.id) > 0) r.push([p, v]);
-      if (r.length > 40) break;
     }
+    r.sort(ordemPeca); r.splice(41);
     $("nvres").innerHTML = r.length ? r.slice(0, 40).map(([p, v], i) => `<div class="vlin"><span><b>${esc(p.referencia)}</b> ${esc(p.descricao)} — ${esc(nomeVar(v))} · ${(pr => pr && pr.preco < (Number(v.preco_venda != null ? v.preco_venda : p.preco_venda) || 0) ? `<s class="mut">${brl(v.preco_venda != null ? v.preco_venda : p.preco_venda)}</s> <b>${brl(pr.preco)}</b> <span class="tag ok">${esc(pr.nome)}</span>` : brl(v.preco_venda != null ? v.preco_venda : p.preco_venda))(promoDa(v.id, NV.loja, NV.data))} · ${n(disp(v.id))} na loja</span>
         ${semPreco(p, v) ? '<span class="tag fora" title="Sem preço de venda: a Dona cadastra o preço em Produtos">sem preço — não vende</span>' : `<button type="button" class="lnk" data-add="${i}">Adicionar</button>`}</div>`).join("") : `<div class="mut">Nenhuma peça com estoque em ${esc(loja(NV.loja).nome)} para “${esc(t)}”.</div>`;
     $("nvres").querySelectorAll("[data-add]").forEach(b => b.onclick = () => addItem(...r[b.dataset.add]));

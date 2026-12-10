@@ -18,8 +18,12 @@ const DADOS = {
   produtos: [{ id: 'p1', referencia: 'A25', descricao: 'Vestido Artesanal', categoria: 'Vestido', preco_venda: 1799,
     variantes: [{ id: 'v1', cor: 'Natural', tamanho: 'G', edicao: '' }] },
     { id: 'p2', referencia: 'CO3253', descricao: 'Colar sem preço', categoria: 'Colar', preco_venda: 0,
-    variantes: [{ id: 'v2', cor: 'Ouro velho', tamanho: 'Único', edicao: '' }] }],
-  estoque: [['v1', 'l-ipa', 5], ['v2', 'l-ipa', 5]],
+    variantes: [{ id: 'v2', cor: 'Ouro velho', tamanho: 'Único', edicao: '' }] },
+    { id: 'p4', referencia: 'A10', descricao: 'Ordem Saia', categoria: 'Saia', preco_venda: 300, variantes: [{ id: 'v40', cor: 'Rosa', tamanho: 'P', edicao: '' }] },
+    { id: 'p3', referencia: 'A3', descricao: 'Ordem Blusa', categoria: 'Blusa', preco_venda: 200,
+    variantes: [{ id: 'v30', cor: 'Azul', tamanho: 'G', edicao: '' }, { id: 'v31', cor: 'Verde', tamanho: 'P', edicao: '' },
+      { id: 'v32', cor: 'Azul', tamanho: 'P', edicao: '' }, { id: 'v33', cor: 'Azul', tamanho: 'M', edicao: '' }] }],
+  estoque: [['v1', 'l-ipa', 5], ['v2', 'l-ipa', 5], ['v40', 'l-ipa', 1], ['v30', 'l-ipa', 1], ['v31', 'l-ipa', 1], ['v32', 'l-ipa', 1], ['v33', 'l-ipa', 1]],
 };
 const venda = (id, vend, pags) => ({ id, data: hoje, loja_id: 'l-ipa', vendedora_id: vend, vendedora_nome: vend === 'u-vendedora' ? 'Beatriz' : 'Bia Outra',
   cliente_id: null, valor_bruto: 849, valor_itens: 849, desconto: 0, valor_total: 849, credito_usado: 0, valor_nf: 849, comissao_pct: 0, comissao_valor: 0,
@@ -30,9 +34,11 @@ const FALSO = `(() => {
     vendas: [${JSON.stringify(venda(5, 'u-vendedora', [{ forma: 'pix', valor: 49 }, { forma: 'credito', valor: 800, parcelas: 2, cv: '' }]))},
              ${JSON.stringify(venda(6, 'u-vendedora', [{ forma: 'debito', valor: 849, parcelas: 1, cv: '189435334' }]))},
              ${JSON.stringify({ ...venda(7, 'u-outra', [{ forma: 'credito', valor: 1919, parcelas: 4, cv: '193972264' }, { forma: 'credito_loja', valor: 889, parcelas: 1 }]),
-               valor_bruto: 2818, valor_itens: 2818, desconto: 10, valor_total: 2808, credito_usado: 889, valor_nf: 1919 })}],
+               valor_bruto: 2818, valor_itens: 2818, desconto: 10, valor_total: 2808, credito_usado: 889, valor_nf: 1919 })},
+             ${JSON.stringify({ ...venda(8, 'u-outra', [{ forma: 'pix', valor: 849 }]), cancelada_em: new Date().toISOString() })}],
     itens: [5, 6].map(v => ({ id: v * 10, venda_id: v, variante_id: 'v1', quantidade: 1, referencia: 'A25', descricao: 'Vestido Artesanal', cor: 'Natural', tamanho: 'G', edicao: '',
-      preco_tabela: 849, desconto_pct: 0, valor_unitario: 849, valor_total: 849 })),
+      preco_tabela: 849, desconto_pct: 0, valor_unitario: 849, valor_total: 849 })).concat([1, 2, 3, 4, 5].map(k => ({ id: 80 + k, venda_id: 8, variante_id: 'v1', quantidade: 1,
+      referencia: 'A' + k, descricao: 'Peça ' + k, cor: 'Natural', tamanho: 'G', edicao: '', preco_tabela: 100, desconto_pct: 0, valor_unitario: 100, valor_total: 100 }))),
     cli: [] };
   S.D.papel = '__PAPEL__';
   const eu = 'u-' + S.D.papel;
@@ -121,6 +127,11 @@ async function nova(pg) {
     const r1 = await ultimaRpc(pg, 'lin_venda_registrar');
     // 2.82: peça sem preço aparece na busca, mas sem "Adicionar"
     await nova(pg);
+    // 2.86: busca da peça em ordem de referência, nome, tamanho e cor
+    await pg.fill('#nvpq', 'ordem'); await pg.waitForTimeout(200);
+    const ordemTxt = (await pg.locator('#nvres .vlin > span').allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
+    const esperado = ['A3 Ordem Blusa — Azul P', 'A3 Ordem Blusa — Verde P', 'A3 Ordem Blusa — Azul M', 'A3 Ordem Blusa — Azul G', 'A10 Ordem Saia — Rosa P'];
+    ok(ordemTxt.length === 5 && esperado.every((e, i) => ordemTxt[i].startsWith(e)), '2.86: peças em ordem de referência, nome, tamanho e cor ' + JSON.stringify(ordemTxt));
     await pg.fill('#nvpq', 'co3253'); await pg.waitForTimeout(200);
     const sp = await pg.locator('#nvres').innerText();
     ok(sp.includes('sem preço') && await pg.locator('#nvres [data-add]').count() === 0, '2.82: peça sem preço não pode ser escolhida na venda');
@@ -161,6 +172,8 @@ async function nova(pg) {
     const pc = await d.pg.locator('.vrow[data-v="5"] .vpc').first().innerText();
     ok(/A25 Vestido Artesanal\s*\n\s*G · Natural/.test(pc), '2.85: peça com referência e nome, e embaixo tamanho · cor');
     ok(await d.pg.locator('.vrow[data-v="6"] .vpc.dev').count() === 1, '2.85: a peça devolvida aparece riscada');
+    ok(await d.pg.locator('.vrow[data-v="8"] .vpc').count() === 4 && (await d.pg.locator('.vrow[data-v="8"]').innerText()).includes('+ 2 peças'),
+      '2.86: venda com 5 peças mostra as 3 primeiras e "+ 2 peças"');
     await print(d.pg, 'vendas_lista_285');
     await d.pg.click('.vrow[data-v="7"]'); await d.pg.waitForSelector('#dlg[open]');
     const bol = (await d.pg.locator('#dlgf').innerText()).replace(/\s+/g, ' ');
