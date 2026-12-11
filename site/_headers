@@ -60,3 +60,8 @@
 # TurboLiga, corrida contra o relógio (site/corrida/, jogo sem link no site): fora dos buscadores
 /corrida/*
   X-Robots-Tag: noindex, nofollow
+
+# Linum no celular (Sistema Linum 3.3): manifesto para instalar como app na tela inicial
+/apps/linum/celular/manifest.webmanifest
+  Content-Type: application/manifest+json; charset=utf-8
+  Cache-Control: no-cache

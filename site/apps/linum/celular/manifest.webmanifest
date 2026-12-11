@@ -1,0 +1,17 @@
+{
+  "name": "Linum no celular",
+  "short_name": "Linum",
+  "description": "Estoque e clientes da Linum no celular (Sistema Linum).",
+  "lang": "pt-BR",
+  "start_url": "/apps/linum/celular/",
+  "scope": "/apps/linum/celular/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f6f8",
+  "theme_color": "#0b2545",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icone-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
