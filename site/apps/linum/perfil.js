@@ -91,7 +91,7 @@ function perfilResumo(P) {
   return l;
 }
 
-async function perfilCliente(id, c, el) {
+async function perfilCliente(id, c, el, contatos) {
   if (!el) return;
   let d;
   try { d = checar(await sb.rpc("lin_cliente_perfil", { p_cliente: id })); }
@@ -103,7 +103,7 @@ async function perfilCliente(id, c, el) {
   const kpi = (t, v, s) => `<div class="kpi"><small>${t}</small><b>${v}</b>${s ? `<span>${s}</span>` : ""}</div>`;
   const estoqueTxt = v => LOJAS.map(l => (QTD.get(chave(v.id, l.id)) || 0) > 0 ? l.nome : "").filter(Boolean).join(", ");
   el.innerHTML = `<div class="card" style="margin-top:12px">
-      <h2>Perfil da cliente</h2>
+      <div class="vlin" style="border:0;padding:0"><h2 style="margin:0">Perfil da cliente</h2><span class="acs"><button type="button" class="lnk" id="pfimp" title="Ficha da cliente para imprimir ou salvar em PDF e enviar para análise">Imprimir / PDF</button></span></div>
       ${res.length ? `<ul class="pfres" style="margin:4px 0 10px;padding-left:18px;line-height:1.55">${res.map(x => `<li>${x}</li>`).join("")}</ul>` : ""}
       ${P.compras ? `<div class="kpis">
         ${kpi("Compras", n(P.compras), P.pri ? `desde ${dataBR(P.pri)}` : "")}
@@ -132,4 +132,70 @@ async function perfilCliente(id, c, el) {
       ${P.visitas.length ? `<h2 style="font-size:15px;margin:12px 0 4px">Visitas sem compra</h2>${P.visitas.map(x => `<div class="vlin" style="display:block"><span>${dataBR(x.data)} · ${esc(x.loja || "")}${(x.pecas || []).length ? ` · olhou ${esc(x.pecas.map(p => [p.referencia, p.descricao, p.cor, p.tamanho].filter(Boolean).join(" ")).join("; "))}` : ""}${x.observacao ? `<br><span class="mut">${esc(x.observacao)}</span>` : ""}</span></div>`).join("")}` : ""}
     </div>`;
   el.querySelectorAll("[data-pfvid]").forEach(b => b.onclick = () => mostrarCliente(b.dataset.pfvid));
+  const bi = el.querySelector("#pfimp"); if (bi) bi.onclick = () => imprimirPerfil(c, P, d, res, contatos || []);
+}
+
+// 3.2 (pedido do Marco em 10/12/2026: "imprimir esta ficha para enviar para quem precisar analisar"): ficha A4 em
+// janela nova (Imprimir ou Salvar como PDF). Sem CPF, endereço, telefone nem e-mail; valores e formas de pagamento só
+// quando quem imprime é o Dono (a rpc já não manda para os outros).
+function imprimirPerfil(c, P, d, res, contatos) {
+  const w = window.open("", "_blank"); if (!w) return msg("err", "O navegador bloqueou a janela de impressão.");
+  const cx = (rot, val, est = "") => `<div class="cx" style="${est}"><small>${rot}</small><div>${val || "—"}</div></div>`;
+  const rk = (l, tot) => l.length ? l.slice(0, 8).map(([x, q]) => `${esc(x)} <span class="m">${n(q)}${tot ? ` · ${Math.round(100 * q / tot)}%` : ""}</span>`).join("; ") : "—";
+  const pecasTxt = l => (l || []).map(p => [p.referencia, p.descricao, p.cor, p.tamanho].filter(Boolean).map(esc).join(" ")).join("; ");
+  const nv = typeof niver === "function" ? niver(c) : "";
+  const SIT = { aberta: "em aberto", concluida: "concluída" };
+  const ct = (contatos || []).slice(0, 15);
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Ficha da cliente — ${esc(c.nome)} — Linum</title>
+    <style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:11.5px system-ui,sans-serif;margin:0;color:#111}
+    .lin{display:flex;margin-top:-1px}.cx{border:1px solid #444;padding:3px 6px;flex:1;margin-left:-1px;min-height:32px}.cx:first-child{margin-left:0}
+    .cx small{display:block;font-size:9px;text-transform:uppercase;color:#555;letter-spacing:.3px}
+    .tit{font-size:10px;font-weight:700;text-transform:uppercase;margin:10px 0 2px;page-break-after:avoid}
+    .cab{display:flex;border:1px solid #444}.cab .emp{flex:2;padding:8px 10px}.cab .emp b{font-size:22px;letter-spacing:2px}.cab .doc{flex:1.4;border-left:1px solid #444;padding:8px 10px;text-align:center}
+    .cab .doc b{font-size:15px;display:block}.aviso{font-size:10px;color:#555}.m{color:#555}
+    ul{margin:2px 0;padding-left:18px;line-height:1.5}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #444;padding:3px 5px;vertical-align:top}th{font-size:9px;text-transform:uppercase;color:#333;text-align:left;font-weight:600}
+    tr{page-break-inside:avoid}.n{text-align:right;white-space:nowrap}</style></head><body>
+    <div class="cab"><div class="emp"><b>LINUM</b><div>Roupas de Linho</div></div>
+      <div class="doc"><span class="aviso">FICHA DA CLIENTE</span><b>${esc(c.nome)}</b><span class="aviso">Perfil de compras para análise · uso interno da Linum</span></div></div>
+    <div class="lin">${cx("Situação", c.situacao === "possivel" ? "possível cliente (ainda não comprou)" : "cliente")}${cx("Aniversário", esc(nv))}${cx("Como conheceu", esc(c.origem || ""))}${cx("Quem acompanha", esc(c.responsavel_nome || ""))}</div>
+    ${c.interesses || c.observacoes ? `<div class="lin">${c.interesses ? cx("Interesses", esc(c.interesses), "flex:2") : ""}${c.observacoes ? cx("Observações", esc(c.observacoes), "flex:3") : ""}</div>` : ""}
+    ${res.length ? `<div class="tit">Resumo</div><div class="cx"><ul>${res.map(x => `<li>${x.replace(/<b style="[^"]*">/g, "<b>")}</li>`).join("")}</ul></div>` : ""}
+    ${P.compras ? `<div class="tit">Números</div>
+    <div class="lin">${cx("Compras", `<b>${n(P.compras)}</b>${P.pri ? ` · desde ${dataBR(P.pri)}` : ""}`)}${cx("Peças", `<b>${n(P.pecas)}</b> · ${P.porCompra.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} por compra`)}
+      ${cx("Última compra", P.ult ? `${dataBR(P.ult)} (${P.desde === 0 ? "hoje" : `há ${n(P.desde)} dia(s)`})` : "")}${cx("Volta a cada", P.media ? `~${n(P.media)} dias · ${P.atraso > 0 ? `${n(P.atraso)} dia(s) além do costume` : `prevista ${dataBR(P.prevista)}`}` : "precisa de 2 compras")}
+      ${P.dono ? cx("Total comprado", `<b>${brl(P.total)}</b> · ticket médio ${brl(P.ticket)}`) : ""}</div>
+    <div class="tit">Preferências</div>
+    <table><tbody>
+      <tr><th style="width:24%">Tamanhos</th><td>${rk(P.tamanhos, P.pecas)}</td></tr>
+      <tr><th>Cores</th><td>${rk(P.cores, P.pecas)}</td></tr>
+      <tr><th>Tipos de peça</th><td>${rk(P.tipos, P.pecas)}</td></tr>
+      <tr><th>Tecidos</th><td>${rk(P.tecidos, P.pecas)}</td></tr>
+      ${P.especiais.length ? `<tr><th>Peças especiais</th><td>${rk(P.especiais)}</td></tr>` : ""}
+      <tr><th>Peças com desconto/promoção</th><td>${P.promoPct}%</td></tr>
+      <tr><th>Lojas</th><td>${rk(P.lojas, P.compras)}</td></tr>
+      <tr><th>Quem atendeu</th><td>${rk(P.vendedoras, P.compras)}</td></tr>
+      <tr><th>Dia da semana</th><td>${rk(P.dias, P.compras)}</td></tr>
+      <tr><th>Horário</th><td>${rk(P.periodos, P.compras)}</td></tr>
+      ${P.dono && P.formas.length ? `<tr><th>Como paga</th><td>${rk(P.formas.map(([f, q]) => [FORMAS[f] || f, q]))}</td></tr>` : ""}
+    </tbody></table>
+    <div class="tit">O que já comprou</div>
+    <table><thead><tr><th>Data</th><th>Nº</th><th>Peças</th><th>Loja</th><th>Atendeu</th>${P.dono ? '<th class="n">Valor</th>' : ""}</tr></thead><tbody>
+      ${d.compras.map(v => `<tr><td style="white-space:nowrap">${dataBR(v.data)}</td><td>${v.id}</td>
+        <td>${(v.itens || []).map(i => `${esc(i.referencia || "")} ${esc(i.descricao || "")} · <b>${esc(i.cor || "")} ${esc(i.tamanho || "")}</b>${i.edicao ? ` ★ ${esc(i.edicao)}` : ""}${Number(i.quantidade) > 1 ? ` · ${n(i.quantidade)} un.` : ""}${i.promocao ? " · promoção" : ""}`).join("<br>")}</td>
+        <td>${esc(v.loja || "—")}</td><td>${esc(v.vendedora || "—")}</td>${P.dono ? `<td class="n">${brl(v.valor)}</td>` : ""}</tr>`).join("")}
+    </tbody></table>` : ""}
+    ${P.devolvidas.length ? `<div class="tit">Peças trocadas ou devolvidas</div><table><thead><tr><th>Data</th><th>Peça</th><th class="n">Qtd</th></tr></thead><tbody>
+      ${P.devolvidas.map(x => `<tr><td>${dataBR(x.data)}</td><td>${esc(x.referencia || "")} ${esc(x.descricao || "")} · ${esc(x.cor || "")} ${esc(x.tamanho || "")}</td><td class="n">${n(x.quantidade || 1)}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${P.malinhas.length ? `<div class="tit">Malinhas e reservas</div><table><thead><tr><th>Data</th><th>Tipo</th><th>Situação</th><th class="n">Levou</th><th class="n">Comprou</th><th class="n">Devolveu</th></tr></thead><tbody>
+      ${P.malinhas.map(x => `<tr><td>${x.em ? dataBR(String(x.em).slice(0, 10)) : "—"}</td><td>${x.tipo === "reserva" ? "Reserva" : "Malinha"}</td><td>${esc(SIT[x.situacao] || x.situacao || "")}</td><td class="n">${n(x.levadas || 0)}</td><td class="n">${n(x.compradas || 0)}</td><td class="n">${n(x.devolvidas || 0)}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${P.ajustes.length ? `<div class="tit">Ajustes</div><table><thead><tr><th>Data</th><th>Peça</th><th>Serviço</th></tr></thead><tbody>
+      ${P.ajustes.map(a => `<tr><td>${a.em ? dataBR(String(a.em).slice(0, 10)) : "—"}</td><td>${esc(a.peca || "")}</td><td>${esc(a.servico || "")}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${P.visitas.length ? `<div class="tit">Visitas sem compra</div><table><thead><tr><th>Data</th><th>Loja</th><th>Olhou</th><th>Anotação</th></tr></thead><tbody>
+      ${P.visitas.map(x => `<tr><td>${dataBR(x.data)}</td><td>${esc(x.loja || "")}</td><td>${pecasTxt(x.pecas)}</td><td>${esc(x.observacao || "")}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${ct.length ? `<div class="tit">Últimos contatos${contatos.length > ct.length ? ` (${ct.length} de ${n(contatos.length)})` : ""}</div><table><thead><tr><th>Quando</th><th>Quem</th><th>Como</th><th>Resultado</th><th>Anotação</th></tr></thead><tbody>
+      ${ct.map(x => `<tr><td style="white-space:nowrap">${quando(x.em)}</td><td>${esc(x.por_nome || "—")}</td><td>${x.venda_id ? "venda" : esc((typeof CANAIS !== "undefined" && CANAIS[x.canal]) || x.canal || "")}</td><td>${esc((typeof RESULTADOS !== "undefined" && RESULTADOS[x.resultado]) || x.resultado || "")}</td><td>${esc(x.texto || "")}</td></tr>`).join("")}</tbody></table>` : ""}
+    <div class="aviso" style="margin-top:10px">Emitida em ${quando(new Date().toISOString())} · Sistema Linum · sem CPF, endereço, telefone e e-mail da cliente${P.dono ? "" : " · sem valores"}</div>
+    </body></html>`);
+  w.document.close(); w.focus(); w.print();
 }

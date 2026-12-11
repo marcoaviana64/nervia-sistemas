@@ -2060,7 +2060,7 @@ async function fichaCliente(id) {
       <div style="white-space:pre-line;margin-top:2px">${esc(x.texto)}${valorVenda(x)}</div></div>`).join("") : '<div class="mut">Nenhum contato registrado ainda.</div>'}</div>
     <div class="acoes"><button type="button" class="bt" id="fcx">Fechar</button></div>`;
   $("fcx").onclick = () => $("dlg").close();
-  if (typeof perfilCliente === "function") perfilCliente(id, c, $("fcperfil"));   // 3.1: perfil (compras, tamanhos, cores, ritmo, sugestões)
+  if (typeof perfilCliente === "function") perfilCliente(id, c, $("fcperfil"), contatos);   // 3.1: perfil (compras, tamanhos, cores, ritmo, sugestões)
   if ($("fcext")) $("fcext").onclick = () => $("fcextrato").classList.toggle("oculto");
   if ($("fcvenda")) $("fcvenda").onclick = () => { $("dlg").close(); novaVenda({ cliente: c, usarCredito: true }); };
   if ($("fcajus")) $("fcajus").onclick = async () => {
