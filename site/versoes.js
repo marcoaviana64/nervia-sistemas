@@ -85,6 +85,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento: contas e licenças de cada unidade, mudanças entre exportações e licenças pagas sem uso."],
   ],
   "midia": [
+    ["2.10", "Troca entre vídeos de tamanhos diferentes sem listras na tela: em algumas TVs, ao passar de um vídeo para outro com outra resolução, a imagem virava listras coloridas; agora cada vídeo começa com o leitor de vídeo da TV zerado. Atualize pelo painel (\"atualizar app\"). (app da TV 1.14)"],
     ["2.9", "Quando o aparelho da TV trava ao tocar um vídeo, o app reinicia o player sozinho e volta a passar a playlist, em vez de marcar os vídeos como \"não toca\" e ficar na tela de espera. A TV em espera também para o vídeo e recomeça ao ligar. (app da TV 1.13)"],
     ["2.8", "A TV volta sozinha para o Mídia Indoor em poucos segundos quando é ligada pelo controle, e em até 3 minutos se alguém sair do app com a TV ligada, sem ninguém precisar abrir o app. Atualize pelo painel (\"atualizar app\"). (app da TV 1.12)"],
     ["2.7", "Atualização do app da TV pelo painel: a coluna Aparelho mostra quando a TV está com o app desatualizado, e a equipe Nervia pede a atualização de uma TV ou de todas. A TV baixa a versão nova sozinha e abre a tela de instalação; basta alguém no local apertar \"Instalar\" com o controle e o app volta a abrir sozinho. Vale a partir do app da TV 1.11 (as TVs com versão anterior são atualizadas à mão uma vez). (app da TV 1.11)"],

@@ -432,6 +432,10 @@ class MainActivity : Activity() {
     }
 
     private fun tocarVideo(item: Item, f: File) {
+        // 1.14: um player (e um decodificador) NOVO a cada vídeo. Reaproveitar o decodificador de um vídeo para o outro fazia
+        // a TV Linum 444 (tela 1280×720) mostrar listras roxas na troca entre vídeos de tamanhos diferentes (720×1280 → 1080×1920),
+        // sem nenhum erro do player; e é provável que o ERROR_CODE_TIMEOUT de 08/12/2026 viesse da mesma troca.
+        recriarPlayer()
         val p = player ?: ExoPlayer.Builder(this).build().also { novo ->
             player = novo
             playerView.player = novo
@@ -472,7 +476,7 @@ class MainActivity : Activity() {
         p.play()
     }
 
-    /** Joga fora o player travado; o próximo vídeo cria um novo. */
+    /** Joga fora o player (travado, ou o do vídeo anterior: 1.14); o próximo vídeo cria um novo. */
     private fun recriarPlayer() {
         val velho = player ?: return
         player = null
@@ -481,7 +485,7 @@ class MainActivity : Activity() {
     }
 
     private fun mostrarImagem(item: Item, f: File) {
-        player?.stop()
+        recriarPlayer()   // 1.14: libera o decodificador enquanto a imagem está na tela
         val bmp = decodificar(f)
         if (bmp == null) {
             falharamAoTocar[item.arquivo] = System.currentTimeMillis()
