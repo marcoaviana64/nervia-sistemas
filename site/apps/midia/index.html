@@ -192,7 +192,7 @@ async function carregar() {
   const [c, p, t] = await Promise.all([
     sb.from("mi_contas").select("*").eq("id", CONTA.id).single().then(checar),
     sb.from("mi_playlists").select("*").eq("conta_id", CONTA.id).order("raiz", { ascending: false }).order("nome").then(checar),
-    sb.from("mi_telas").select("id, conta_id, nome, playlist_id, rotacao, aparelho, vinculada_em, ultimo_sinal, versao_app, modelo, android, tocando, conteudo, espaco_livre_mb, baixando, erros, tela_largura, tela_altura, valida_ate, isenta, atualizar").eq("conta_id", CONTA.id).order("nome").then(checar)]);
+    sb.from("mi_telas").select("id, conta_id, nome, playlist_id, rotacao, video_compativel, aparelho, vinculada_em, ultimo_sinal, versao_app, modelo, android, tocando, conteudo, espaco_livre_mb, baixando, erros, tela_largura, tela_altura, valida_ate, isenta, atualizar").eq("conta_id", CONTA.id).order("nome").then(checar)]);
   CONTA = c; PLS = p; TELAS = t;
   MIDIAS = PLS.length ? checar(await sb.from("mi_midias").select("*").in("playlist_id", PLS.map(x => x.id)).order("posicao")) : [];
   if (!PLS.some(x => x.id === PLSEL)) PLSEL = (PLS[0] || {}).id || null;
@@ -241,7 +241,8 @@ function vTelas() {
         <td>${st}${t.ultimo_sinal ? `<div class="mut">sinal ${desde(t.ultimo_sinal)}</div>` : ""}</td>
         ${colCredito(t)}
         <td><select data-pl="${t.id}"><option value="">— nenhuma (tela de espera) —</option>${PLS.map(p => `<option value="${p.id}" ${p.id === t.playlist_id ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></td>
-        <td><select data-rot="${t.id}" title="Como a TV está instalada: o app gira a imagem para ficar certa">${POSICOES.map(([g, n]) => `<option value="${g}" ${g === (t.rotacao || 0) ? "selected" : ""}>${n}</option>`).join("")}</select></td>
+        <td><select data-rot="${t.id}" title="Como a TV está instalada: o app gira a imagem para ficar certa">${POSICOES.map(([g, n]) => `<option value="${g}" ${g === (t.rotacao || 0) ? "selected" : ""}>${n}</option>`).join("")}</select>
+          <label class="mut" style="display:block;margin-top:4px" title="Para TVs em que o vídeo começa certo e depois a imagem estraga (listras): o app desenha o vídeo de outro jeito. Precisa do app 1.14 ou mais novo."><input type="checkbox" data-vc="${t.id}" ${t.video_compativel ? "checked" : ""}> modo de vídeo compatível</label></td>
         <td class="esc-m">${esc(t.modelo || "—")}<div class="mut">${t.android ? "Android " + esc(t.android) : ""}${t.versao_app ? " · app " + esc(t.versao_app) : ""}${t.espaco_livre_mb != null ? ` · ${(t.espaco_livre_mb / 1024).toFixed(1).replace(".", ",")} GB livres` : ""}</div>${colApp(t)}</td>
         <td class="esc-m">${t.baixando && errosDownload(t).length ? tag(`não consegue baixar ${errosDownload(t).length} arquivo(s)`, "t-crit") : t.baixando ? tag(`baixando ${t.baixando} arquivo(s)`, "t-info") : t.ultimo_sinal ? tag("em dia", "t-ok") : ""}
           ${t.espaco_livre_mb != null && t.espaco_livre_mb * 1048576 < usado() + 524288000 ? tag(`pouco espaço: ${(t.espaco_livre_mb / 1024).toFixed(1).replace(".", ",")} GB livres`, "t-warn") : ""}
@@ -520,6 +521,11 @@ document.addEventListener("change", async e => {
       checar(await sb.rpc("mi_tela_girar", { p_tela: t.id, p_rotacao: g }));
       t.rotacao = g; render();
       msg("ok", `Posição de "${t.nome}" salva: ${POSICOES.find(x => x[0] === g)[1].toLowerCase()}. A TV gira a imagem em até 5 minutos.`);
+    } else if (s.dataset.vc) {
+      const t = TELAS.find(x => x.id === s.dataset.vc), lig = s.checked;
+      checar(await sb.rpc("mi_tela_video_compativel", { p_tela: t.id, p_ligado: lig }));
+      t.video_compativel = lig; render();
+      msg("ok", `Modo de vídeo compatível ${lig ? "ligado" : "desligado"} em "${t.nome}". A TV muda em até 5 minutos${t.versao_app && verCmp(t.versao_app, "1.14") < 0 ? " (depois de atualizar o app para a 1.14)" : ""}.`);
     } else if (s.dataset.tempo) {
       const v = s.value.trim() === "" ? null : parseInt(s.value, 10);
       checar(await sb.rpc("mi_midia_tempo", { p_midia: s.dataset.tempo, p_tempo: v }));

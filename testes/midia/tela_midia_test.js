@@ -94,6 +94,7 @@ const FALSO = `(() => {
       db.log.push('vincular'); return ok(id);
     },
     mi_tela_salvar(p) { const t = db.mi_telas.find(x => x.id === p.p_tela); if (!t || !pode(t.conta_id)) return erro('TV não encontrada.'); t.nome = p.p_nome; t.playlist_id = p.p_playlist; db.log.push('tela'); return ok(null); },
+    mi_tela_video_compativel(p) { const t = db.mi_telas.find(x => x.id === p.p_tela); if (!t || !pode(t.conta_id)) return erro('TV não encontrada.'); t.video_compativel = p.p_ligado; return ok(null); },
     mi_tela_girar(p) { const t = db.mi_telas.find(x => x.id === p.p_tela); if (!t || !pode(t.conta_id)) return erro('TV não encontrada.'); t.rotacao = p.p_rotacao; return ok(null); },
     mi_desvincular(p) { const t = db.mi_telas.find(x => x.id === p.p_tela); if (!t || !pode(t.conta_id)) return erro('TV não encontrada.'); db.mi_telas = db.mi_telas.filter(x => x !== t); return ok(null); },
     mi_creditos_adicionar(p) {
@@ -245,6 +246,11 @@ const db = pg => pg.evaluate(() => window.__db);
     await pg.waitForTimeout(200);
     ok((await db(pg)).mi_telas.find(t => t.id === 't1').rotacao === 90 && (await pg.locator('#msg').innerText()).includes('em pé'), 'posição da TV (em pé) grava pela rpc');
     ok(!(await pg.locator('tr', { has: pg.locator('select[data-rot=t1]') }).innerText()).includes('pouco espaço'), 'sem aviso de espaço na TV com espaço sobrando');
+    // modo de vídeo compatível (2.10)
+    ok(!(await pg.isChecked('input[data-vc=t1]')), 'modo de vídeo compatível começa desligado');
+    await pg.check('input[data-vc=t1]'); await pg.waitForTimeout(200);
+    ok((await db(pg)).mi_telas.find(t => t.id === 't1').video_compativel === true && (await pg.locator('#msg').innerText()).includes('compatível ligado'), 'modo de vídeo compatível grava pela rpc');
+    ok(await pg.isChecked('input[data-vc=t1]'), 'modo de vídeo compatível continua marcado depois de redesenhar');
     const linhaT1 = await pg.locator('tr', { has: pg.locator('select[data-rot=t1]') }).innerText();
     ok(linhaT1.includes('Formato ideal: em pé 9:16') && linhaT1.includes('vídeo 1080×1920') && linhaT1.includes('até 2160×3840'),
       'formato ideal: TV 4K em pé → vídeo 1080×1920, foto até 2160×3840');

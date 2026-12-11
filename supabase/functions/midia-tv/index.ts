@@ -62,8 +62,8 @@ Deno.serve(async (req) => {
       case "playlist": {
         const telaId = ok(await sb.rpc("mi_tv_tela", { p_token: String(c.token ?? "") })) as string | null;
         if (!telaId) return resp({ ok: false, situacao: "desvinculada" }, 401);
-        const tela = ok(await sb.from("mi_telas").select("nome, conta_id, playlist_id, rotacao, versao_app, atualizar").eq("id", telaId).single()) as
-          { nome: string; conta_id: string; playlist_id: string | null; rotacao: number; versao_app: string;
+        const tela = ok(await sb.from("mi_telas").select("nome, conta_id, playlist_id, rotacao, video_compativel, versao_app, atualizar").eq("id", telaId).single()) as
+          { nome: string; conta_id: string; playlist_id: string | null; rotacao: number; video_compativel: boolean; versao_app: string;
             atualizar: { codigo: number; nome: string; sha256: string } | null };
         let atualizar: Record<string, unknown> | null = null;
         if (tela.atualizar) {
@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
         }
         return resp({
           ok: true, situacao: "ok", tela: tela.nome, playlist, conta_ativa: conta.ativo, itens,
-          rotacao: tela.rotacao ?? 0, pausada: lib.pausada, liberada_ate: lib.liberada_ate, atualizar,
+          rotacao: tela.rotacao ?? 0, video_compativel: tela.video_compativel === true, pausada: lib.pausada, liberada_ate: lib.liberada_ate, atualizar,
           conteudo: await versaoConteudo(itens), chave_api: CHAVE,
           intervalo_playlist_s: lib.pausada ? INTERVALO_PAUSADA_S : itens.length ? INTERVALO_PLAYLIST_S : INTERVALO_SEM_CONTEUDO_S,
           intervalo_sinal_s: INTERVALO_SINAL_S,

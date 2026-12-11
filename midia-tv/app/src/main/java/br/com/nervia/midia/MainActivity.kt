@@ -24,7 +24,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
+import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
+import androidx.media3.effect.ScaleAndRotateTransformation
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -61,7 +63,10 @@ class MainActivity : Activity() {
     private lateinit var raiz: FrameLayout
     private lateinit var palco: FrameLayout       // tudo o que aparece; gira quando a TV está em pé
     private var rotacao = 0
-    private lateinit var playerView: PlayerView
+    private lateinit var playerView: PlayerView      // o que está em uso: pvTextura ou pvSuperficie
+    private lateinit var pvTextura: PlayerView       // normal: TextureView dentro do palco (gira com ele)
+    private lateinit var pvSuperficie: PlayerView    // modo compatível (1.14): SurfaceView fora do palco, o player gira o vídeo
+    private var videoCompativel = false
     private lateinit var imagem: ImageView
     private lateinit var painel: LinearLayout     // código / espera
     private lateinit var titulo: TextView
@@ -162,8 +167,11 @@ class MainActivity : Activity() {
     @OptIn(UnstableApi::class)
     private fun montarTela() {
         raiz = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        palco = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        playerView = layoutInflater.inflate(R.layout.player, palco, false) as PlayerView
+        palco = FrameLayout(this)   // sem fundo (a raiz é preta): no modo compatível o vídeo fica embaixo do palco
+        pvTextura = layoutInflater.inflate(R.layout.player, palco, false) as PlayerView
+        pvSuperficie = layoutInflater.inflate(R.layout.player_superficie, raiz, false) as PlayerView
+        videoCompativel = prefs.getBoolean("video_compativel", false)
+        playerView = if (videoCompativel) pvSuperficie else pvTextura
         imagem = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.BLACK); visibility = View.GONE }
         titulo = texto(18f, Color.rgb(154, 170, 176)).apply { text = "NERVIA • Mídia Indoor • app ${BuildConfig.VERSION_NAME}" }
         grande = texto(64f, Color.rgb(95, 211, 211), negrito = true).apply { letterSpacing = 0.3f }
@@ -176,11 +184,12 @@ class MainActivity : Activity() {
                 addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(m * 3, m, m * 3, m) })
             }
         }
-        palco.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        palco.addView(pvTextura, FrameLayout.LayoutParams(-1, -1))
         palco.addView(imagem, FrameLayout.LayoutParams(-1, -1))
         palco.addView(painel, FrameLayout.LayoutParams(-1, -1))
         vitrine = Vitrine(this, handler)
         palco.addView(vitrine.view, FrameLayout.LayoutParams(-1, -1))
+        raiz.addView(pvSuperficie, FrameLayout.LayoutParams(-1, -1))   // embaixo do palco (o palco fica vazio enquanto o vídeo toca)
         raiz.addView(palco, FrameLayout.LayoutParams(-1, -1))
         raiz.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob -> if (r - l != or_ - ol || b - t != ob - ot) raiz.post { aplicarRotacao(rotacao) } }
         setContentView(raiz)
@@ -190,6 +199,7 @@ class MainActivity : Activity() {
 
     /** Gira o palco (vídeo, imagem e telas do app) para a TV montada em pé ou de cabeça para baixo. */
     private fun aplicarRotacao(graus: Int) {
+        if (graus != rotacao && videoCompativel) recriarPlayer()   // o giro do modo compatível vai no player: o próximo vídeo já sai certo
         rotacao = graus
         val w = raiz.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
         val h = raiz.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
@@ -314,6 +324,7 @@ class MainActivity : Activity() {
                     val sit = atualizador.tratar(p.atualizar, System.currentTimeMillis()) { i -> handler.post { runCatching { startActivity(i) } } }
                     if (sit == null) erros.remove(Atualizador.CHAVE) else erros[Atualizador.CHAVE] = sit
                 }
+                if (p.videoCompativel != videoCompativel) trocarModoVideo(p.videoCompativel)
                 if (p.rotacao != rotacao) { prefs.edit { putInt("rotacao", p.rotacao) }; aplicarRotacao(p.rotacao) }
                 prefs.edit { putString("playlist", playlistJson(p)) }
                 if (p.pausada) {
@@ -431,9 +442,15 @@ class MainActivity : Activity() {
         if (item.tipo == "video") tocarVideo(item, f) else mostrarImagem(item, f)
     }
 
+    @OptIn(UnstableApi::class)
     private fun tocarVideo(item: Item, f: File) {
         val p = player ?: ExoPlayer.Builder(this).build().also { novo ->
             player = novo
+            if (videoCompativel && rotacao != 0) {
+                // o player gira o vídeo (sentido anti-horário no Media3; a rotacao é no horário)
+                runCatching { novo.setVideoEffects(listOf<Effect>(ScaleAndRotateTransformation.Builder().setRotationDegrees(((360 - rotacao) % 360).toFloat()).build())) }
+                    .onFailure { Log.w(TAG, "efeito de giro: ${it.message}") }
+            }
             playerView.player = novo
             novo.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
@@ -470,6 +487,16 @@ class MainActivity : Activity() {
         p.repeatMode = Player.REPEAT_MODE_OFF
         p.prepare()
         p.play()
+    }
+
+    /** Liga/desliga o modo compatível (painel): troca a área do vídeo e recomeça o item atual nela. */
+    private fun trocarModoVideo(ligado: Boolean) {
+        prefs.edit { putBoolean("video_compativel", ligado) }
+        recriarPlayer()
+        playerView.visibility = View.GONE
+        videoCompativel = ligado
+        playerView = if (ligado) pvSuperficie else pvTextura
+        if (atual?.tipo == "video") { exibicoes.fechar(); atual = null; tocarProximo() }
     }
 
     /** Joga fora o player travado; o próximo vídeo cria um novo. */
