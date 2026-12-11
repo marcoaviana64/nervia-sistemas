@@ -124,6 +124,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.3", "Linum no celular: página feita para o celular das vendedoras (Android e iPhone, instala como app na tela inicial) para buscar peças pelo nome, referência ou código de barras com a câmera, ver cores, tamanhos e lojas, e abrir a ficha da cliente com o perfil, WhatsApp e registro de contato."],
     ["3.2", "Clientes: o perfil da cliente pode ser impresso ou salvo em PDF (botão Imprimir / PDF), para enviar a quem for analisar — sem CPF, endereço, telefone e e-mail; valores só quando a Dona imprime."],
     ["3.1", "Clientes: a ficha ganhou o perfil da cliente — tamanho que veste, cores e peças que mais leva, de quanto em quanto tempo volta, trocas, ajustes, malinhas, sugestões do estoque nos tamanhos dela e tudo o que ela já comprou (valores só para a Dona)."],
     ["3.0", "Nota fiscal: venda que já tem nota válida não oferece mais emitir outra (nem de teste); para emitir outra, cancele a nota antes."],

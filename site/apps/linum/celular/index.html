@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0b2545">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Linum">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="icon" type="image/png" href="icone-192.png">
+<title>Linum no celular</title>
+<script src="/config.js"></script>
+<script src="/versoes.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+<script src="../perfil.js"></script>
+<script src="../videos.js"></script>
+<style>
+/* Sistema Linum no celular (versão 3.3, pedido do Marco em 11/12/2026): página feita para o celular das vendedoras,
+   instalável no Android (Chrome → Instalar app) e no iPhone (Safari → Adicionar à Tela de Início). Fase 1 = consulta:
+   buscar peça (nome, referência ou código de barras pela câmera), ver cores/tamanhos/lojas e a ficha da cliente.
+   Mesmo login, mesmo banco e mesmas regras do Sistema Linum (horário de trabalho, sem custo para quem vende).
+   A venda pelo celular é a fase 2. */
+:root{--bg:#f3f6f8;--surface:#fff;--surface-2:#eaf1f4;--border:#dde6ec;--ink:#0f1b2d;--ink-soft:#4f5f73;--ink-faint:#6b7a8c;
+  --accent:#107e99;--accent-soft:#e3f3f7;--primary:#0b2545;--ok:#1d7f46;--ok-bg:#e6f4ec;--crit:#b3261e;--crit-bg:#fbeaea;
+  --info:#2568a8;--info-bg:#e7f1fa;color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+.oculto{display:none!important}
+.mut{color:var(--ink-soft)}
+.topo{position:sticky;top:0;z-index:5;background:var(--primary);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 12px}
+.topo .l1{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.marca{font-weight:800;letter-spacing:.14em;font-size:17px}
+.chip{font-size:12px;background:var(--accent);color:#fff;padding:4px 10px;border-radius:99px;border:0}
+.btop{background:transparent;border:1px solid #5b7290;color:#fff;border-radius:10px;padding:6px 10px;font-size:13px}
+.busca{display:flex;gap:8px;margin-top:10px}
+.busca label{flex:1;display:flex;align-items:center;gap:8px;background:#fff;border-radius:12px;padding:0 12px;height:46px;color:var(--ink)}
+.busca input{border:0;outline:0;width:100%;height:100%;background:transparent;font-size:16px}
+.bscan{width:46px;height:46px;border-radius:12px;border:0;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.filtros{display:flex;gap:6px;margin-top:10px;overflow-x:auto;padding-bottom:2px}
+.filtros button{flex:none;font-size:13px;border:1px solid #5b7290;background:transparent;color:#fff;padding:6px 12px;border-radius:99px}
+.filtros button.on{background:#fff;color:var(--primary);border-color:#fff;font-weight:600}
+main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px}
+.res{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px;margin-bottom:10px}
+.res b{font-size:15px}.res .inf{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.qt{font-weight:600}.qt.tem{color:var(--ok)}.qt.zero{color:var(--crit)}
+.seta{color:var(--ink-faint);font-size:20px}
+.dica{color:var(--ink-soft);text-align:center;padding:28px 16px}
+h2{font-size:19px;margin:0 0 2px}h3{font-size:16px;margin:0 0 6px}
+.voltar{background:none;border:0;color:var(--accent);font-weight:600;padding:4px 0;margin-bottom:6px;font-size:15px}
+.linha{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+.linha .lj{min-width:74px;font-size:13px;color:var(--ink-soft)}
+.tz{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;height:44px;border-radius:10px;font-size:13px;font-weight:700;line-height:1.1;padding:0 6px}
+.tz small{font-weight:500;font-size:11px}
+.tz.tem{background:var(--ok-bg);color:var(--ok)}.tz.zero{background:var(--crit-bg);color:var(--crit)}
+.tz.fora{background:var(--info-bg);color:var(--info);outline:1px dashed var(--info)}
+.aviso{font-size:13px;color:var(--info);margin-top:6px}
+.bt{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;border-radius:12px;border:1px solid var(--border);background:var(--surface);font-weight:600;text-decoration:none;color:var(--ink);margin-top:8px}
+.bt.pri{background:var(--primary);color:#fff;border-color:var(--primary)}.bt.ac{border-color:var(--accent);color:var(--accent)}.bt.wa{background:var(--ok);color:#fff;border-color:var(--ok)}
+.duas{display:flex;gap:8px}.duas .bt{flex:1}
+.msg{border-radius:12px;padding:10px 12px;margin-bottom:10px}.msg.err{background:var(--crit-bg);color:var(--crit)}.msg.ok{background:var(--ok-bg);color:var(--ok)}
+.campo{display:flex;flex-direction:column;gap:4px;margin-top:10px}
+.campo input,.campo select,.campo textarea{border:1px solid var(--border);border-radius:10px;padding:10px;background:#fff;font-size:16px;width:100%}
+.pilulas{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.pilula{border:1px solid var(--border);background:#fff;border-radius:99px;padding:6px 12px;font-size:13px}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--border);display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+.nav button,.nav a{flex:1;background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--ink-soft);padding:6px 0;text-decoration:none}
+.nav .on{color:var(--accent);font-weight:700}
+.tag{display:inline-block;font-size:12px;border-radius:99px;padding:2px 8px;background:var(--surface-2);color:var(--ink-soft)}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.fora{background:var(--crit-bg);color:var(--crit)}
+.ct{border-top:1px solid var(--border);padding:8px 0;font-size:14px}.ct:first-child{border-top:0}
+.login{max-width:420px;margin:0 auto;padding:40px 18px}
+.login .marca{color:var(--primary);font-size:26px;text-align:center;margin-bottom:4px}
+/* perfil da cliente (perfil.js) */
+.vlin{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;border-top:1px solid var(--border);padding:8px 0}
+.vlin .acs{display:flex;gap:6px;flex-wrap:wrap}
+.lnk{background:none;border:0;color:var(--accent);font-weight:600;padding:0;text-decoration:none}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+.kpi{background:var(--surface-2);border-radius:10px;padding:8px}.kpi small{display:block;color:var(--ink-soft);font-size:12px}.kpi b{font-size:17px;display:block}.kpi span{font-size:12px;color:var(--ink-soft)}
+.grade2{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:8px}
+.tw{overflow-x:auto}.tw table{border-collapse:collapse;width:100%;font-size:13px}.tw th,.tw td{border-top:1px solid var(--border);padding:6px 4px;text-align:left;vertical-align:top}
+.tw .num{text-align:right}
+/* vídeos para mostrar à cliente (videos.js) */
+dialog{border:0;border-radius:16px;padding:14px;width:96vw;max-width:96vw}
+dialog::backdrop{background:rgba(11,37,69,.55)}
+dialog.vitrine:fullscreen{width:100vw;height:100vh;max-height:none;border-radius:0}
+.vtopo{display:flex;justify-content:space-between;align-items:center;gap:10px}.vtopo h3{margin:0;font-size:18px}
+.vtopo .acs{display:flex;gap:6px}.vtopo .bt{width:auto;padding:0 12px;margin:0;min-height:40px}
+.vcorpo{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.vplayer{aspect-ratio:9/12;max-height:58vh;background:#111;border-radius:10px;overflow:hidden;display:flex}
+dialog.vitrine:fullscreen .vplayer{max-height:none;aspect-ratio:auto;height:calc(100vh - 220px)}
+.vplayer iframe{width:100%;height:100%;border:0}.vvazio{margin:auto;color:#ddd;padding:20px;text-align:center}
+.vlista{display:flex;flex-wrap:wrap;gap:6px}
+.vlista button{text-align:left;border:1px solid var(--border);background:#fff;border-radius:8px;padding:9px 10px}
+.vlista button.on{border-color:var(--accent);background:var(--accent);color:#fff}
+.vinfo{margin-top:12px}.vpreco{font-size:22px;font-weight:700}.vpreco span{font-size:15px;font-weight:400;color:var(--ink-soft)}
+.vlin2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}.vlin2 b{min-width:72px}
+.vtam{border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-weight:600}
+.vlin2 .pilula.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+/* leitor de código de barras */
+.scan{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column}
+.scan video{flex:1;width:100%;object-fit:cover;min-height:0}
+.scan .mira{position:absolute;left:10%;right:10%;top:38%;height:22%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none}
+.scan .pe{background:#000;color:#fff;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+.scan .pe .bt{margin:0}
+</style>
+</head>
+<body>
+<div id="vLogin" class="login oculto">
+  <div class="marca">LINUM</div>
+  <p class="mut" style="text-align:center;margin-top:0">Estoque e clientes no celular</p>
+  <form id="fLogin" class="card">
+    <div class="campo"><label for="lEmail">E-mail</label><input id="lEmail" type="email" autocomplete="username" required></div>
+    <div class="campo"><label for="lSenha">Senha</label><input id="lSenha" type="password" autocomplete="current-password" required></div>
+    <div id="lErr"></div>
+    <button class="bt pri" type="submit" id="lOk">Entrar</button>
+    <a class="bt" href="/cliente/">Esqueci minha senha</a>
+  </form>
+  <p class="mut" style="font-size:13px;text-align:center">Mesmo e-mail e senha do Sistema Linum.</p>
+</div>
+
+<div id="vAviso" class="login oculto"><div class="marca">LINUM</div><div id="avisoTxt" class="card"></div>
+  <button class="bt" type="button" id="avTentar">Tentar de novo</button><button class="bt" type="button" id="avSair">Sair</button></div>
+
+<div id="vApp" class="oculto">
+  <header class="topo">
+    <div class="l1"><span class="marca">LINUM</span>
+      <span style="display:flex;gap:6px;align-items:center"><span class="chip" id="quem"></span><button class="btop" type="button" id="bMenu" aria-label="Menu">☰</button></span></div>
+    <div id="topoBusca">
+      <div class="busca">
+        <label><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f5f73" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <input id="q" type="search" placeholder="Peça: nome ou referência" aria-label="Buscar peça" autocomplete="off" enterkeyhint="search"></label>
+        <button class="bscan" type="button" id="bScan" aria-label="Ler código de barras"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 8v8M11 8v8M14 8v8M17 8v8"/></svg></button>
+      </div>
+      <div class="filtros" id="filtros"></div>
+    </div>
+    <div id="topoCli" class="oculto">
+      <div class="busca"><label><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f5f73" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+        <input id="qc" type="search" placeholder="Cliente: nome ou telefone" aria-label="Buscar cliente" autocomplete="off"></label></div>
+    </div>
+  </header>
+  <main id="tela"></main>
+  <nav class="nav">
+    <button type="button" data-ir="buscar" id="nBuscar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Estoque</button>
+    <button type="button" data-ir="clientes" id="nClientes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Clientes</button>
+    <a href="/apps/linum/" id="nSistema"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/></svg>Vender</a>
+  </nav>
+</div>
+<dialog id="dlg"><form method="dialog" id="dlgf"></form></dialog>
+<div id="scan" class="scan oculto"><video id="scanV" playsinline muted></video><div class="mira"></div>
+  <div class="pe"><div id="scanTxt">Aponte a câmera para o código de barras da etiqueta.</div><button class="bt" type="button" id="scanX">Cancelar</button></div></div>
+
+<script>
+const CFG = window.NERVIA_CONFIG || {};
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const checar = r => { if (r.error) throw new Error(r.error.message); return r.data; };
+const TZ = "America/Sao_Paulo";
+const hoje = () => new Date().toLocaleDateString("en-CA", { timeZone: TZ });
+const dataBR = v => v ? String(v).slice(0, 10).split("-").reverse().join("/") : "—";
+const brl = v => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const n = v => Number(v || 0).toLocaleString("pt-BR");
+const chave = (v, l) => v + ":" + l;
+const semAc = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const soDig = t => String(t || "").replace(/\D/g, "");
+const somaDias = (d, k) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const fone = t => { const d = soDig(t); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d; };
+const niver = c => c.aniversario_dia ? `${String(c.aniversario_dia).padStart(2, "0")}/${MESES[c.aniversario_mes - 1]}` : "";
+const FORMAS = { credito: "Cartão de crédito", debito: "Débito", pix: "Pix", dinheiro: "Dinheiro", cheque: "Cheque", outro: "Outro", credito_loja: "Crédito da cliente" };
+const CANAIS = { whatsapp: "WhatsApp", ligacao: "Ligação", instagram: "Instagram", loja: "Na loja", email: "E-mail", outro: "Outro" };
+const RESULTADOS = { sem_resposta: "Não respondeu", conversou: "Conversou", vai_a_loja: "Vai à loja", veio_a_loja: "Veio à loja", comprou: "Comprou", sem_interesse: "Sem interesse agora", outro: "Outro" };
+const quando = v => v ? new Date(v).toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+const ORDEM_TAM = ["PP", "P", "M", "G", "GG", "G1", "G2", "G3", "XG", "XGG", "U", "UNICO", "ÚNICO"];
+function ordemTam(a, b) {
+  const ia = ORDEM_TAM.indexOf(String(a).trim().toUpperCase()), ib = ORDEM_TAM.indexOf(String(b).trim().toUpperCase());
+  if (ia !== -1 || ib !== -1) return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  return String(a).localeCompare(String(b), "pt-BR", { numeric: true });
+}
+async function todas(q) { const l = []; for (let i = 0; ; i += 1000) { const p = checar(await q().range(i, i + 999)) || []; l.push(...p); if (p.length < 1000) break; } return l; }
+function msg(tipo, texto) { const m = document.createElement("div"); m.className = "msg " + tipo; m.textContent = texto; $("tela").prepend(m); m.scrollIntoView({ block: "nearest" }); if (tipo === "ok") setTimeout(() => m.remove(), 4000); }
+
+// ------------------------------------------------ estado (o mesmo que o Sistema Linum lê, pelas mesmas rpcs)
+let EU = null, ADMIN = false, PAPEL = null, LOJAS = [], PRODUTOS = [], MINHA_LOJA = null, QTD = new Map(), CLIENTES = null;
+let BENEF_EST = new Map(), COND_EST = new Map(), ULTIMA = 0;
+let MEU_NOME = "";
+let SO_ESTOQUE = true, LOJA_FILTRO = "";
+const qtd = (v, l) => QTD.get(chave(v, l)) || 0;
+const loja = id => LOJAS.find(l => l.id === id) || { nome: "?" };
+const precoVar = (p, v) => v.preco_venda != null ? v.preco_venda : p.preco_venda;
+
+async function iniciar() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return mostrar("vLogin");
+  EU = session.user.id;
+  try {
+    const p = checar(await sb.from("perfis").select("admin").eq("user_id", EU).maybeSingle());
+    ADMIN = !!(p && p.admin);
+    if (!ADMIN && !(await horarioOk())) return;
+    await carregar();
+    $("quem").textContent = MINHA_LOJA ? loja(MINHA_LOJA).nome : ADMIN ? "Equipe Nervia" : PAPEL === "dono" ? "Dono" : "Linum";
+    mostrar("vApp"); filtros(); rota();
+  } catch (e) { aviso(/não tem acesso/.test(e.message) ? e.message : "Não foi possível carregar: " + e.message); }
+}
+function mostrar(id) { ["vLogin", "vAviso", "vApp"].forEach(x => $(x).classList.toggle("oculto", x !== id)); }
+function aviso(html) { $("avisoTxt").innerHTML = html; mostrar("vAviso"); }
+async function horarioOk() {
+  const h = checar(await sb.rpc("lin_meu_horario")) || {};
+  if (h.liberado || h.sem_papel) return true;
+  aviso("<b>Fora do seu horário de trabalho.</b><br>O Sistema Linum só abre no seu horário (15 minutos antes e depois). Precisa usar agora? Peça ao Dono uma liberação extra.");
+  return false;
+}
+async function carregar() {
+  ULTIMA = Date.now();
+  const d = checar(await sb.rpc("lin_estoque_ler"));
+  PAPEL = d.papel; LOJAS = d.lojas || []; PRODUTOS = d.produtos || []; MINHA_LOJA = d.minha_loja || null;
+  QTD = new Map((d.estoque || []).map(([v, l, q]) => [chave(v, l), q]));
+  const [bf, cd] = await Promise.all([sb.rpc("lin_benef_no_estoque"), sb.rpc("lin_cond_no_estoque")]);
+  BENEF_EST = new Map((bf.error ? [] : bf.data || []).map(x => [chave(x.variante_id, x.loja_id), x]));
+  COND_EST = new Map((cd.error ? [] : cd.data || []).map(x => [chave(x.variante_id, x.loja_id), x]));
+  await carregarVideos().catch(() => {});
+  if (!MEU_NOME) { const vd = await sb.rpc("lin_vendedoras"); MEU_NOME = ((vd.error ? [] : vd.data || []).find(u => u.user_id === EU) || {}).nome || ""; }
+}
+// estoque sempre atual: ao voltar para o app (mais de 20 s depois) e a cada 3 min com a tela acesa
+async function atualizar() {
+  if (document.hidden || !PAPEL || Date.now() - ULTIMA < 20000) return;
+  try { if (!ADMIN && PAPEL !== "dono" && !(await horarioOk())) return; await carregar(); if (/^#(buscar|peca)/.test(location.hash || "#buscar") || !location.hash) rota(); } catch (e) { /* sem rede: tenta depois */ }
+}
+document.addEventListener("visibilitychange", atualizar);
+setInterval(atualizar, 180000);
+
+// ------------------------------------------------ navegação (o botão Voltar do celular funciona)
+function ir(h) { if (location.hash === h) rota(); else location.hash = h; }
+window.addEventListener("hashchange", rota);
+function rota() {
+  if ($("vApp").classList.contains("oculto")) return;
+  const [v, id] = (location.hash.slice(1) || "buscar").split("/");
+  const cli = v === "clientes" || v === "cliente";
+  $("topoBusca").classList.toggle("oculto", cli || v === "peca");
+  $("topoCli").classList.toggle("oculto", v !== "clientes");
+  $("nBuscar").classList.toggle("on", !cli); $("nClientes").classList.toggle("on", cli);
+  if (v === "peca") return telaPeca(decodeURIComponent(id || ""));
+  if (v === "clientes") return telaClientes();
+  if (v === "cliente") return telaCliente(decodeURIComponent(id || ""));
+  telaBuscar();
+}
+document.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => ir("#" + b.dataset.ir));
+
+// ------------------------------------------------ estoque: busca
+function filtros() {
+  const ops = [["est", "Só com estoque"], ...LOJAS.map(l => ["l:" + l.id, l.nome])];
+  $("filtros").innerHTML = ops.map(([k, t]) => `<button type="button" data-f="${esc(k)}" class="${(k === "est" ? SO_ESTOQUE : LOJA_FILTRO === k.slice(2)) ? "on" : ""}">${esc(t)}</button>`).join("");
+  $("filtros").querySelectorAll("[data-f]").forEach(b => b.onclick = () => {
+    const k = b.dataset.f; if (k === "est") SO_ESTOQUE = !SO_ESTOQUE; else LOJA_FILTRO = LOJA_FILTRO === k.slice(2) ? "" : k.slice(2);
+    filtros(); telaBuscar(); });
+}
+const lojasVer = () => LOJA_FILTRO ? LOJAS.filter(l => l.id === LOJA_FILTRO) : LOJAS;
+const totalPeca = (p, l) => (p.variantes || []).reduce((s, v) => s + Math.max(0, qtd(v.id, l)), 0);
+function achar(t) {
+  const q = semAc(t), dig = soDig(t);
+  if (!q) return [];
+  const palavras = q.split(" ");
+  return PRODUTOS.filter(p => {
+    if (dig.length >= 6 && (soDig(p.codigo_barras) === dig || (p.variantes || []).some(v => soDig(v.codigo_barras) === dig))) return true;
+    const alvo = semAc([p.referencia, p.descricao, p.categoria, p.tecido].join(" "));
+    return palavras.every(w => alvo.includes(w));
+  });
+}
+function telaBuscar() {
+  telaBuscar0();
+  if (AVISO) { msg("err", AVISO); AVISO = ""; }
+}
+function telaBuscar0() {
+  const t = $("q").value.trim();
+  if (t.length < 2) {
+    $("tela").innerHTML = `<div class="dica">Digite o nome ou a referência da peça<br>ou toque no <b>código de barras</b> para ler a etiqueta com a câmera.<br><br><span style="font-size:13px">${n(PRODUTOS.length)} peças no cadastro · Ipanema e Gávea</span></div>`;
+    return;
+  }
+  let l = achar(t);
+  if (SO_ESTOQUE) l = l.filter(p => lojasVer().some(lj => totalPeca(p, lj.id) > 0));
+  l.sort((a, b) => String(a.referencia).localeCompare(String(b.referencia), "pt-BR", { numeric: true }));
+  if (!l.length) { $("tela").innerHTML = `<div class="dica">Nenhuma peça encontrada${SO_ESTOQUE ? " com estoque" : ""} para “${esc(t)}”.${SO_ESTOQUE ? "<br>Toque em <b>Só com estoque</b> para ver também as zeradas." : ""}</div>`; return; }
+  const minha = MINHA_LOJA && lojasVer().some(x => x.id === MINHA_LOJA) ? MINHA_LOJA : null;
+  $("tela").innerHTML = `<div class="mut" style="font-size:13px;margin:0 4px 8px">${n(l.length)} peça(s)</div>` + l.slice(0, 80).map(p => {
+    const partes = lojasVer().map(lj => { const q = totalPeca(p, lj.id); return `<span class="qt ${q > 0 ? "tem" : "zero"}">${n(q)} ${lj.id === minha ? "aqui" : "na " + esc(lj.nome)}</span>`; });
+    if (minha) partes.sort((a, b) => (b.includes(" aqui") ? 1 : 0) - (a.includes(" aqui") ? 1 : 0));
+    return `<button type="button" class="res" data-p="${esc(p.id)}"><span class="inf"><b>${esc(p.referencia)} ${esc(p.descricao)}</b>
+      <span class="mut">${[p.tecido, p.preco_venda != null ? brl(p.preco_venda) : "sem preço"].filter(Boolean).map(esc).join(" · ")}</span>
+      <span>${partes.join(" · ")}</span></span><span class="seta" aria-hidden="true">›</span></button>`; }).join("")
+    + (l.length > 80 ? `<div class="dica">Mostrando 80 de ${n(l.length)}: escreva mais para filtrar.</div>` : "");
+  $("tela").querySelectorAll("[data-p]").forEach(b => b.onclick = () => ir("#peca/" + encodeURIComponent(b.dataset.p)));
+}
+let AVISO = "";   // aviso que aparece depois de desenhar a busca (código lido e não encontrado)
+let tBusca = null;
+$("q").addEventListener("input", () => { clearTimeout(tBusca); tBusca = setTimeout(telaBuscar, 150); });
+$("q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); const l = achar($("q").value); if (l.length === 1) ir("#peca/" + encodeURIComponent(l[0].id)); $("q").blur(); } });
+
+// ------------------------------------------------ a peça: cores, tamanhos e lojas
+function foraTxt(v, l) {
+  const r = [], b = BENEF_EST.get(chave(v.id, l)), c = COND_EST.get(chave(v.id, l));
+  if (c) c.itens.forEach(i => r.push(`${i.pecas} em ${i.tipo === "malinha" ? "malinha" : "reserva"} com ${i.cliente} até ${dataBR(i.prazo)}`));
+  if (b) b.itens.forEach(i => r.push(`${i.pecas} no beneficiamento (${i.servico})${i.previsto ? ", volta " + dataBR(i.previsto) : ""}`));
+  return r;
+}
+function telaPeca(pid) {
+  const p = PRODUTOS.find(x => x.id === pid);
+  if (!p) { $("tela").innerHTML = '<div class="dica">Peça não encontrada (pode ter sido desativada).</div>'; return; }
+  const vs = (p.variantes || []).slice();
+  const grupos = new Map();   // cor (+ edição da peça especial) → variações
+  vs.forEach(v => { const k = (v.cor || "—") + (v.edicao ? " ★ " + v.edicao : ""); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(v); });
+  const ordemG = [...grupos.keys()].sort((a, b) => (a.includes("★") - b.includes("★")) || a.localeCompare(b, "pt-BR"));
+  const lojas = MINHA_LOJA ? [loja(MINHA_LOJA), ...LOJAS.filter(l => l.id !== MINHA_LOJA)] : LOJAS;
+  const html = ordemG.map(k => {
+    const g = grupos.get(k).sort((a, b) => ordemTam(a.tamanho || "", b.tamanho || ""));
+    const pe = g.find(v => v.edicao && v.preco_venda != null && Number(v.preco_venda) !== Number(p.preco_venda));
+    const avisos = [];
+    const linhas = lojas.map(l => `<div class="linha"><span class="lj">${esc(l.nome)}</span>${g.map(v => {
+      const q = qtd(v.id, l.id), f = foraTxt(v, l.id);
+      f.forEach(x => avisos.push(`${esc(l.nome)} · ${esc(v.tamanho || "")}: ${esc(x)}`));
+      return `<span class="tz ${f.length ? "fora" : q > 0 ? "tem" : "zero"}" title="${esc(f.join("; "))}">${esc(v.tamanho || "—")}<small>${n(q)}${f.length ? " +" + f.length : ""}</small></span>`; }).join("")}</div>`).join("");
+    return `<div class="card"><h3>${esc(k)}${pe ? ` <span class="mut" style="font-weight:400">· ${brl(pe.preco_venda)}</span>` : ""}</h3>${linhas}
+      ${avisos.map(a => `<div class="aviso">${a}</div>`).join("")}</div>`;
+  }).join("");
+  $("tela").innerHTML = `<button type="button" class="voltar" id="pvolta">‹ Voltar</button>
+    <div class="card"><h2>${esc(p.referencia)} ${esc(p.descricao)}</h2>
+      <div class="mut">${[p.categoria, p.tecido].filter(Boolean).map(esc).join(" · ")}</div>
+      <div style="font-size:20px;font-weight:700;margin-top:4px">${p.preco_venda != null ? brl(p.preco_venda) : "sem preço de venda"}</div>
+      ${VIDEOS[p.id] ? '<button type="button" class="bt ac" id="pvid">▶ Mostrar à cliente (vídeos e fotos)</button>' : ""}</div>
+    ${html || '<div class="dica">Esta peça ainda não tem cores e tamanhos cadastrados.</div>'}
+    <div class="mut" style="font-size:12px;margin:4px">Verde = tem na loja · vermelho = zerado · azul tracejado = peça fora (malinha, reserva ou beneficiamento).</div>`;
+  $("pvolta").onclick = () => history.length > 1 ? history.back() : ir("#buscar");
+  if ($("pvid")) $("pvid").onclick = () => mostrarCliente(p.id);
+  window.scrollTo(0, 0);
+}
+
+// ------------------------------------------------ leitor de código de barras (câmera)
+// Android/Chrome: leitor do próprio navegador (BarcodeDetector). iPhone/Safari não tem: usa a biblioteca ZXing
+// (carregada só na primeira vez que precisa). A etiqueta da Linum é Code 128 com o código de barras da peça.
+let SCAN = null;
+function carregarZxing() {
+  return window.ZXing ? Promise.resolve() : new Promise((ok, erro) => {
+    const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js";
+    s.onload = ok; s.onerror = () => erro(new Error("Não foi possível carregar o leitor de código de barras.")); document.head.appendChild(s); });
+}
+function scanFechar() {
+  if (SCAN) { SCAN.parar = true; if (SCAN.zx) try { SCAN.zx.reset(); } catch (e) { /* já parado */ }
+    if (SCAN.stream) SCAN.stream.getTracks().forEach(t => t.stop()); }
+  SCAN = null; $("scan").classList.add("oculto"); $("scanV").srcObject = null;
+}
+function scanAchou(cod) {
+  scanFechar();
+  const dig = soDig(cod);
+  const p = PRODUTOS.find(x => soDig(x.codigo_barras) === dig || (x.variantes || []).some(v => soDig(v.codigo_barras) === dig));
+  if (navigator.vibrate) navigator.vibrate(60);
+  if (p) { $("q").value = p.referencia || ""; ir("#peca/" + encodeURIComponent(p.id)); }
+  else { $("q").value = cod; AVISO = `Código ${cod} não encontrado no cadastro.`; if ((location.hash || "#buscar") === "#buscar") telaBuscar(); else ir("#buscar"); }
+}
+async function scanAbrir() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return msg("err", "Este navegador não deixa usar a câmera. Digite a referência da peça.");
+  $("scan").classList.remove("oculto"); $("scanTxt").textContent = "Abrindo a câmera…";
+  const S = SCAN = { parar: false };
+  try {
+    const nativo = "BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats().catch(() => [])).includes("code_128");
+    if (nativo) {
+      S.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      if (S.parar) return S.stream.getTracks().forEach(t => t.stop());
+      const v = $("scanV"); v.srcObject = S.stream; await v.play();
+      const det = new BarcodeDetector({ formats: ["code_128", "ean_13", "ean_8", "code_39", "qr_code"] });
+      $("scanTxt").textContent = "Aponte a câmera para o código de barras da etiqueta.";
+      const ler = async () => { if (S.parar) return;
+        try { const r = await det.detect(v); if (r.length && r[0].rawValue) return scanAchou(r[0].rawValue); } catch (e) { /* quadro ainda sem imagem */ }
+        setTimeout(ler, 180); };
+      ler();
+    } else {
+      await carregarZxing(); if (S.parar) return;
+      S.zx = new ZXing.BrowserMultiFormatReader();
+      $("scanTxt").textContent = "Aponte a câmera para o código de barras da etiqueta.";
+      await S.zx.decodeFromConstraints({ video: { facingMode: "environment" } }, "scanV", r => { if (r && !S.parar) scanAchou(r.getText()); });
+    }
+  } catch (e) {
+    scanFechar();
+    msg("err", /Permission|NotAllowed/i.test(e.name + e.message) ? "A câmera não foi liberada. Libere a câmera para este site nas configurações do navegador." : "Não foi possível ler pela câmera: " + e.message);
+  }
+}
+$("bScan").onclick = scanAbrir;
+$("scanX").onclick = scanFechar;
+
+// ------------------------------------------------ clientes
+async function garantirClientes() { if (!CLIENTES) CLIENTES = await todas(() => sb.from("lin_clientes").select("*").order("nome")); }
+async function telaClientes() {
+  $("tela").innerHTML = '<div class="dica">Carregando…</div>';
+  try { await garantirClientes(); } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  const t = $("qc").value.trim(), q = semAc(t), dig = soDig(t);
+  const item = c => `<button type="button" class="res" data-c="${esc(c.id)}"><span class="inf"><b>${esc(c.nome)}</b>
+    <span class="mut">${[c.telefone && fone(c.telefone), c.situacao === "possivel" && "possível cliente", c.proximo_contato && "contato " + dataBR(c.proximo_contato)].filter(Boolean).map(esc).join(" · ") || "&nbsp;"}</span></span><span class="seta" aria-hidden="true">›</span></button>`;
+  let html;
+  if (q.length >= 2 || dig.length >= 4) {
+    const pal = q.replace(/\d/g, "").trim().split(" ").filter(Boolean);
+    const l = CLIENTES.filter(c => (dig.length >= 4 && soDig(c.telefone).includes(dig)) || (pal.length && pal.every(w => semAc(c.nome).includes(w))));
+    html = l.length ? `<div class="mut" style="font-size:13px;margin:0 4px 8px">${n(l.length)} cliente(s)</div>` + l.slice(0, 50).map(item).join("") : `<div class="dica">Nenhuma cliente com “${esc(t)}”.</div>`;
+  } else {
+    const h = hoje(), meus = CLIENTES.filter(c => c.responsavel_id === EU && c.proximo_contato && c.proximo_contato <= h).sort((a, b) => a.proximo_contato.localeCompare(b.proximo_contato));
+    html = `<div class="dica" style="padding:16px">Digite 2 letras do nome ou o telefone da cliente.</div>`
+      + (meus.length ? `<h3 style="margin:4px 4px 8px">Para você contatar hoje (${n(meus.length)})</h3>` + meus.slice(0, 15).map(item).join("") : "");
+  }
+  $("tela").innerHTML = html;
+  $("tela").querySelectorAll("[data-c]").forEach(b => b.onclick = () => ir("#cliente/" + encodeURIComponent(b.dataset.c)));
+}
+let tCli = null;
+$("qc").addEventListener("input", () => { clearTimeout(tCli); tCli = setTimeout(telaClientes, 150); });
+
+async function telaCliente(id) {
+  $("tela").innerHTML = '<div class="dica">Carregando a ficha…</div>';
+  let c, contatos = [], cred = { saldo: 0 };
+  try {
+    await garantirClientes(); c = CLIENTES.find(x => x.id === id);
+    if (!c) { $("tela").innerHTML = '<div class="dica">Cliente não encontrada.</div>'; return; }
+    [contatos, cred] = await Promise.all([todas(() => sb.from("lin_contatos").select("*").eq("cliente_id", id).order("em", { ascending: false }).order("id", { ascending: false })),
+      sb.rpc("lin_cliente_credito", { p_cliente: id }).then(checar)]);
+  } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  const meu = MEU_NOME || (contatos.find(x => x.por === EU) || {}).por_nome || "";
+  const wa = c.telefone ? `https://wa.me/55${soDig(c.telefone)}?text=${encodeURIComponent(`Olá, ${c.nome.split(" ")[0]}! Aqui é ${meu ? meu.split(" ")[0] + ", " : ""}da Linum. `)}` : "";
+  const prox = !c.proximo_contato ? "—" : c.proximo_contato < hoje() ? `<b style="color:var(--crit)">${dataBR(c.proximo_contato)} · atrasado</b>` : dataBR(c.proximo_contato);
+  $("tela").innerHTML = `<button type="button" class="voltar" id="cvolta">‹ Voltar</button>
+    <div class="card"><h2>${esc(c.nome)}</h2>
+      <div class="mut">${[c.telefone && fone(c.telefone), niver(c) && "aniversário " + niver(c), c.situacao === "possivel" && "possível cliente"].filter(Boolean).map(esc).join(" · ") || "Sem telefone"}</div>
+      ${c.interesses ? `<div style="margin-top:6px"><b>Interesses:</b> ${esc(c.interesses)}</div>` : ""}
+      ${c.observacoes ? `<div style="margin-top:4px"><b>Observações:</b> ${esc(c.observacoes)}</div>` : ""}
+      <div style="margin-top:6px">Acompanha: <b>${esc(c.responsavel_nome || "—")}</b> · Próximo contato: ${prox}</div>
+      ${Number(cred.saldo) > 0 ? `<div style="margin-top:6px"><span class="tag ok">crédito na loja ${brl(cred.saldo)}</span></div>` : ""}
+      <div class="duas">${wa ? `<a class="bt wa" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a><a class="bt" href="tel:+55${esc(soDig(c.telefone))}">Ligar</a>` : ""}</div>
+    </div>
+    <div id="cperfil"><div class="dica">Carregando o perfil…</div></div>
+    <div class="card"><h3>Registrar contato</h3>
+      <div class="campo"><label for="ctcanal">Como foi</label><select id="ctcanal">${Object.entries(CANAIS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+      <div class="campo"><label for="ctres">Resultado</label><select id="ctres"><option value="">Escolha…</option>${Object.entries(RESULTADOS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+      <div class="campo"><label for="cttxt">O que foi conversado</label><textarea id="cttxt" rows="3"></textarea></div>
+      <div class="campo"><label for="ctprox">Próximo contato</label><input id="ctprox" type="date" min="${hoje()}" value="${somaDias(hoje(), 7)}">
+        <div class="pilulas">${[[3, "+3 dias"], [7, "+1 semana"], [30, "+1 mês"], ["", "Sem próximo"]].map(([k, t]) => `<button type="button" class="pilula" data-dias="${k}">${t}</button>`).join("")}</div></div>
+      <div id="cterr"></div><button type="button" class="bt pri" id="ctok">Registrar contato</button></div>
+    <div class="card"><h3>Últimos contatos</h3>${contatos.length ? contatos.slice(0, 8).map(x => `<div class="ct"><b>${quando(x.em)}</b> · ${esc(x.por_nome || "—")} · ${x.venda_id ? "venda" : esc(CANAIS[x.canal] || x.canal || "")}${x.resultado ? ` <span class="tag">${esc(RESULTADOS[x.resultado] || x.resultado)}</span>` : ""}
+      <div style="white-space:pre-line">${esc(x.texto)}</div></div>`).join("") : '<div class="mut">Nenhum contato registrado ainda.</div>'}</div>`;
+  $("cvolta").onclick = () => history.length > 1 ? history.back() : ir("#clientes");
+  document.querySelectorAll("[data-dias]").forEach(b => b.onclick = () => { $("ctprox").value = b.dataset.dias ? somaDias(hoje(), +b.dataset.dias) : ""; });
+  $("ctok").onclick = async () => {
+    if (!$("ctres").value) { $("cterr").innerHTML = '<div class="msg err">Escolha o resultado do contato.</div>'; return; }
+    $("ctok").disabled = true;
+    try {
+      checar(await sb.rpc("lin_contato_registrar", { p: { cliente_id: id, canal: $("ctcanal").value, resultado: $("ctres").value, texto: $("cttxt").value, proximo_contato: $("ctprox").value } }));
+      CLIENTES = null; await telaCliente(id); msg("ok", "Contato registrado.");
+    } catch (e) { $("cterr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("ctok").disabled = false; }
+  };
+  window.scrollTo(0, 0);
+  perfilCliente(id, c, $("cperfil"), contatos);   // perfil.js (o mesmo da ficha do Sistema Linum)
+}
+
+// ------------------------------------------------ menu, login, sair
+$("bMenu").onclick = () => {
+  const f = $("dlgf"), v = ((window.NERVIA_VERSOES || {}).linum || [[""]])[0][0];
+  f.innerHTML = `<h3>Linum no celular</h3><div class="mut" style="font-size:13px">Sistema Linum ${esc(v)}</div>
+    <a class="bt" href="/apps/linum/">Abrir o sistema completo (vendas, malinhas…)</a>
+    <button type="button" class="bt" id="mAtual">Atualizar o estoque agora</button>
+    <button type="button" class="bt" id="mInst">Como instalar no celular</button>
+    <button type="button" class="bt" id="mSair">Sair</button><button class="bt" value="x">Fechar</button>`;
+  $("mAtual").onclick = async () => { $("dlg").close(); ULTIMA = 0; await atualizar(); msg("ok", "Estoque atualizado."); };
+  $("mInst").onclick = () => { f.innerHTML = `<h3>Instalar no celular</h3>
+    <p><b>Android (Chrome):</b> menu ⋮ → <b>Instalar app</b> (ou "Adicionar à tela inicial").</p>
+    <p><b>iPhone (Safari):</b> botão Compartilhar → <b>Adicionar à Tela de Início</b>.</p>
+    <p class="mut">O ícone LINUM aparece junto dos outros apps e abre em tela cheia.</p><button class="bt" value="x">Fechar</button>`; };
+  $("mSair").onclick = sair;
+  $("dlg").showModal();
+};
+async function sair() { await sb.auth.signOut(); location.hash = ""; location.reload(); }
+$("avSair").onclick = sair;
+$("avTentar").onclick = () => iniciar();
+$("fLogin").onsubmit = async e => {
+  e.preventDefault(); $("lOk").disabled = true; $("lErr").innerHTML = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("lEmail").value.trim(), password: $("lSenha").value });
+  $("lOk").disabled = false;
+  if (error) { $("lErr").innerHTML = `<div class="msg err" style="margin-top:10px">${/Invalid login/i.test(error.message) ? "E-mail ou senha incorretos." : esc(error.message)}</div>`; return; }
+  iniciar();
+};
+iniciar();
+</script>
+</body>
+</html>
