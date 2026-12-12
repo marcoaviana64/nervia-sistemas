@@ -85,6 +85,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento: contas e licenças de cada unidade, mudanças entre exportações e licenças pagas sem uso."],
   ],
   "midia": [
+    ["2.12", "Atualização do app mais fácil: a tela de instalação fica 10 minutos na TV sem o app voltar por cima, e enquanto a atualização espera aparece um aviso no canto; apertar OK no controle abre a instalação. No painel, \"Atualizar app\" vale também para as TVs com pedido de uma versão anterior. (app da TV 1.16)"],
     ["2.11", "Rodapé por cima do vídeo: hora, um texto seu (como o nome do local) e a marca, escolhido no painel para cada TV ou para todas da conta (app da TV 1.15)."],
     ["2.10", "Troca entre vídeos de tamanhos diferentes sem listras na tela: em algumas TVs, ao passar de um vídeo para outro com outra resolução, a imagem virava listras coloridas; agora cada vídeo começa com o leitor de vídeo da TV zerado. Atualize pelo painel (\"atualizar app\"). (app da TV 1.14)"],
     ["2.9", "Quando o aparelho da TV trava ao tocar um vídeo, o app reinicia o player sozinho e volta a passar a playlist, em vez de marcar os vídeos como \"não toca\" e ficar na tela de espera. A TV em espera também para o vídeo e recomeça ao ligar. (app da TV 1.13)"],

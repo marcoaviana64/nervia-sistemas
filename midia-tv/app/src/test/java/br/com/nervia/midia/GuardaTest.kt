@@ -17,4 +17,13 @@ class GuardaTest {
         assertEquals(false, Guarda.precisaVoltar(true, false, 10 * m, 1 * m, 12 * m))
         assertEquals(true, Guarda.precisaVoltar(true, false, 10 * m, 1 * m, 13 * m))
     }
+
+    @Test fun naoVoltaPorCimaDaInstalacao() {
+        Estado.instalandoAte = 0
+        assertEquals(false, Estado.instalando(5 * m))
+        Estado.instalandoAte = 5 * m + Estado.INSTALANDO_MS
+        assertEquals(true, Estado.instalando(14 * m))       // 9 min depois de abrir: ainda espera o "Instalar"
+        assertEquals(false, Estado.instalando(15 * m))      // 10 min: o app pode voltar
+        Estado.instalandoAte = 0
+    }
 }

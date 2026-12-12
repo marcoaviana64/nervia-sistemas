@@ -35,6 +35,8 @@ data class PedidoApp(val codigo: Int, val nome: String, val sha256: String, val 
  */
 class Atualizador(private val ctx: Context) {
     private val prefs = ctx.getSharedPreferences("atualizacao", Context.MODE_PRIVATE)
+    /** 1.16: instalação pronta (APK baixado e conferido, permissão dada): o OK do controle abre a tela de instalação. */
+    @Volatile var pronta: Intent? = null; private set
 
     fun versaoAtual(): Long = try {
         val i = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
@@ -46,7 +48,7 @@ class Atualizador(private val ctx: Context) {
      * [abrirInstalador] roda na thread da tela.
      */
     fun tratar(p: PedidoApp?, agora: Long, abrirInstalador: (Intent) -> Unit): String? {
-        if (p == null || !precisa(p.codigo.toLong(), versaoAtual())) { limpar(); return null }
+        if (p == null || !precisa(p.codigo.toLong(), versaoAtual())) { pronta = null; limpar(); return null }
         // no máximo uma tentativa a cada 30 min por versão (a TV pergunta a playlist a cada 5 min)
         val chave = "tentou_${p.codigo}"
         if (agora - prefs.getLong(chave, 0) < INTERVALO_MS) return prefs.getString("situacao_${p.codigo}", null)
@@ -58,8 +60,10 @@ class Atualizador(private val ctx: Context) {
                     "(ADB: appops set ${ctx.packageName} REQUEST_INSTALL_PACKAGES allow)"
             } else {
                 val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.arquivos", arq)
-                abrirInstalador(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                pronta = i
+                abrirInstalador(i)
                 "versão ${p.nome}: tela de instalação aberta na TV, falta apertar Instalar"
             }
         } catch (e: Exception) {

@@ -68,6 +68,8 @@ class Guarda : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun conferir() {
+        // 1.16: com a tela de instalação aberta, não volta por cima dela (antes voltava em 3 min e escondia o "Instalar")
+        if (Estado.instalando(SystemClock.elapsedRealtime())) return
         val ligada = (getSystemService(POWER_SERVICE) as PowerManager).isInteractive
         if (precisaVoltar(ligada, Estado.emFrente, Estado.saiuEm, telaAcesaEm, SystemClock.elapsedRealtime()) && Relancar.podeAbrirSozinho(this)) {
             Relancar.agendar(this, 500)
@@ -119,4 +121,8 @@ class Guarda : Service() {
 object Estado {
     @Volatile var emFrente = false
     @Volatile var saiuEm = 0L     // SystemClock.elapsedRealtime() da última saída da frente
+    /** até quando a tela de instalação da atualização tem a frente (elapsedRealtime; 1.16) */
+    @Volatile var instalandoAte = 0L
+    const val INSTALANDO_MS = 10 * 60_000L
+    fun instalando(agora: Long) = agora < instalandoAte
 }
