@@ -95,6 +95,12 @@ const FALSO = `(() => {
     },
     mi_tela_salvar(p) { const t = db.mi_telas.find(x => x.id === p.p_tela); if (!t || !pode(t.conta_id)) return erro('TV não encontrada.'); t.nome = p.p_nome; t.playlist_id = p.p_playlist; db.log.push('tela'); return ok(null); },
     mi_tela_girar(p) { const t = db.mi_telas.find(x => x.id === p.p_tela); if (!t || !pode(t.conta_id)) return erro('TV não encontrada.'); t.rotacao = p.p_rotacao; return ok(null); },
+    mi_tela_rodape(p) {
+      const t = db.mi_telas.find(x => x.id === p.p_tela); if (!t || !pode(t.conta_id)) return erro('TV não encontrada.');
+      if (t.rodape_marca !== false && !p.p_marca && !admin()) return erro('Somente a equipe Nervia retira a marca do rodapé. Fale com a Nervia.');
+      if ((p.p_texto || '').length > 60) return erro('O texto do rodapé tem no máximo 60 caracteres.');
+      Object.assign(t, { rodape_ligado: p.p_ligado, rodape_texto: p.p_texto, rodape_marca: p.p_marca }); db.log.push('rodape:' + t.id); return ok(null);
+    },
     mi_desvincular(p) { const t = db.mi_telas.find(x => x.id === p.p_tela); if (!t || !pode(t.conta_id)) return erro('TV não encontrada.'); db.mi_telas = db.mi_telas.filter(x => x !== t); return ok(null); },
     mi_creditos_adicionar(p) {
       if (!admin()) return erro('Somente a equipe Nervia põe ou tira dias das TVs.');
@@ -244,6 +250,16 @@ const db = pg => pg.evaluate(() => window.__db);
     await pg.selectOption('select[data-rot=t1]', '90');
     await pg.waitForTimeout(200);
     ok((await db(pg)).mi_telas.find(t => t.id === 't1').rotacao === 90 && (await pg.locator('#msg').innerText()).includes('em pé'), 'posição da TV (em pé) grava pela rpc');
+    // rodapé (2.11): cliente liga com texto, para todas as TVs; não consegue tirar a marca
+    await pg.click('[data-acao=rodape][data-id=t1]'); await pg.waitForTimeout(100);
+    ok(await pg.locator('#rMar').isDisabled() && (await pg.locator('#dlgf').innerText()).includes('fale com a Nervia'), 'rodapé: cliente não desmarca a marca');
+    ok((await pg.locator('#dlgf').innerText()).includes('só aparece a partir do app 1.15'), 'rodapé: avisa que o app da TV é antigo');
+    await pg.check('#rLig'); await pg.fill('#rTxt', 'Loja Exemplo · Centro');
+    ok((await pg.locator('#rPrev').innerText()).includes('Loja Exemplo · Centro') && await pg.locator('#rPrev img').count() === 1, 'rodapé: prévia com o texto e a marca');
+    await pg.check('#rTodas'); await pg.click('#rOk'); await pg.waitForTimeout(300);
+    const dR = await db(pg);
+    ok(dR.mi_telas.filter(t => t.conta_id === 'c1').every(t => t.rodape_ligado && t.rodape_texto === 'Loja Exemplo · Centro' && t.rodape_marca === true), 'rodapé: salvo em todas as TVs da conta, com a marca');
+    ok((await pg.locator('#msg').innerText()).includes('em 3 TVs') && (await pg.locator('#tela').innerText()).includes('rodapé: hora · Loja Exemplo · Centro · marca Nervia'), 'rodapé: mensagem e linha na tabela');
     ok(!(await pg.locator('tr', { has: pg.locator('select[data-rot=t1]') }).innerText()).includes('pouco espaço'), 'sem aviso de espaço na TV com espaço sobrando');
     const linhaT1 = await pg.locator('tr', { has: pg.locator('select[data-rot=t1]') }).innerText();
     ok(linhaT1.includes('Formato ideal: em pé 9:16') && linhaT1.includes('vídeo 1080×1920') && linhaT1.includes('até 2160×3840'),
@@ -367,6 +383,10 @@ const db = pg => pg.evaluate(() => window.__db);
       'extrato: mostra quem recebe o aviso por e-mail');
     ok(ext.includes('+90') && /R\$\s149,70/.test(ext) && ext.includes('Pix 19/11'), 'extrato: Nervia vê dias, valor e observação');
     await adm.pg.click('#dlg button[value=x]'); await adm.pg.waitForTimeout(100);
+    await adm.pg.click('[data-acao=rodape][data-id=t2]'); await adm.pg.waitForTimeout(100);
+    ok(!(await adm.pg.locator('#rMar').isDisabled()), 'rodapé: equipe Nervia pode tirar a marca');
+    await adm.pg.uncheck('#rMar'); await adm.pg.click('#rOk'); await adm.pg.waitForTimeout(300);
+    ok((await db(adm.pg)).mi_telas.find(t => t.id === 't2').rodape_marca === false, 'rodapé: marca retirada pela equipe Nervia');
     await adm.pg.click('[data-acao=trocarAparelho][data-id=t1]'); await adm.pg.fill('#tCod', 'nov234'); await adm.pg.click('#tOk'); await adm.pg.waitForTimeout(250);
     ok((await db(adm.pg)).log.includes('trocar:t1') && (await adm.pg.locator('#msg').innerText()).includes('trocado'), 'trocar aparelho pelo código, mantendo a TV');
     await print(adm.pg, 'midia_creditos');

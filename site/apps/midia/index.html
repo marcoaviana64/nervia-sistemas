@@ -192,7 +192,7 @@ async function carregar() {
   const [c, p, t] = await Promise.all([
     sb.from("mi_contas").select("*").eq("id", CONTA.id).single().then(checar),
     sb.from("mi_playlists").select("*").eq("conta_id", CONTA.id).order("raiz", { ascending: false }).order("nome").then(checar),
-    sb.from("mi_telas").select("id, conta_id, nome, playlist_id, rotacao, aparelho, vinculada_em, ultimo_sinal, versao_app, modelo, android, tocando, conteudo, espaco_livre_mb, baixando, erros, tela_largura, tela_altura, valida_ate, isenta, atualizar").eq("conta_id", CONTA.id).order("nome").then(checar)]);
+    sb.from("mi_telas").select("id, conta_id, nome, playlist_id, rotacao, rodape_ligado, rodape_texto, rodape_marca, aparelho, vinculada_em, ultimo_sinal, versao_app, modelo, android, tocando, conteudo, espaco_livre_mb, baixando, erros, tela_largura, tela_altura, valida_ate, isenta, atualizar").eq("conta_id", CONTA.id).order("nome").then(checar)]);
   CONTA = c; PLS = p; TELAS = t;
   MIDIAS = PLS.length ? checar(await sb.from("mi_midias").select("*").in("playlist_id", PLS.map(x => x.id)).order("posicao")) : [];
   if (!PLS.some(x => x.id === PLSEL)) PLSEL = (PLS[0] || {}).id || null;
@@ -237,7 +237,7 @@ function vTelas() {
     ${TELAS.map(t => {
       const erros = Array.isArray(t.erros) ? t.erros : [];
       const st = !t.ultimo_sinal ? `${tag("aguardando 1º sinal", "t-mut")}` : online(t) ? `<span class="dot" style="background:var(--ok)"></span>Online` : `<span class="dot" style="background:var(--crit)"></span>Offline`;
-      return `<tr><td><b>${esc(t.nome)}</b>${t.tocando ? `<div class="mut">tocando: ${esc(t.tocando)}${verBt(midiaTocando(t), " · ")}</div>` : ""}${formatoLinha(t)}</td>
+      return `<tr><td><b>${esc(t.nome)}</b>${t.tocando ? `<div class="mut">tocando: ${esc(t.tocando)}${verBt(midiaTocando(t), " · ")}</div>` : ""}${formatoLinha(t)}${rodapeLinha(t)}</td>
         <td>${st}${t.ultimo_sinal ? `<div class="mut">sinal ${desde(t.ultimo_sinal)}</div>` : ""}</td>
         ${colCredito(t)}
         <td><select data-pl="${t.id}"><option value="">— nenhuma (tela de espera) —</option>${PLS.map(p => `<option value="${p.id}" ${p.id === t.playlist_id ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></td>
@@ -246,9 +246,9 @@ function vTelas() {
         <td class="esc-m">${t.baixando && errosDownload(t).length ? tag(`não consegue baixar ${errosDownload(t).length} arquivo(s)`, "t-crit") : t.baixando ? tag(`baixando ${t.baixando} arquivo(s)`, "t-info") : t.ultimo_sinal ? tag("em dia", "t-ok") : ""}
           ${t.espaco_livre_mb != null && t.espaco_livre_mb * 1048576 < usado() + 524288000 ? tag(`pouco espaço: ${(t.espaco_livre_mb / 1024).toFixed(1).replace(".", ",")} GB livres`, "t-warn") : ""}
           ${erros.filter(e => e.nome !== "Atualização do app").map(e => `<div class="mut" style="color:var(--crit)">${esc(e.nome)}: ${esc(e.erro)}</div>`).join("")}</td>
-        <td style="white-space:nowrap"><button class="bt peq" data-acao="renomear" data-id="${t.id}">Renomear</button> <button class="bt peq" data-acao="trocarAparelho" data-id="${t.id}" title="Aparelho novo no lugar deste: mantém nome, playlist, posição e dias de uso">Trocar aparelho</button> <button class="bt peq perigo" data-acao="desvincular" data-id="${t.id}">Desvincular</button></td></tr>`;
+        <td style="white-space:nowrap"><button class="bt peq" data-acao="renomear" data-id="${t.id}">Renomear</button> <button class="bt peq" data-acao="rodape" data-id="${t.id}" title="Faixa por cima do vídeo com a hora, o texto do local e a marca">Rodapé</button> <button class="bt peq" data-acao="trocarAparelho" data-id="${t.id}" title="Aparelho novo no lugar deste: mantém nome, playlist, posição e dias de uso">Trocar aparelho</button> <button class="bt peq perigo" data-acao="desvincular" data-id="${t.id}">Desvincular</button></td></tr>`;
     }).join("")}</table></div>` : `<div class="vazio">Nenhuma TV ainda. Instale o app <b>Mídia Indoor Nervia</b> na TV ou no TV box: ele mostra um código de 6 caracteres. Depois clique em <b>+ Adicionar TV</b>.</div>`}
-    <p class="mut">A troca de playlist e de posição chega à TV em até 5 minutos (TV sem nada para passar: em até 30 segundos). A playlist troca no fim do item que está passando. <b>Posição da TV:</b> para TV instalada em pé, escolha para que lado ela foi girada; o app gira a imagem, sem precisar de vídeo rotacionado. <b>Dias de uso:</b> cada TV tem os seus dias; quando acabam, a TV continua passando por mais ${crTol()} dia(s) e então pausa sozinha (mostra a tela de espera da Nervia, sem falar em pagamento) até receber mais dias. <b>Trocar aparelho:</b> TV box ou TV substituída, mantendo nome, playlist e dias.</p></div>`;
+    <p class="mut">A troca de playlist e de posição chega à TV em até 5 minutos (TV sem nada para passar: em até 30 segundos). A playlist troca no fim do item que está passando. <b>Posição da TV:</b> para TV instalada em pé, escolha para que lado ela foi girada; o app gira a imagem, sem precisar de vídeo rotacionado. <b>Dias de uso:</b> cada TV tem os seus dias; quando acabam, a TV continua passando por mais ${crTol()} dia(s) e então pausa sozinha (mostra a tela de espera da Nervia, sem falar em pagamento) até receber mais dias. <b>Rodapé:</b> faixa fina por cima do vídeo com a hora, um texto seu (ex.: nome do local) e a marca da Nervia (app da TV 1.15 ou mais novo). <b>Trocar aparelho:</b> TV box ou TV substituída, mantendo nome, playlist e dias.</p></div>`;
 }
 /** Erros de download que a TV mandou no sinal ("não baixou: …"). */
 function errosDownload(t) { return (Array.isArray(t.erros) ? t.erros : []).filter(e => /não baixou/.test(e.erro || "")); }
@@ -262,6 +262,57 @@ function dicaDownload(erros) {
   if (/resolve host|UnknownHost|timeout|failed to connect/i.test(txt)) return "A TV não alcança o Google Drive: confira a internet do local.";
   return "Veja o erro de cada arquivo na coluna Situação.";
 }
+// ---------------------------------------------------------------- Rodapé (2.11): faixa por cima do vídeo
+function rodapeLinha(t) {
+  if (!t.rodape_ligado) return "";
+  const velho = t.versao_app && versaoMenor(t.versao_app, "1.15");
+  return `<div class="mut">rodapé: hora${t.rodape_texto ? " · " + esc(t.rodape_texto) : ""}${t.rodape_marca ? " · marca Nervia" : ""}${velho ? ` ${tag("app desta TV não mostra: atualize", "t-warn")}` : ""}</div>`;
+}
+function versaoMenor(a, b) {
+  const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d < 0; }
+  return false;
+}
+function previaRodape(ligado, texto, marca) {
+  if (!ligado) return `<div class="mut" style="padding:8px 0">Rodapé desligado: a TV mostra só o vídeo.</div>`;
+  const d = new Date(), hh = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+  return `<div style="position:relative;height:110px;border-radius:8px;overflow:hidden;background:linear-gradient(135deg,#c77aa0,#7a5aa6)">
+    <div style="position:absolute;left:0;right:0;bottom:0;height:30px;background:rgba(6,14,17,.7);display:flex;align-items:center;padding:0 12px;color:#fff;font:14px/1 system-ui,sans-serif">
+      <b style="font-size:15px">${hh}</b><span style="color:#aabec4;font-size:10px;margin-left:6px">${d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }).replace(".", "").replace(",", "")}</span>
+      <span style="flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px">${esc(texto)}</span>
+      ${marca ? `<img src="/img/nervia-logo-branco.png" alt="Nervia" style="height:15px">` : ""}</div></div>`;
+}
+function dlgRodape(t) {
+  const outras = TELAS.filter(x => x.id !== t.id).length;
+  $("dlgf").innerHTML = `<h3>Rodapé da TV "${esc(t.nome)}"</h3>
+    <div class="mut">Faixa fina e escura por cima do vídeo, no pé da tela: hora de Brasília à esquerda, o seu texto no meio e a marca da Nervia à direita. Na TV em pé, fica no pé da imagem já girada.</div>
+    <label style="text-transform:none;letter-spacing:0;font-size:13px;display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="rLig" ${t.rodape_ligado ? "checked" : ""} style="width:auto"> Mostrar o rodapé nesta TV</label>
+    <label>Texto do meio (até 60 caracteres; vazio = só a hora e a marca)</label><input id="rTxt" maxlength="60" value="${esc(t.rodape_texto || "")}" placeholder="Ex.: Linum Ipanema · Roupas de Linho">
+    <label style="text-transform:none;letter-spacing:0;font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="rMar" ${t.rodape_marca !== false ? "checked" : ""} ${!ADMIN && t.rodape_marca !== false ? "disabled" : ""} style="width:auto"> Marca da Nervia à direita${!ADMIN ? ' <span class="mut">(para retirar a marca, fale com a Nervia)</span>' : ""}</label>
+    ${outras ? `<label style="text-transform:none;letter-spacing:0;font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="rTodas" style="width:auto"> Usar o mesmo rodapé nas outras ${outras} TV(s) desta conta</label>` : ""}
+    <label>Como fica</label><div id="rPrev"></div>
+    ${t.versao_app && versaoMenor(t.versao_app, "1.15") ? `<div class="aviso warn">Esta TV está com o app ${esc(t.versao_app)}: o rodapé só aparece a partir do app 1.15. Use "atualizar app".</div>` : ""}
+    <div id="rErr"></div>
+    <div class="fim"><button class="bt" value="x">Cancelar</button><button class="bt pri" id="rOk" type="button">Salvar</button></div>`;
+  const prev = () => $("rPrev").innerHTML = previaRodape($("rLig").checked, $("rTxt").value.trim(), $("rMar").checked);
+  ["rLig", "rTxt", "rMar"].forEach(i => $(i).addEventListener("input", prev)); prev();
+  $("dlg").showModal();
+  $("rOk").onclick = async () => {
+    const lig = $("rLig").checked, txt = $("rTxt").value.replace(/\s+/g, " ").trim(), mar = $("rMar").checked;
+    const alvo = $("rTodas") && $("rTodas").checked ? TELAS : [t];
+    $("rOk").disabled = true;
+    try {
+      for (const x of alvo) {
+        // cliente não tira a marca: nas TVs em que a Nervia já tirou, continua sem
+        const m = !ADMIN && x.rodape_marca === false ? false : mar;
+        checar(await sb.rpc("mi_tela_rodape", { p_tela: x.id, p_ligado: lig, p_texto: txt, p_marca: m }));
+      }
+      $("dlg").close(); await carregar(); render();
+      msg("ok", `Rodapé salvo${alvo.length > 1 ? ` em ${alvo.length} TVs` : ""}. A TV muda em até 5 minutos.`);
+    } catch (e) { $("rErr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("rOk").disabled = false; }
+  };
+}
+
 function dlgAddTv() {
   if (!PLS.length) { msg("info", "Ligue a pasta do Drive antes (aba Pasta do Drive), para escolher a playlist da TV. Dá para vincular agora e escolher depois."); }
   $("dlgf").innerHTML = `<h3>Adicionar TV</h3><div class="mut">Abra o app Mídia Indoor Nervia na TV. Ele mostra um código de 6 caracteres: digite aqui.</div>
@@ -470,6 +521,7 @@ document.addEventListener("click", async e => {
     else if (a === "appAtualizar") await pedirAtualizacao([id]);
     else if (a === "appAtualizarTodas") await pedirAtualizacao(TELAS.filter(t => appVelho(t) && appSeAtualiza(t) && !t.atualizar).map(t => t.id));
     else if (a === "appCancelar") await cancelarAtualizacao(id);
+    else if (a === "rodape") dlgRodape(TELAS.find(x => x.id === id));
     else if (a === "trocarAparelho") dlgTrocarAparelho(TELAS.find(x => x.id === id));
     else if (a === "ver") dlgVer(MIDIAS.find(x => x.id === id));
     else if (a === "copiarFormato") {

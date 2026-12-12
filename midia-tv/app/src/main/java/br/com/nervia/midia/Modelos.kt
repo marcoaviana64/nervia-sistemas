@@ -36,6 +36,7 @@ data class Playlist(
     val pausada: Boolean = false,       // sem créditos de dias: tela de espera com a mensagem neutra
     val liberadaAte: String? = null,    // "AAAA-MM-DD": último dia em que pode passar sem falar com a Nervia (null = sem limite)
     val atualizar: PedidoApp? = null,   // atualização do app pedida pelo painel (2.7)
+    val rodape: RodapeCfg = RodapeCfg(), // faixa por cima do vídeo: hora, texto do local e marca (2.11)
 ) {
     companion object {
         fun deJson(j: JSONObject): Playlist {
@@ -56,9 +57,22 @@ data class Playlist(
                 rotacao = j.optInt("rotacao", 0).let { if (it in listOf(0, 90, 180, 270)) it else 0 },
                 pausada = j.optBoolean("pausada", false),
                 atualizar = PedidoApp.deJson(j.optJSONObject("atualizar")),
+                rodape = RodapeCfg.deJson(j.optJSONObject("rodape")),
                 liberadaAte = j.optString("liberada_ate").takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) },
             )
         }
+    }
+}
+
+/** Rodapé por cima do vídeo (escolhido no painel, por TV). Desligado = como antes. */
+data class RodapeCfg(val ligado: Boolean = false, val texto: String = "", val marca: Boolean = true) {
+    fun json(): JSONObject = JSONObject().put("ligado", ligado).put("texto", texto).put("marca", marca)
+    companion object {
+        fun deJson(j: JSONObject?): RodapeCfg = if (j == null) RodapeCfg() else RodapeCfg(
+            ligado = j.optBoolean("ligado", false),
+            texto = j.optString("texto").filter { !it.isISOControl() }.trim().take(60),
+            marca = j.optBoolean("marca", true),
+        )
     }
 }
 

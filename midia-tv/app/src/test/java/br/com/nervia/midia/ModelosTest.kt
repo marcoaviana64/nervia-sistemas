@@ -33,6 +33,16 @@ class ModelosTest {
         assertEquals(0, Playlist.deJson(JSONObject(json).put("rotacao", 45)).rotacao)   // valor estranho = normal
     }
 
+    @Test fun rodape() {
+        assertEquals(RodapeCfg(), Playlist.deJson(JSONObject(json)).rodape)          // servidor antigo: desligado, com marca
+        val r = JSONObject().put("ligado", true).put("texto", "  Linum\tIpanema ").put("marca", false)
+        val p = Playlist.deJson(JSONObject(json).put("rodape", r))
+        assertEquals(RodapeCfg(true, "LinumIpanema", false), p.rodape)
+        // guardado no aparelho e lido de volta (vale sem internet)
+        assertEquals(p.rodape, RodapeCfg.deJson(JSONObject(p.rodape.json().toString())))
+        assertEquals(60, RodapeCfg.deJson(JSONObject().put("texto", "x".repeat(90))).texto.length)
+    }
+
     @Test fun nomeNoAparelhoMudaComOConteudo() {
         val i = Playlist.deJson(JSONObject(json)).itens[0]
         assertEquals("F1_d41d8cd98f00b204e9800998ecf8427e.mp4", i.arquivo)
