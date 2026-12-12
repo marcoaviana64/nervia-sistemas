@@ -68,6 +68,7 @@ class MainActivity : Activity() {
     private lateinit var grande: TextView
     private lateinit var detalhe: TextView
     private lateinit var rodape: TextView
+    private lateinit var faixa: Faixa                // rodapé por cima do vídeo: hora, texto do local, marca (2.11)
     private lateinit var vitrine: Vitrine            // tela de espera com propaganda (vinculada, sem nada para passar)
     private var player: ExoPlayer? = null
     private var bitmapAtual: Bitmap? = null
@@ -178,6 +179,8 @@ class MainActivity : Activity() {
         }
         palco.addView(playerView, FrameLayout.LayoutParams(-1, -1))
         palco.addView(imagem, FrameLayout.LayoutParams(-1, -1))
+        faixa = Faixa(this, handler)
+        palco.addView(faixa.view)   // por cima do vídeo e da imagem; a tela do código e a vitrine (opacas) ficam por cima dela
         palco.addView(painel, FrameLayout.LayoutParams(-1, -1))
         vitrine = Vitrine(this, handler)
         palco.addView(vitrine.view, FrameLayout.LayoutParams(-1, -1))
@@ -199,6 +202,7 @@ class MainActivity : Activity() {
         // tela de espera: empilhada quando o palco fica mais alto que largo (TV em pé ou tela vertical)
         val (pw, ph) = if (deitada) h to w else w to h
         if (::vitrine.isInitialized) vitrine.arrumar(emPe = ph > pw)
+        if (::faixa.isInitialized) faixa.arrumar(pw, ph)
         // com a imagem girada, a amostragem da imagem usa o tamanho do palco
         palco.requestLayout()
     }
@@ -287,6 +291,7 @@ class MainActivity : Activity() {
         val guardada = prefs.getString("playlist", null)?.let { runCatching { Playlist.deJson(JSONObject(it)) }.getOrNull() }
         var intervaloSinal = guardada?.intervaloSinalS ?: 180
         liberadaAte = guardada?.liberadaAte
+        guardada?.let { faixa.aplicar(it.rodape) }
         if (guardada != null && (guardada.pausada || Creditos.vencida(liberadaAte))) { nomeTela = guardada.tela; mostrarPausada() }
         else if (guardada != null) { nomeTela = guardada.tela; atualizarLista(guardada.itens.filter { baixador.pronto(it) }) }
         else mostrarVitrine("buscando a playlist…")
@@ -314,6 +319,7 @@ class MainActivity : Activity() {
                     val sit = atualizador.tratar(p.atualizar, System.currentTimeMillis()) { i -> handler.post { runCatching { startActivity(i) } } }
                     if (sit == null) erros.remove(Atualizador.CHAVE) else erros[Atualizador.CHAVE] = sit
                 }
+                if (p.rodape != faixa.cfg) faixa.aplicar(p.rodape)
                 if (p.rotacao != rotacao) { prefs.edit { putInt("rotacao", p.rotacao) }; aplicarRotacao(p.rotacao) }
                 prefs.edit { putString("playlist", playlistJson(p)) }
                 if (p.pausada) {
@@ -569,7 +575,7 @@ class MainActivity : Activity() {
     private fun playlistJson(p: Playlist) = JSONObject()
         .put("tela", p.tela).put("playlist", p.playlist).put("conteudo", p.conteudo).put("chave_api", p.chaveApi)
         .put("intervalo_playlist_s", p.intervaloPlaylistS).put("intervalo_sinal_s", p.intervaloSinalS).put("rotacao", p.rotacao)
-        .put("pausada", p.pausada).put("liberada_ate", p.liberadaAte ?: JSONObject.NULL)
+        .put("pausada", p.pausada).put("rodape", p.rodape.json()).put("liberada_ate", p.liberadaAte ?: JSONObject.NULL)
         .put("atualizar", p.atualizar?.let { JSONObject().put("codigo", it.codigo).put("nome", it.nome).put("sha256", it.sha256).put("url", it.url) } ?: JSONObject.NULL)
         .put("itens", JSONArray(p.itens.map {
             JSONObject().put("id", it.id).put("nome", it.nome).put("tipo", it.tipo).put("md5", it.md5).put("tamanho", it.tamanho)
