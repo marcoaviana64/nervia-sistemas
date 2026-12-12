@@ -255,7 +255,7 @@ const db = pg => pg.evaluate(() => window.__db);
     ok(await pg.locator('#rMar').isDisabled() && (await pg.locator('#dlgf').innerText()).includes('fale com a Nervia'), 'rodapé: cliente não desmarca a marca');
     ok((await pg.locator('#dlgf').innerText()).includes('só aparece a partir do app 1.15'), 'rodapé: avisa que o app da TV é antigo');
     await pg.check('#rLig'); await pg.fill('#rTxt', 'Loja Exemplo · Centro');
-    ok((await pg.locator('#rPrev').innerText()).includes('Loja Exemplo · Centro') && await pg.locator('#rPrev img').count() === 1, 'rodapé: prévia com o texto e a marca');
+    ok((await pg.locator('#rPrev').innerText()).includes('Loja Exemplo · Centro') && (await pg.locator('#rPrev').innerText()).includes('Mídia Indoor'), 'rodapé: prévia com o texto e a marca');
     await pg.check('#rTodas'); await pg.click('#rOk'); await pg.waitForTimeout(300);
     const dR = await db(pg);
     ok(dR.mi_telas.filter(t => t.conta_id === 'c1').every(t => t.rodape_ligado && t.rodape_texto === 'Loja Exemplo · Centro' && t.rodape_marca === true), 'rodapé: salvo em todas as TVs da conta, com a marca');
