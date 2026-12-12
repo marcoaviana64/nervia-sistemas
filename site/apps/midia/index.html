@@ -519,7 +519,7 @@ document.addEventListener("click", async e => {
     else if (a === "porDias") dlgPorDias(id || null);
     else if (a === "extrato") await dlgExtrato();
     else if (a === "appAtualizar") await pedirAtualizacao([id]);
-    else if (a === "appAtualizarTodas") await pedirAtualizacao(TELAS.filter(t => appVelho(t) && appSeAtualiza(t) && !t.atualizar).map(t => t.id));
+    else if (a === "appAtualizarTodas") await pedirAtualizacao(TELAS.filter(podePedir).map(t => t.id));
     else if (a === "appCancelar") await cancelarAtualizacao(id);
     else if (a === "rodape") dlgRodape(TELAS.find(x => x.id === id));
     else if (a === "trocarAparelho") dlgTrocarAparelho(TELAS.find(x => x.id === id));

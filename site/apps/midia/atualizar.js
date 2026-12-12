@@ -18,6 +18,9 @@ function verCmp(a, b) {
 }
 const appVelho = t => APP_PUB && t.versao_app && verCmp(t.versao_app, APP_PUB.nome) < 0;
 const appSeAtualiza = t => t.versao_app && verCmp(t.versao_app, APP_MIN_ATUALIZA) >= 0;
+/** pedido feito para uma versão anterior à publicada (ex.: pedido da 1.14 e saiu a 1.15): pode pedir de novo */
+const pedidoVelho = t => !!(t.atualizar && APP_PUB && Number(t.atualizar.codigo) < Number(APP_PUB.codigo));
+const podePedir = t => appVelho(t) && appSeAtualiza(t) && (!t.atualizar || pedidoVelho(t));
 const situacaoAtualizacao = t => ((Array.isArray(t.erros) ? t.erros : []).find(e => e.nome === "Atualização do app") || {}).erro || "";
 
 /** Linha extra na coluna Aparelho. */
@@ -26,7 +29,9 @@ function colApp(t) {
     const sit = situacaoAtualizacao(t);
     return `<div>${tag(`atualização para ${t.atualizar.nome} pedida`, "t-info")}</div>
       <div class="mut">${esc(sit || "a TV recebe o pedido em até 5 minutos")}</div>
-      ${ADMIN ? `<button class="lnk" data-acao="appCancelar" data-id="${t.id}">cancelar o pedido</button>` : ""}`;
+      ${pedidoVelho(t) ? `<div>${tag(`a versão ${APP_PUB.nome} já saiu`, "t-warn")}</div>` : ""}
+      ${ADMIN ? (pedidoVelho(t) ? `<button class="lnk" data-acao="appAtualizar" data-id="${t.id}">pedir a ${esc(APP_PUB.nome)}</button> · ` : "")
+        + `<button class="lnk" data-acao="appCancelar" data-id="${t.id}">cancelar o pedido</button>` : ""}`;
   }
   if (!appVelho(t)) return "";
   if (!appSeAtualiza(t)) return `<div>${tag(`app desatualizado (${APP_PUB.nome} disponível)`, "t-warn")}</div>
@@ -38,7 +43,7 @@ function colApp(t) {
 /** Botão no alto da tabela (só equipe Nervia, só quando há TV para atualizar). */
 function botaoAtualizarTodas() {
   if (!ADMIN) return "";
-  const n = TELAS.filter(t => appVelho(t) && appSeAtualiza(t) && !t.atualizar).length;
+  const n = TELAS.filter(podePedir).length;
   return n ? `<button class="bt" data-acao="appAtualizarTodas">Atualizar app (${n} TV${n > 1 ? "s" : ""})</button> ` : "";
 }
 
@@ -46,7 +51,7 @@ async function pedirAtualizacao(ids) {
   if (!APP_PUB) return msg("err", "Não consegui ler a versão publicada (tv.json). Tente de novo.");
   if (!confirm(`Pedir a atualização do app para a versão ${APP_PUB.nome} em ${ids.length} TV${ids.length > 1 ? "s" : ""}?\n\n` +
     "Em até 5 minutos a TV baixa a versão nova e abre a tela de instalação. Alguém no local precisa apertar \"Instalar\" com o controle " +
-    "(o Android não instala sem confirmação). Até lá, a tela de instalação fica aparecendo na TV.")) return;
+    "(o Android não instala sem confirmação). A tela de instalação fica uns 3 minutos e volta a cada 30 minutos: esteja perto da TV.")) return;
   const n = checar(await sb.rpc("mi_tela_atualizar", { p_telas: ids, p_versao: { codigo: APP_PUB.codigo, nome: APP_PUB.nome, sha256: APP_PUB.sha256 } }));
   await carregar(); render(); msg("ok", `Atualização pedida em ${n} TV${n === 1 ? "" : "s"}. Combine com o local para apertarem "Instalar" quando a tela aparecer.`);
 }

@@ -68,6 +68,7 @@ class MainActivity : Activity() {
     private lateinit var grande: TextView
     private lateinit var detalhe: TextView
     private lateinit var rodape: TextView
+    private lateinit var aviso: TextView             // "atualização pronta: aperte OK" (1.16)
     private lateinit var faixa: Faixa                // rodapé por cima do vídeo: hora, texto do local, marca (2.11)
     private lateinit var vitrine: Vitrine            // tela de espera com propaganda (vinculada, sem nada para passar)
     private var player: ExoPlayer? = null
@@ -131,7 +132,10 @@ class MainActivity : Activity() {
         exibicoes.fechar()   // fora da tela não conta como tempo de tela
         // saiu da tela (botão Home, outro app, economia de energia): volta sozinho em 3 minutos.
         // O técnico que precisa mexer na TV tem esse tempo; para parar de vez, desinstale ou force a parada.
-        if (!saindoDeProposito && !isChangingConfigurations) Relancar.agendar(this, 3 * 60_000L)
+        if (!saindoDeProposito && !isChangingConfigurations) {
+            val agora = android.os.SystemClock.elapsedRealtime()
+            Relancar.agendar(this, maxOf(3 * 60_000L, Estado.instalandoAte - agora))   // 1.16: não volta por cima da instalação
+        }
     }
 
     override fun onDestroy() {
@@ -184,6 +188,11 @@ class MainActivity : Activity() {
         palco.addView(painel, FrameLayout.LayoutParams(-1, -1))
         vitrine = Vitrine(this, handler)
         palco.addView(vitrine.view, FrameLayout.LayoutParams(-1, -1))
+        aviso = texto(15f, Color.WHITE, negrito = true).apply {
+            text = "Atualização do app pronta · aperte OK no controle para instalar"
+            setBackgroundColor(Color.argb(210, 16, 125, 154)); val pd = sp(10f).toInt(); setPadding(pd, pd / 2, pd, pd / 2); visibility = View.GONE
+        }
+        palco.addView(aviso, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { val m = sp(16f).toInt(); setMargins(m, m, m, m) })
         raiz.addView(palco, FrameLayout.LayoutParams(-1, -1))
         raiz.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob -> if (r - l != or_ - ol || b - t != ob - ot) raiz.post { aplicarRotacao(rotacao) } }
         setContentView(raiz)
@@ -205,6 +214,25 @@ class MainActivity : Activity() {
         if (::faixa.isInitialized) faixa.arrumar(pw, ph)
         // com a imagem girada, a amostragem da imagem usa o tamanho do palco
         palco.requestLayout()
+    }
+
+    /** 1.16: abre a tela de instalação e dá 10 min para alguém apertar "Instalar" antes de o app voltar à frente. */
+    private fun abrirInstalacao(i: android.content.Intent) {
+        Estado.instalandoAte = android.os.SystemClock.elapsedRealtime() + Estado.INSTALANDO_MS
+        runCatching { startActivity(i) }
+    }
+
+    /** Aviso discreto no canto enquanto a atualização espera: o OK do controle abre a instalação. */
+    private fun mostrarAvisoAtualizacao() {
+        aviso.visibility = if (atualizador.pronta != null) View.VISIBLE else View.GONE
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val ok = keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+            keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER || keyCode == android.view.KeyEvent.KEYCODE_BUTTON_A
+        val i = atualizador.pronta
+        if (ok && i != null) { abrirInstalacao(i); return true }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun pararReproducao() {
@@ -316,7 +344,8 @@ class MainActivity : Activity() {
                 nomeTela = p.tela; intervaloSinal = p.intervaloSinalS; liberadaAte = p.liberadaAte
                 // atualização pedida pelo painel: baixa e abre a instalação (fora da thread da tela)
                 withContext(Dispatchers.IO) {
-                    val sit = atualizador.tratar(p.atualizar, System.currentTimeMillis()) { i -> handler.post { runCatching { startActivity(i) } } }
+                    val sit = atualizador.tratar(p.atualizar, System.currentTimeMillis()) { i -> handler.post { abrirInstalacao(i) } }
+                    handler.post { mostrarAvisoAtualizacao() }
                     if (sit == null) erros.remove(Atualizador.CHAVE) else erros[Atualizador.CHAVE] = sit
                 }
                 if (p.rodape != faixa.cfg) faixa.aplicar(p.rodape)
