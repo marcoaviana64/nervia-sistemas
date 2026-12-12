@@ -285,7 +285,7 @@ function previaRodape(ligado, texto, marca) {
 function dlgRodape(t) {
   const outras = TELAS.filter(x => x.id !== t.id).length;
   $("dlgf").innerHTML = `<h3>Rodapé da TV "${esc(t.nome)}"</h3>
-    <div class="mut">Faixa fina e escura por cima do vídeo, no pé da tela: hora de Brasília à esquerda, o seu texto no meio e, à direita, a marca "Mídia Indoor" com o QR code da página do produto (app 1.17). Na TV em pé, fica no pé da imagem já girada.</div>
+    <div class="mut">Faixa fina e escura por cima do vídeo, no pé da tela: hora de Brasília à esquerda, o seu texto no meio e, à direita, a marca "Mídia Indoor" e nervia.com.br/midia, em letra pequena; o QR code da página do produto aparece só 15 segundos a cada 3 minutos, para não tirar a atenção do seu vídeo (app 1.17). Na TV em pé, fica no pé da imagem já girada.</div>
     <label style="text-transform:none;letter-spacing:0;font-size:13px;display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="rLig" ${t.rodape_ligado ? "checked" : ""} style="width:auto"> Mostrar o rodapé nesta TV</label>
     <label>Texto do meio (até 60 caracteres; vazio = só a hora e a marca)</label><input id="rTxt" maxlength="60" value="${esc(t.rodape_texto || "")}" placeholder="Ex.: Linum Ipanema · Roupas de Linho">
     <label style="text-transform:none;letter-spacing:0;font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="rMar" ${t.rodape_marca !== false ? "checked" : ""} ${!ADMIN && t.rodape_marca !== false ? "disabled" : ""} style="width:auto"> Marca "Mídia Indoor" e QR code à direita${!ADMIN ? ' <span class="mut">(para retirar a marca, fale com a Nervia)</span>' : ""}</label>
