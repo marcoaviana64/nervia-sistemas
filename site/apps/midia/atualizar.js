@@ -25,18 +25,19 @@ const situacaoAtualizacao = t => ((Array.isArray(t.erros) ? t.erros : []).find(e
 
 /** Linha extra na coluna Aparelho. */
 function colApp(t) {
-  if (t.atualizar) {
+  const ver = t.versao_app ? `<div>${tag(`App ${t.versao_app}`, appVelho(t) ? "t-warn" : "t-ok")}${!appVelho(t) && APP_PUB ? ` <span class="mut">versão mais nova</span>` : ""}</div>` : "";
+  if (t.atualizar && !(t.versao_app && verCmp(t.versao_app, t.atualizar.nome) >= 0)) {
     const sit = situacaoAtualizacao(t);
-    return `<div>${tag(`atualização para ${t.atualizar.nome} pedida`, "t-info")}</div>
+    return `${ver}<div>${tag(`atualização para ${t.atualizar.nome} pedida`, "t-info")}</div>
       <div class="mut">${esc(sit || "a TV recebe o pedido em até 5 minutos")}</div>
       ${pedidoVelho(t) ? `<div>${tag(`a versão ${APP_PUB.nome} já saiu`, "t-warn")}</div>` : ""}
       ${ADMIN ? (pedidoVelho(t) ? `<button class="lnk" data-acao="appAtualizar" data-id="${t.id}">pedir a ${esc(APP_PUB.nome)}</button> · ` : "")
         + `<button class="lnk" data-acao="appCancelar" data-id="${t.id}">cancelar o pedido</button>` : ""}`;
   }
-  if (!appVelho(t)) return "";
-  if (!appSeAtualiza(t)) return `<div>${tag(`app desatualizado (${APP_PUB.nome} disponível)`, "t-warn")}</div>
+  if (!appVelho(t)) return ver;
+  if (!appSeAtualiza(t)) return `${ver}<div>${tag(`app desatualizado (${APP_PUB.nome} disponível)`, "t-warn")}</div>
     <div class="mut">esta versão não se atualiza pelo painel: instale à mão uma vez pelo Downloader (nervia.com.br/tv.apk)</div>`;
-  return `<div>${tag(`app desatualizado (${APP_PUB.nome} disponível)`, "t-warn")}</div>
+  return `${ver}<div>${tag(`app desatualizado (${APP_PUB.nome} disponível)`, "t-warn")}</div>
     ${ADMIN ? `<button class="lnk" data-acao="appAtualizar" data-id="${t.id}">atualizar app</button>` : ""}`;
 }
 

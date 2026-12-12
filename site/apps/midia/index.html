@@ -242,7 +242,7 @@ function vTelas() {
         ${colCredito(t)}
         <td><select data-pl="${t.id}"><option value="">— nenhuma (tela de espera) —</option>${PLS.map(p => `<option value="${p.id}" ${p.id === t.playlist_id ? "selected" : ""}>${esc(p.nome)}</option>`).join("")}</select></td>
         <td><select data-rot="${t.id}" title="Como a TV está instalada: o app gira a imagem para ficar certa">${POSICOES.map(([g, n]) => `<option value="${g}" ${g === (t.rotacao || 0) ? "selected" : ""}>${n}</option>`).join("")}</select></td>
-        <td class="esc-m">${esc(t.modelo || "—")}<div class="mut">${t.android ? "Android " + esc(t.android) : ""}${t.versao_app ? " · app " + esc(t.versao_app) : ""}${t.espaco_livre_mb != null ? ` · ${(t.espaco_livre_mb / 1024).toFixed(1).replace(".", ",")} GB livres` : ""}</div>${colApp(t)}</td>
+        <td class="esc-m">${esc(t.modelo || "—")}<div class="mut">${t.android ? "Android " + esc(t.android) : ""}${t.espaco_livre_mb != null ? ` · ${(t.espaco_livre_mb / 1024).toFixed(1).replace(".", ",")} GB livres` : ""}</div>${colApp(t)}</td>
         <td class="esc-m">${t.baixando && errosDownload(t).length ? tag(`não consegue baixar ${errosDownload(t).length} arquivo(s)`, "t-crit") : t.baixando ? tag(`baixando ${t.baixando} arquivo(s)`, "t-info") : t.ultimo_sinal ? tag("em dia", "t-ok") : ""}
           ${t.espaco_livre_mb != null && t.espaco_livre_mb * 1048576 < usado() + 524288000 ? tag(`pouco espaço: ${(t.espaco_livre_mb / 1024).toFixed(1).replace(".", ",")} GB livres`, "t-warn") : ""}
           ${erros.filter(e => e.nome !== "Atualização do app").map(e => `<div class="mut" style="color:var(--crit)">${esc(e.nome)}: ${esc(e.erro)}</div>`).join("")}</td>
@@ -264,7 +264,7 @@ function dicaDownload(erros) {
 }
 // ---------------------------------------------------------------- Rodapé (2.11): faixa por cima do vídeo
 function rodapeLinha(t) {
-  if (!t.rodape_ligado) return "";
+  if (!t.rodape_ligado) return `<div class="mut">rodapé desligado (botão Rodapé)</div>`;
   const velho = t.versao_app && versaoMenor(t.versao_app, "1.15");
   return `<div class="mut">rodapé: hora${t.rodape_texto ? " · " + esc(t.rodape_texto) : ""}${t.rodape_marca ? " · marca Nervia" : ""}${velho ? ` ${tag("app desta TV não mostra: atualize", "t-warn")}` : ""}</div>`;
 }
