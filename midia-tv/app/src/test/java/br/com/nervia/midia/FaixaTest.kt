@@ -23,9 +23,9 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "xhdpi")
 class FaixaTest {
-    private fun desenhar(w: Int, h: Int, nome: String, cfg: RodapeCfg): Faixa {
+    private fun desenhar(w: Int, h: Int, nome: String, cfg: RodapeCfg, fundo: Int = Color.rgb(200, 120, 160)): Faixa {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val palco = FrameLayout(ctx).apply { setBackgroundColor(Color.rgb(200, 120, 160)) }
+        val palco = FrameLayout(ctx).apply { setBackgroundColor(fundo) }
         val f = Faixa(ctx, Handler(Looper.getMainLooper()))
         palco.addView(f.view)
         f.arrumar(w, h); f.aplicar(cfg)
@@ -53,6 +53,11 @@ class FaixaTest {
         assertEquals(1920, f.view.bottom)
         assertEquals((1080 * Faixa.ALTURA).toInt(), f.view.height)          // mesma altura deitada ou em pé
         assertFalse(f.marcaVisivel)
+    }
+
+    /** Só a faixa, com fundo transparente: para montar a prévia sobre uma foto de verdade. */
+    @Test fun transparente() {
+        desenhar(1080, 1920, "faixa-transparente-em-pe", RodapeCfg(true, "Linum Ipanema · Roupas de Linho", true), Color.TRANSPARENT)
     }
 
     @Test fun desligada() {
