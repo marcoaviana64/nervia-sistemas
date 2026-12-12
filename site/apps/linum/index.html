@@ -1195,6 +1195,10 @@ function verVenda(id, abrirCv) {
       <div><label for="vdmot">Motivo</label><input id="vdmot" maxlength="300" placeholder="ex.: a venda foi no dia 22, lançada depois"></div></div>
       <div class="mut">Só a data muda: peças, valores, comissão e o histórico da cliente ficam como estão. Fica registrado na auditoria.</div>
       <div class="acoes"><button type="button" class="bt pri" id="vdsalvar">Salvar a data</button></div></div>
+    <div id="vcancbox" class="campo" hidden><b>Cancelar a venda nº ${v.id}</b>
+      <label for="vcmot">Motivo do cancelamento</label><textarea id="vcmot" rows="2" maxlength="300" placeholder="ex.: lançada na loja errada, vai ser registrada de novo"></textarea>
+      <div class="mut">As peças voltam para o estoque da loja da venda. Fica registrado na auditoria.</div>
+      <div class="acoes"><button type="button" class="bt" id="vcancx">Voltar</button><button type="button" class="bt" id="vcancok" style="color:var(--crit);border-color:var(--crit)">Confirmar cancelamento</button></div></div>
     ${podeCv ? `<div id="vcvbox" class="campo" hidden><b>Comprovante do cartão (CV)</b>
       ${(v.pagamentos || []).map((p, i) => eCartao(p) ? `<div class="duas"><div><label for="vcv${i}">${esc(FORMAS[p.forma])} · ${brl(p.valor)}</label><input id="vcv${i}" data-cvi="${i}" inputmode="numeric" maxlength="14" value="${esc(p.cv || "")}" placeholder="número depois de “CV:”"></div><div></div></div>` : "").join("")}
       ${(v.pagamentos || []).some(p => eCartao(p) && p.cv) ? '<div><label for="vcvmot">Motivo (só para corrigir um CV já informado)</label><input id="vcvmot" maxlength="300" placeholder="ex.: digitei um número errado"></div>' : ""}
@@ -1230,9 +1234,12 @@ function verVenda(id, abrirCv) {
       $("dlg").close(); await carregar(); await telaVendas(); msg("ok", `Venda nº ${v.id}: data corrigida para ${dataBR(d)}.`);
     } catch (e) { $("verr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   };
-  if ($("vcanc")) $("vcanc").onclick = async () => {
-    const motivo = prompt("Motivo do cancelamento (as peças voltam para o estoque da loja):");
-    if (motivo === null) return;
+  // 3.5: motivo num campo da própria venda (o prompt() do navegador não abria por cima da janela da venda em alguns aparelhos)
+  if ($("vcanc")) $("vcanc").onclick = () => { $("vcancbox").hidden = false; $("vcmot").focus(); };
+  if ($("vcancx")) $("vcancx").onclick = () => { $("vcancbox").hidden = true; };
+  if ($("vcancok")) $("vcancok").onclick = async () => {
+    const motivo = $("vcmot").value.trim();
+    if (motivo.length < 5) { $("verr").innerHTML = '<div class="msg err">Escreva o motivo do cancelamento (pelo menos 5 letras).</div>'; $("vcmot").focus(); return; }
     try { checar(await sb.rpc("lin_venda_cancelar", { p_venda: v.id, p_motivo: motivo })); $("dlg").close(); await carregar(); await telaVendas(); msg("ok", `Venda nº ${v.id} cancelada; as peças voltaram para o estoque.`); }
     catch (e) { $("verr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   };

@@ -484,7 +484,11 @@ try:
         pg.click(".lurow"); pg.wait_for_selector("#dlg[open]")
         ok("Venda nº" in pg.text_content("#dlgf"), "aba Lucro por venda: clique abre a boleta")
         pg.click("#vfechar"); aba(pg, "#abaVendas"); pg.wait_for_selector(".vrow")
-        pg.click(".vrow"); pg.wait_for_selector("#vcanc"); pg.click("#vcanc"); pg.wait_for_timeout(1000)
+        pg.click(".vrow"); pg.wait_for_selector("#vcanc"); pg.click("#vcanc")
+        ok(pg.is_visible("#vcmot"), "3.5: cancelar abre o campo do motivo na própria venda")
+        pg.click("#vcancok"); pg.wait_for_timeout(300)
+        ok("pelo menos 5" in pg.text_content("#verr"), "3.5: sem motivo não cancela")
+        pg.fill("#vcmot", "Cliente desistiu da compra"); pg.click("#vcancok"); pg.wait_for_timeout(1000)
         ok("cancelada" in pg.text_content("#msg") and qtd_banco(V_AZUL_P, "Ipanema") == 3
            and psql("select motivo_cancelamento from lin_vendas", saida=True) == "Cliente desistiu da compra", "Dono cancela: peças voltam e o motivo fica")
         ok(psql("select count(*) from auditoria where acao in ('linum_venda_registrada', 'linum_venda_cancelada', 'linum_cliente_criado')", saida=True) == "3", "venda, cancelamento e cliente na auditoria")
@@ -581,7 +585,7 @@ try:
         ok("já usou" in pg.text_content("#terr"), "Dono não cancela a devolução cujo crédito já foi usado")
         pg.click("#tfechar"); pg.click(f'.vrow[data-v="{vc}"]'); pg.wait_for_selector("#vcanc")
         ok("Valor da nota fiscal" in pg.text_content("#dlgf") and "Crédito da cliente" in pg.text_content("#dlgf"), "boleta mostra o crédito usado e o valor da nota fiscal")
-        pg.click("#vcanc"); pg.wait_for_timeout(1000)
+        pg.click("#vcanc"); pg.fill("#vcmot", "Lançada por engano"); pg.click("#vcancok"); pg.wait_for_timeout(1000)
         ok(psql(f"select sum(valor) from lin_creditos where cliente_id = '{cli}'", saida=True) == pago_p and qtd_banco(V_AZUL_M, "Gávea") == m_gav, "cancelar a nova venda devolve o crédito e a peça")
         pg.click(".trow"); pg.wait_for_selector("#tcanc"); pg.click("#tcanc"); pg.wait_for_timeout(1000)
         ok("cancelada" in pg.text_content("#msg") and qtd_banco(V_AZUL_P, "Gávea") == p_gav and psql(f"select sum(valor) from lin_creditos where cliente_id = '{cli}'", saida=True) == "0.00",
