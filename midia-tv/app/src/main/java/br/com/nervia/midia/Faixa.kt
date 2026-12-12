@@ -22,6 +22,9 @@ import java.util.TimeZone
  * e semitransparente no pé da tela com a hora de Brasília à esquerda, o texto do local no meio e a marca da Nervia à
  * direita (a equipe Nervia pode retirar a marca). Fica no palco, então gira junto com a TV em pé. A vitrine e a tela do
  * código ficam por cima dela (são opacas), então ela só aparece com mídia passando.
+ * 2.14 (app 1.17, pedido do Marco): a marca virou "Mídia Indoor" + nervia.com.br/midia + um QR code que leva para a página
+ * do produto (?o=tv, contada nos Acessos do site), para quem olha a TV saber que pode contratar. O QR é 1,5× a altura da
+ * faixa e sobe um pouco acima dela (lê melhor de longe); some junto com a marca quando a equipe Nervia a retira.
  */
 class Faixa(private val ctx: Context, private val handler: Handler) {
     private fun texto(cor: Int, negrito: Boolean = false) = TextView(ctx).apply {
@@ -33,15 +36,21 @@ class Faixa(private val ctx: Context, private val handler: Handler) {
     private val hora = texto(Color.WHITE, negrito = true)
     private val data = texto(Color.rgb(170, 190, 196))
     private val local = texto(Color.WHITE).apply { isSingleLine = false; setHorizontallyScrolling(false); maxLines = 1; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.CENTER }
-    private val marca = ImageView(ctx).apply { setImageResource(R.drawable.vitrine_logo); adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_END }
+    private val nome = texto(Color.WHITE, negrito = true).apply { text = "Mídia Indoor" }
+    private val site = texto(Color.rgb(140, 214, 232)).apply { text = "nervia.com.br/midia" }
+    private val marca = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; addView(nome); addView(site) }
+    private val qr = ImageView(ctx).apply { setImageResource(R.drawable.rodape_qr); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.WHITE) }
     private val blocoHora = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; addView(hora); addView(data) }
-    val view = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+    /** a faixa escura */
+    val barra = LinearLayout(ctx).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         setBackgroundColor(FUNDO)
         addView(blocoHora, LinearLayout.LayoutParams(-2, -2))
         addView(local, LinearLayout.LayoutParams(0, -2, 1f))
         addView(marca, LinearLayout.LayoutParams(-2, -2))
     }
+    /** o que vai no palco: a faixa no pé e o QR por cima dela, à direita */
+    val view = FrameLayout(ctx).apply { visibility = View.GONE; clipChildren = false; addView(barra); addView(qr) }
     var cfg = RodapeCfg(); private set
 
     private val relogio = object : Runnable {
@@ -55,22 +64,33 @@ class Faixa(private val ctx: Context, private val handler: Handler) {
     /** Tamanho proporcional ao palco (a menor dimensão: em pé ou deitada, a faixa tem a mesma altura). */
     fun arrumar(largura: Int, altura: Int) {
         val h = (minOf(largura, altura) * ALTURA).toInt().coerceAtLeast(24)
-        view.layoutParams = FrameLayout.LayoutParams(-1, h, Gravity.BOTTOM)
+        val q = (h * QR).toInt()
         val pad = (h * 0.45f).toInt()
-        view.setPadding(pad, 0, pad, 0)
+        view.layoutParams = FrameLayout.LayoutParams(-1, q + pad / 3, Gravity.BOTTOM)
+        barra.layoutParams = FrameLayout.LayoutParams(-1, h, Gravity.BOTTOM)
+        qr.layoutParams = FrameLayout.LayoutParams(q, q, Gravity.BOTTOM or Gravity.END).apply { rightMargin = pad / 2; bottomMargin = pad / 3 }
+        qr.setPadding(q / 22, q / 22, q / 22, q / 22)
+        barra.setPadding(pad, 0, if (cfg.marca) q + pad else pad, 0)
         hora.setTextSize(TypedValue.COMPLEX_UNIT_PX, h * 0.48f)
         data.setTextSize(TypedValue.COMPLEX_UNIT_PX, h * 0.30f)
         (data.layoutParams as? LinearLayout.LayoutParams)?.leftMargin = (h * 0.25f).toInt()
         local.setTextSize(TypedValue.COMPLEX_UNIT_PX, h * 0.40f)
         local.setPadding(pad, 0, pad, 0)
-        marca.layoutParams = LinearLayout.LayoutParams(-2, (h * 0.50f).toInt())
+        nome.setTextSize(TypedValue.COMPLEX_UNIT_PX, h * 0.34f)
+        site.setTextSize(TypedValue.COMPLEX_UNIT_PX, h * 0.23f)
+        (site.layoutParams as? LinearLayout.LayoutParams)?.topMargin = (h * 0.04f).toInt()
+        largura0 = largura; altura0 = altura
         view.requestLayout()
     }
+
+    private var largura0 = 0; private var altura0 = 0
 
     fun aplicar(c: RodapeCfg) {
         cfg = c
         local.text = c.texto
         marca.visibility = if (c.marca) View.VISIBLE else View.GONE
+        qr.visibility = marca.visibility
+        if (largura0 > 0) arrumar(largura0, altura0)   // o espaço do QR na faixa depende da marca
         handler.removeCallbacks(relogio)
         if (c.ligado) { view.visibility = View.VISIBLE; relogio.run() } else view.visibility = View.GONE
     }
@@ -81,6 +101,7 @@ class Faixa(private val ctx: Context, private val handler: Handler) {
 
     companion object {
         const val ALTURA = 0.075f                       // da menor dimensão da tela
+        const val QR = 1.5f                             // lado do QR code, em alturas da faixa
         val FUNDO = Color.argb(178, 6, 14, 17)          // escuro, ~70% opaco
         private val BRASILIA = TimeZone.getTimeZone("America/Sao_Paulo")
         private val HORA = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = BRASILIA }

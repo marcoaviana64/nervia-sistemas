@@ -42,7 +42,7 @@ class FaixaTest {
         val f = desenhar(1920, 1080, "faixa-deitada", RodapeCfg(true, "Linum Ipanema · Roupas de Linho", true))
         assertEquals(View.VISIBLE, f.view.visibility)
         assertEquals(1080, f.view.bottom)                                   // no pé da tela
-        assertEquals((1080 * Faixa.ALTURA).toInt(), f.view.height)          // fina
+        assertEquals((1080 * Faixa.ALTURA).toInt(), f.barra.height)         // fina
         assertTrue(f.textos()[0].matches(Regex("\\d{2}:\\d{2}")))
         assertEquals("Linum Ipanema · Roupas de Linho", f.textos()[2])
         assertTrue(f.marcaVisivel)
@@ -51,9 +51,16 @@ class FaixaTest {
     @Test fun emPeSemMarca() {
         val f = desenhar(1080, 1920, "faixa-em-pe", RodapeCfg(true, "Multicenter Itaipu", false))
         assertEquals(1920, f.view.bottom)
-        assertEquals((1080 * Faixa.ALTURA).toInt(), f.view.height)          // mesma altura deitada ou em pé
+        assertEquals((1080 * Faixa.ALTURA).toInt(), f.barra.height)         // mesma altura deitada ou em pé
         assertFalse(f.marcaVisivel)
     }
+
+    @Test fun emPeComQr() {
+        val f = desenhar(1080, 1920, "faixa-em-pe-qr", RodapeCfg(true, "LINUM - ROUPAS DE LINHO", true))
+        assertTrue(f.marcaVisivel)
+    }
+
+    @Test fun tvPequena() { desenhar(1280, 720, "faixa-720", RodapeCfg(true, "LINUM - ROUPAS DE LINHO", true)) }
 
     /** Só a faixa, com fundo transparente: para montar a prévia sobre uma foto de verdade. */
     @Test fun transparente() {
