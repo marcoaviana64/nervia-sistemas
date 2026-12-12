@@ -1063,9 +1063,10 @@ function periodoPadrao() {
 async function telaVendas() {
   periodoPadrao();
   $("tela").innerHTML = '<div class="card">Carregando…</div>';
-  let semCli = [], nfs = [], devs = [];
+  let semCli = [], nfs = [], devs = [], pres = [];
   try { await Promise.all([carregarVendas(), carregarTrocas(), carregarVisitas(), carregarClientes(), carregarVendedoras(),
-    sb.rpc("lin_vendas_sem_cliente", { p_dias: 60 }).then(r => { semCli = r.error ? [] : r.data || []; })]); }
+    sb.rpc("lin_vendas_sem_cliente", { p_dias: 60 }).then(r => { semCli = r.error ? [] : r.data || []; }),
+    sb.from("lin_prevendas").select("*").eq("situacao", "aberta").order("criado_em").then(r => { pres = r.error ? [] : r.data || []; })]); }
   catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   // 2.78: vendas com nota fiscal (NFC-e) autorizada, para a etiqueta "NF" — toda a equipe, nas vendas que já vê
   if (VENDAS.length) { const r = await sb.rpc("lin_vendas_com_nf", { p_vendas: VENDAS.map(v => v.id) }); nfs = r.error ? [] : r.data || []; }
@@ -1108,6 +1109,11 @@ async function telaVendas() {
     ${VENDAS.some(semCv) ? `<div class="card" id="vsemcv"><h2>Vendas no cartão sem comprovante <span class="mut">(no período${dono() ? "" : ", suas"})</span></h2>
       <div class="mut" style="margin-bottom:6px">Informe o CV do comprovante da maquininha: é o que liga a venda à exportação da Rede.</div>
       ${VENDAS.filter(semCv).map(v => `<div class="vlin"><span>Nº ${v.id} · ${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(v.vendedora_nome)} · ${brl(vPago(v))}</span><button type="button" class="lnk" data-semcv="${v.id}">Informar comprovante</button></div>`).join("")}</div>` : ""}
+    ${pres.length ? `<div class="card" id="vprevendas"><h2>Pré-vendas em aberto <span class="mut">(${n(pres.length)})</span></h2>
+      <div class="mut" style="margin-bottom:6px">Vendas guardadas para conferir preço, estoque ou transferência. Não mexeram no estoque. Depois de acertar, clique em Continuar.</div>
+      ${pres.map(x => { const c = x.cliente_id ? cliente(x.cliente_id) : null, meu = dono() || x.criado_por === EU;
+        return `<div class="vlin"><span>Nº ${x.id} · ${dataHoraBR(x.atualizado_em || x.criado_em)} · ${esc(loja(x.loja_id).nome)} · ${esc(x.criado_nome || "")}${c ? " · " + esc(c.nome) : ""} · ${n(x.pecas)} peça${x.pecas === 1 ? "" : "s"} · ${brl(x.total)}<br><span class="tag lento">pendência</span> ${esc(x.pendencia)}</span>
+          <span class="acs">${meu ? `<button type="button" class="lnk" data-pvcont="${x.id}">Continuar</button><button type="button" class="lnk perigo" data-pvdesc="${x.id}">Descartar</button>` : ""}</span></div>`; }).join("")}</div>` : ""}
     ${semCli.length ? `<div class="card" id="vsemcli"><h2>Vendas sem cliente <span class="mut">(últimos 60 dias${controla() ? "" : ", suas"})</span></h2>
       <div class="mut" style="margin-bottom:6px">Esqueceu de colocar a cliente? Coloque aqui: a venda entra no histórico dela.</div>
       ${semCli.map(x => `<div class="vlin"><span>Nº ${x.id} · ${dataBR(x.data)} · ${esc(loja(x.loja_id).nome)} · ${esc(x.vendedora_nome)} · <span class="mut">${esc(x.pecas)}</span></span><button type="button" class="lnk" data-semcli="${x.id}">Colocar cliente</button></div>`).join("")}</div>` : ""}
@@ -1132,6 +1138,26 @@ async function telaVendas() {
   document.querySelectorAll(".vrow").forEach(r => r.onclick = () => verVenda(Number(r.dataset.v)));
   document.querySelectorAll("[data-semcli]").forEach(b => b.onclick = () => clienteDaVenda(semCli.find(x => x.id === +b.dataset.semcli)));
   document.querySelectorAll("[data-semcv]").forEach(b => b.onclick = () => verVenda(+b.dataset.semcv, true));
+  document.querySelectorAll("[data-pvcont]").forEach(b => b.onclick = () => novaVenda({ prevenda: pres.find(x => x.id === +b.dataset.pvcont) }));
+  document.querySelectorAll("[data-pvdesc]").forEach(b => b.onclick = () => descartarPrevenda(pres.find(x => x.id === +b.dataset.pvdesc)));
+}
+
+// 3.4: descartar a pré-venda (a cliente desistiu, foi lançada de novo…), com o motivo
+function descartarPrevenda(x) {
+  const g = $("dlg2f");
+  g.innerHTML = `<h3>Descartar a pré-venda nº ${x.id}</h3><div class="mut">${n(x.pecas)} peça(s) · ${brl(x.total)} · ${esc(x.pendencia)}</div>
+    <div class="campo"><label for="pvdmot">Motivo (obrigatório)</label><input id="pvdmot" maxlength="300" placeholder="Ex.: a cliente desistiu"></div>
+    <div id="pvderr"></div>
+    <div class="acoes"><button type="button" class="bt" id="pvdx">Voltar</button><button type="button" class="bt" id="pvdok" style="color:var(--crit);border-color:var(--crit)">Descartar</button></div>`;
+  $("pvdx").onclick = () => $("dlg2").close();
+  $("pvdok").onclick = async () => {
+    const t = $("pvdmot").value.trim();
+    if (t.length < 3) { $("pvderr").innerHTML = '<div class="msg err">Escreva o motivo.</div>'; return; }
+    $("pvdok").disabled = true;
+    try { checar(await sb.rpc("lin_prevenda_descartar", { p_id: x.id, p_motivo: t })); $("dlg2").close(); await telaVendas(); msg("ok", `Pré-venda nº ${x.id} descartada.`); }
+    catch (e) { $("pvderr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("pvdok").disabled = false; }
+  };
+  $("dlg2").showModal(); $("pvdmot").focus();
 }
 
 function verVenda(id, abrirCv) {
@@ -1296,6 +1322,16 @@ async function novaVenda(pre = {}) {
   // 2.46: venda das peças que a cliente comprou da malinha/reserva (CD = {id, tipo, loja, resp, respNome, itens: [{item_id, vid, q}]})
   const CD = pre.condicional || null;
   if (CD) { NV.loja = CD.loja; if (dono()) NV.vend = CD.resp || eu; }
+  // 3.4: pré-venda = rascunho salvo (não mexe no estoque); ao continuar, preços e estoque são os de agora
+  const PV = pre.prevenda || null, PVAV = [];
+  if (PV) { const d = PV.dados || {};
+    try { await carregarClientes(); } catch (e) { /* sem a lista, a cliente fica sem nome */ }
+    NV.data = d.data && d.dia && d.data !== d.dia && d.data <= hoje() ? d.data : hoje();   // boleta com data antiga continua com a data
+    NV.loja = d.loja || PV.loja_id || NV.loja; NV.vend = d.vend || NV.vend;
+    NV.cliente = PV.cliente_id ? cliente(PV.cliente_id) || null : null;
+    NV.desconto = d.desconto || ""; NV.obs = d.obs || "";
+    if (Array.isArray(d.pags) && d.pags.length) NV.pags = d.pags.map(x => ({ ...x }));
+    NV.cred.usar = !!(d.cred && d.cred.usar); NV.cred.valor = (d.cred && d.cred.valor) || ""; }
   try { await carregarPromos(); } catch (e) { PROMOS = []; }   // 2.58: preço de promoção na peça
   const f = $("dlgf");
   const soma = () => r2(NV.itens.reduce((s, i) => s + numV(i.vu) * (Number(i.q) || 0), 0));
@@ -1305,7 +1341,8 @@ async function novaVenda(pre = {}) {
   const aPagar = () => r2(totalV() - credUsado());
   const cdQ = vid => CD ? CD.itens.filter(i => i.vid === vid).reduce((s, i) => s + Number(i.q), 0) : 0;
   const disp = vid => qtd(vid, NV.loja) + cdQ(vid);   // as peças da malinha voltam ao estoque na mesma operação
-  f.innerHTML = `<h3>${CD ? `Venda da ${CD.tipo === "malinha" ? "malinha" : "reserva"} nº ${CD.id}` : "Nova venda"}</h3>
+  f.innerHTML = `<h3>${CD ? `Venda da ${CD.tipo === "malinha" ? "malinha" : "reserva"} nº ${CD.id}` : PV ? `Pré-venda nº ${PV.id}` : "Nova venda"}</h3>
+    ${PV ? `<div class="msg info" id="nvpvinfo"><b>Pendência:</b> ${esc(PV.pendencia)}<br><span class="mut">Salva por ${esc(PV.criado_nome || "")} em ${dataHoraBR(PV.atualizado_em || PV.criado_em)}. Os preços e o estoque abaixo são os de agora: confira antes de registrar.</span><div id="nvpvav"></div></div>` : ""}
     ${CD ? `<p class="mut" style="margin-top:0">As peças que a cliente comprou já estão na lista. Pode dar desconto ou acrescentar outras peças da loja. A comissão é de ${esc(CD.respNome || "quem montou")}.</p>` : ""}
     <div class="campo grade3">
       <div><label for="nvdata">Data</label><input type="date" id="nvdata" value="${NV.data}" max="${hoje()}"></div>
@@ -1326,7 +1363,7 @@ async function novaVenda(pre = {}) {
     </div>
     <div class="campo"><label for="nvobs">Observações</label><input id="nvobs" maxlength="500" placeholder="Ex.: Niver 21/07, troca combinada, ajuste na barra"></div>
     <div id="nverr"></div>
-    <div class="acoes"><button type="button" class="bt" id="nvx">Cancelar</button><button type="button" class="bt pri" id="nvok">Registrar venda</button></div>`;
+    <div class="acoes"><button type="button" class="bt" id="nvx">${PV ? "Fechar" : "Cancelar"}</button>${CD ? "" : `<button type="button" class="bt" id="nvpre" title="Guarda o que já foi lançado, sem mexer no estoque, para conferir preço, estoque ou transferência e continuar depois">${PV ? "Salvar pré-venda" : "Salvar como pré-venda"}</button>`}<button type="button" class="bt pri" id="nvok">Registrar venda</button></div>`;
 
   const totais = () => {
     const t = aPagar(), cu = credUsado();
@@ -1378,7 +1415,7 @@ async function novaVenda(pre = {}) {
   };
   const desenharItens = () => {
     $("nvitens").innerHTML = NV.itens.length ? `<div class="tw"><table><thead><tr><th>Peça</th><th class="num">Qtd</th><th class="num">Tabela</th><th class="num">Desc. %</th><th class="num">Valor</th><th class="num">Total</th><th></th></tr></thead><tbody>
-      ${NV.itens.map((it, i) => `<tr><td><b>${esc(it.ref)}</b> ${esc(it.desc)}<br><span class="mut">${esc(it.var)} · ${n(disp(it.vid))} na loja</span>${promoTag(it, i)}</td>
+      ${NV.itens.map((it, i) => `<tr><td><b>${esc(it.ref)}</b> ${esc(it.desc)}<br><span class="mut">${esc(it.var)} · ${n(disp(it.vid))} na loja</span>${Number(it.q) > disp(it.vid) ? ` <span class="tag fora" title="Confira o estoque ou a transferência antes de registrar">falta na loja</span>` : ""}${it.eraTab != null ? ` <span class="tag lento" title="Preço de tabela quando a pré-venda foi salva">preço mudou: era ${brl(it.eraTab)}</span>` : ""}${promoTag(it, i)}</td>
         <td class="num"><input data-i="${i}" data-k="q" type="number" min="1" max="${disp(it.vid)}" value="${it.q}" style="width:60px"></td>
         <td class="num">${brl(it.tab)}</td>
         <td class="num"><input data-i="${i}" data-k="pct" inputmode="decimal" value="${esc(it.pct)}" placeholder="0" style="width:64px"></td>
@@ -1458,6 +1495,32 @@ async function novaVenda(pre = {}) {
   $("nvdesc").oninput = e => { NV.desconto = e.target.value; totais(); };
   $("nvobs").oninput = e => NV.obs = e.target.value;
   $("nvx").onclick = () => $("dlg").close();
+  const dadosPV = () => ({ dia: hoje(), data: NV.data, loja: NV.loja, vend: NV.vend, cliente_id: NV.cliente ? NV.cliente.id : null, desconto: NV.desconto, obs: NV.obs,
+    itens: NV.itens.map(i => ({ vid: i.vid, ref: i.ref, var: i.var, q: i.q, pct: i.pct, vu: i.vu, tab: i.tab, manual: !!i.manual })),
+    pags: NV.pags.map(p => ({ ...p })), cred: { usar: NV.cred.usar, valor: NV.cred.valor } });
+  if ($("nvpre")) $("nvpre").onclick = () => {
+    if (!NV.itens.length) { $("nverr").innerHTML = '<div class="msg err">Acrescente ao menos uma peça antes de salvar a pré-venda.</div>'; return; }
+    const g = $("dlg2f");
+    g.innerHTML = `<h3>${PV ? `Salvar a pré-venda nº ${PV.id}` : "Salvar como pré-venda"}</h3>
+      <p class="mut" style="margin-top:0">O que já foi lançado fica guardado, sem mexer no estoque e sem contar como venda. Depois de conferir, abra em Vendas → Pré-vendas em aberto → Continuar.</p>
+      <div class="campo"><label for="pvpend">O que precisa ser conferido? (obrigatório)</label><textarea id="pvpend" rows="3" maxlength="500" placeholder="Ex.: preço da A12 está errado; a C05 M está na Gávea, falta a transferência">${esc(PV ? PV.pendencia : "")}</textarea></div>
+      <div id="pverr"></div>
+      <div class="acoes"><button type="button" class="bt" id="pvx">Voltar</button><button type="button" class="bt pri" id="pvok">Salvar pré-venda</button></div>`;
+    $("pvx").onclick = () => $("dlg2").close();
+    $("pvok").onclick = async () => {
+      const t = $("pvpend").value.trim();
+      if (t.length < 3) { $("pverr").innerHTML = '<div class="msg err">Escreva o que precisa ser conferido.</div>'; return; }
+      $("pvok").disabled = true;
+      try {
+        const id = checar(await sb.rpc("lin_prevenda_salvar", { p: { id: PV ? PV.id : null, loja_id: NV.loja, vendedora_id: NV.vend, cliente_id: NV.cliente ? NV.cliente.id : null, pendencia: t, total: totalV(), dados: dadosPV() } }));
+        $("dlg2").close(); $("dlg").close();
+        if (VISTA === "vendas") await telaVendas();
+        msg("ok", `Pré-venda nº ${id} salva. O estoque não mudou. Depois de conferir, continue em Vendas → Pré-vendas em aberto.`);
+      } catch (e) { $("pverr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("pvok").disabled = false; }
+    };
+    if (!$("dlg2").open) $("dlg2").showModal();
+    $("pvpend").focus();
+  };
   $("nvok").onclick = async () => {
     const erro = t => { $("nverr").innerHTML = `<div class="msg err">${esc(t)}</div>`; $("nverr").scrollIntoView({ block: "nearest" }); };
     if (!NV.itens.length) return erro("Acrescente ao menos uma peça.");
@@ -1472,6 +1535,7 @@ async function novaVenda(pre = {}) {
         itens: NV.itens.map(i => ({ variante_id: i.vid, quantidade: Number(i.q), valor_unitario: numBR(i.vu) || 0, desconto_pct: numBR(i.pct) || 0 })),
         pagamentos: pags };
       const id = CD ? checar(await sb.rpc("lin_condicional_venda", { p_id: CD.id, p_itens: CD.itens.map(i => ({ item_id: i.item_id, quantidade: Number(i.q) })), p: pv }))
+               : PV ? checar(await sb.rpc("lin_prevenda_vender", { p_id: PV.id, p: pv }))
                     : checar(await sb.rpc("lin_venda_registrar", { p: pv }));
       $("dlg").close(); await carregar();
       if (VISTA === "vendas") await telaVendas();
@@ -1482,6 +1546,18 @@ async function novaVenda(pre = {}) {
   };
   if (CD) CD.itens.forEach(ci => { for (const p of PRODUTOS) { const v = (p.variantes || []).find(x => x.id === ci.vid); if (v) { addItem(p, v);
     const it = NV.itens.find(i => i.vid === v.id); it.q = String(cdQ(v.id)); return; } } });
+  if (PV) { (PV.dados.itens || []).forEach(x => {
+    let pp = null, vv = null;
+    for (const p of PRODUTOS) { const v = (p.variantes || []).find(y => y.id === x.vid); if (v) { pp = p; vv = v; break; } }
+    if (!vv) { PVAV.push(`${x.ref || "Peça"} ${x.var || ""} não está mais à venda (cor/tamanho desativado ou excluído) e saiu da lista.`); return; }
+    const tab = Number(vv.preco_venda != null ? vv.preco_venda : pp.preco_venda) || 0;
+    const it = { vid: vv.id, ref: pp.referencia, desc: pp.descricao, var: nomeVar(vv), tab, q: String(x.q || "1"), pct: "", vu: moeda(tab), manual: !!x.manual };
+    if (x.manual) { it.vu = x.vu; it.pct = tab > 0 && numV(x.vu) < tab ? decBR(r2((1 - numV(x.vu) / tab) * 100)) : ""; }
+    if (Math.abs(tab - (Number(x.tab) || 0)) >= 0.005) { it.eraTab = Number(x.tab) || 0; PVAV.push(`${pp.referencia} ${nomeVar(vv)}: o preço mudou de ${brl(it.eraTab)} para ${brl(tab)}${x.manual ? " (o valor digitado na pré-venda foi mantido: confira)" : ""}.`); }
+    if (Number(it.q) > disp(vv.id)) PVAV.push(`${pp.referencia} ${nomeVar(vv)}: a loja tem ${n(disp(vv.id))} e a pré-venda tem ${it.q}.`);
+    aplicarPromo(it); NV.itens.push(it); });
+    if ($("nvpvav")) $("nvpvav").innerHTML = PVAV.length ? `<ul style="margin:6px 0 0 18px;padding:0">${PVAV.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : '<div style="margin-top:4px">✓ Preços e estoque iguais aos da pré-venda.</div>';
+    $("nvdesc").value = NV.desconto; $("nvobs").value = NV.obs; }
   desenharCliente(); desenharItens(); desenharPags(); carregarCred();
   if (!$("dlg").open) $("dlg").showModal();
 }
