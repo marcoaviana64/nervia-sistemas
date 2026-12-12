@@ -4106,6 +4106,56 @@ select pg_temp.ok((select count(*) = 1 from lin_vendas_devolucoes(array[(select 
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
 select pg_temp.ok((select count(*) = 0 from lin_vendas_devolucoes(array[(select v from lin_sp where k = 'va')::bigint])),
   'linum 2.85: outra vendedora não vê');
+-- linum 3.4: pré-venda (rascunho da venda, sem mexer no estoque; vender e descartar só quem fez ou o Dono)
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select lin_movimentar((select v from lin_sp where k = 'v')::uuid, (select v from lin_ids where k = 'gav')::uuid, 'entrada', 5, null, 'teste 2.94');
+insert into lin_sp select 'q0', quantidade::text from lin_estoque where variante_id = (select v from lin_sp where k = 'v')::uuid and loja_id = (select v from lin_ids where k = 'gav')::uuid;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.erro2(format($$select lin_prevenda_salvar('{"loja_id":"%s","pendencia":"","dados":{"itens":[{"vid":"%s","q":"1"}]}}')$$,
+  (select v from lin_ids where k = 'gav'), (select v from lin_sp where k = 'v')), 'o que precisa ser conferido', 'linum 3.4: pré-venda exige a pendência');
+select pg_temp.erro2(format($$select lin_prevenda_salvar('{"loja_id":"%s","pendencia":"conferir","dados":{"itens":[]}}')$$,
+  (select v from lin_ids where k = 'gav')), 'ao menos uma peça', 'linum 3.4: pré-venda sem peça é recusada');
+insert into lin_sp values ('pv', lin_prevenda_salvar(jsonb_build_object('loja_id', (select v from lin_ids where k = 'gav'), 'pendencia', 'preço da SP-282 errado', 'total', 240,
+  'dados', jsonb_build_object('itens', jsonb_build_array(jsonb_build_object('vid', (select v from lin_sp where k = 'v'), 'q', '2', 'tab', 120)))))::text);
+select pg_temp.ok((select situacao = 'aberta' and pecas = 2 and total = 240 and criado_por = '00000000-0000-0000-0000-00000000000c' from lin_prevendas where id = (select v from lin_sp where k = 'pv')::bigint)
+,
+  'linum 3.4: pré-venda salva');
+select lin_prevenda_salvar(jsonb_build_object('id', (select v from lin_sp where k = 'pv'), 'loja_id', (select v from lin_ids where k = 'gav'), 'pendencia', 'peça está em Ipanema', 'total', 240,
+  'dados', jsonb_build_object('itens', jsonb_build_array(jsonb_build_object('vid', (select v from lin_sp where k = 'v'), 'q', '2', 'tab', 120)))));
+select pg_temp.ok((select pendencia = 'peça está em Ipanema' and atualizado_em is not null from lin_prevendas where id = (select v from lin_sp where k = 'pv')::bigint),
+  'linum 3.4: quem fez atualiza a pré-venda');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+select pg_temp.ok((select count(*) from lin_prevendas where id = (select v from lin_sp where k = 'pv')::bigint) = (case when lin_controla_estoque() then 1 else 0 end),
+  'linum 3.4: Estoque vê a pré-venda; outra vendedora não');
+select pg_temp.erro2(format($$select lin_prevenda_descartar(%s, 'não quero')$$, (select v from lin_sp where k = 'pv')), 'Só quem fez a pré-venda', 'linum 3.4: outra pessoa não descarta a pré-venda');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.ok((select count(*) = 1 from lin_prevendas where id = (select v from lin_sp where k = 'pv')::bigint), 'linum 3.4: Dono vê a pré-venda');
+select pg_temp.ok((select quantidade = (select v from lin_sp where k = 'q0')::int from lin_estoque where variante_id = (select v from lin_sp where k = 'v')::uuid and loja_id = (select v from lin_ids where k = 'gav')::uuid), 'linum 3.4: pré-venda não mexe no estoque');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+insert into lin_sp values ('pvv', lin_prevenda_vender((select v from lin_sp where k = 'pv')::bigint, format('{"loja_id":"%s","itens":[{"variante_id":"%s","quantidade":2}],"pagamentos":[{"forma":"pix","valor":240}]}',
+  (select v from lin_ids where k = 'gav'), (select v from lin_sp where k = 'v'))::jsonb)::text);
+select pg_temp.ok((select situacao = 'vendida' and venda_id = (select v from lin_sp where k = 'pvv')::bigint from lin_prevendas where id = (select v from lin_sp where k = 'pv')::bigint)
+
+  and (select vendedora_id = '00000000-0000-0000-0000-00000000000c' from lin_vendas where id = (select v from lin_sp where k = 'pvv')::bigint),
+  'linum 3.4: vender a pré-venda registra a venda, baixa o estoque e fecha a pré-venda');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.ok((select quantidade = (select v from lin_sp where k = 'q0')::int - 2 from lin_estoque where variante_id = (select v from lin_sp where k = 'v')::uuid and loja_id = (select v from lin_ids where k = 'gav')::uuid), 'linum 3.4: a venda da pré-venda baixou o estoque');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.erro2(format($$select lin_prevenda_vender(%s, '{}')$$, (select v from lin_sp where k = 'pv')), 'já foi vendida', 'linum 3.4: pré-venda vendida não vende de novo');
+insert into lin_sp values ('pv2', lin_prevenda_salvar(jsonb_build_object('loja_id', (select v from lin_ids where k = 'gav'), 'pendencia', 'falta transferir', 'total', 120000,
+  'dados', jsonb_build_object('itens', jsonb_build_array(jsonb_build_object('vid', (select v from lin_sp where k = 'v'), 'q', '1000')))))::text);
+select pg_temp.erro2(format($$select lin_prevenda_vender(%s, '{"loja_id":"%s","itens":[{"variante_id":"%s","quantidade":1000}],"pagamentos":[{"forma":"pix","valor":120000}]}')$$,
+  (select v from lin_sp where k = 'pv2'), (select v from lin_ids where k = 'gav'), (select v from lin_sp where k = 'v')), 'estoque', 'linum 3.4: venda recusada (falta peça) não fecha a pré-venda');
+select pg_temp.ok((select situacao = 'aberta' from lin_prevendas where id = (select v from lin_sp where k = 'pv2')::bigint), 'linum 3.4: e a pré-venda continua aberta');
+select pg_temp.erro2(format($$select lin_prevenda_descartar(%s, '')$$, (select v from lin_sp where k = 'pv2')), 'motivo', 'linum 3.4: descartar exige o motivo');
+select lin_prevenda_descartar((select v from lin_sp where k = 'pv2')::bigint, 'a cliente desistiu');
+select pg_temp.ok((select situacao = 'descartada' and motivo = 'a cliente desistiu' from lin_prevendas where id = (select v from lin_sp where k = 'pv2')::bigint), 'linum 3.4: pré-venda descartada com o motivo');
+select pg_temp.erro2($$delete from lin_prevendas$$, 'permission denied', 'linum 3.4: a tela não apaga nem grava direto');
+reset role;
+select pg_temp.erro2($$delete from lin_prevendas$$, 'não se apaga', 'linum 3.4: pré-venda não se apaga');
+select pg_temp.ok((select count(*) = 5 and count(distinct acao) = 4 from auditoria where acao in ('linum_prevenda_salva', 'linum_prevenda_alterada', 'linum_prevenda_vendida', 'linum_prevenda_descartada')),
+  'linum 3.4: salvar, alterar, vender e descartar vão para a auditoria');
+set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 select lin_produto_salvar(jsonb_build_object('id', (select v from lin_sp where k = 'p'), 'referencia', 'SP-282', 'descricao', 'Colar sem preço', 'preco_venda', 0));
 reset role;
