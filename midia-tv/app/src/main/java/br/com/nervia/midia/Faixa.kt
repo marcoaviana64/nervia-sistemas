@@ -1,7 +1,9 @@
 package br.com.nervia.midia
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.Typeface
 import android.os.Handler
 import android.text.TextUtils
@@ -23,8 +25,8 @@ import java.util.TimeZone
  * direita (a equipe Nervia pode retirar a marca). Fica no palco, então gira junto com a TV em pé. A vitrine e a tela do
  * código ficam por cima dela (são opacas), então ela só aparece com mídia passando.
  * 2.14 (app 1.17, pedido do Marco): a marca virou "Mídia Indoor" + nervia.com.br/midia + um QR code que leva para a página
- * do produto (?o=tv, contada nos Acessos do site), para quem olha a TV saber que pode contratar. O QR é 1,5× a altura da
- * faixa e sobe um pouco acima dela (lê melhor de longe); some junto com a marca quando a equipe Nervia a retira.
+ * do produto (HTTPS://NERVIA.COM.BR/M → /midia/?o=tv, contada nos Acessos do site), para quem olha a TV saber que pode contratar. O QR cabe dentro da
+ * faixa (o Marco achou grande o de 1,5× a altura, que subia acima dela); some junto com a marca quando a Nervia a retira.
  */
 class Faixa(private val ctx: Context, private val handler: Handler) {
     private fun texto(cor: Int, negrito: Boolean = false) = TextView(ctx).apply {
@@ -39,7 +41,11 @@ class Faixa(private val ctx: Context, private val handler: Handler) {
     private val nome = texto(Color.WHITE, negrito = true).apply { text = "Mídia Indoor" }
     private val site = texto(Color.rgb(140, 214, 232)).apply { text = "nervia.com.br/midia" }
     private val marca = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL; addView(nome); addView(site) }
-    private val qr = ImageView(ctx).apply { setImageResource(R.drawable.rodape_qr); scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.WHITE) }
+    private val qr = ImageView(ctx).apply {
+        // um pixel por módulo no PNG: amplia sem suavizar para os quadrados ficarem nítidos
+        setImageDrawable(BitmapDrawable(ctx.resources, BitmapFactory.decodeResource(ctx.resources, R.drawable.rodape_qr)).apply { setFilterBitmap(false); setAntiAlias(false) })
+        scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(Color.WHITE)
+    }
     private val blocoHora = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; addView(hora); addView(data) }
     /** a faixa escura */
     val barra = LinearLayout(ctx).apply {
@@ -66,10 +72,9 @@ class Faixa(private val ctx: Context, private val handler: Handler) {
         val h = (minOf(largura, altura) * ALTURA).toInt().coerceAtLeast(24)
         val q = (h * QR).toInt()
         val pad = (h * 0.45f).toInt()
-        view.layoutParams = FrameLayout.LayoutParams(-1, q + pad / 3, Gravity.BOTTOM)
+        view.layoutParams = FrameLayout.LayoutParams(-1, h, Gravity.BOTTOM)
         barra.layoutParams = FrameLayout.LayoutParams(-1, h, Gravity.BOTTOM)
-        qr.layoutParams = FrameLayout.LayoutParams(q, q, Gravity.BOTTOM or Gravity.END).apply { rightMargin = pad / 2; bottomMargin = pad / 3 }
-        qr.setPadding(q / 22, q / 22, q / 22, q / 22)
+        qr.layoutParams = FrameLayout.LayoutParams(q, q, Gravity.CENTER_VERTICAL or Gravity.END).apply { rightMargin = pad / 2 }
         barra.setPadding(pad, 0, if (cfg.marca) q + pad else pad, 0)
         hora.setTextSize(TypedValue.COMPLEX_UNIT_PX, h * 0.48f)
         data.setTextSize(TypedValue.COMPLEX_UNIT_PX, h * 0.30f)
@@ -101,7 +106,7 @@ class Faixa(private val ctx: Context, private val handler: Handler) {
 
     companion object {
         const val ALTURA = 0.075f                       // da menor dimensão da tela
-        const val QR = 1.5f                             // lado do QR code, em alturas da faixa
+        const val QR = 0.86f                            // lado do QR code, em alturas da faixa (cabe dentro dela)
         val FUNDO = Color.argb(178, 6, 14, 17)          // escuro, ~70% opaco
         private val BRASILIA = TimeZone.getTimeZone("America/Sao_Paulo")
         private val HORA = SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = BRASILIA }

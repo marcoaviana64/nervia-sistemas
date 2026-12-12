@@ -1,2 +1,5 @@
 # NVPlayer (app pessoal do Marco): o endereço antigo continua valendo e leva ao novo.
 /player.apk /nvplayer.apk 301
+# Mídia Indoor: QR code do rodapé das TVs (endereço curto em maiúsculas = QR menor, lê mesmo pequeno na TV)
+/M /midia/?o=tv 302
+/m /midia/?o=tv 302

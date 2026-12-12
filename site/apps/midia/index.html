@@ -280,8 +280,7 @@ function previaRodape(ligado, texto, marca) {
     <div style="position:absolute;left:0;right:0;bottom:0;height:30px;background:rgba(6,14,17,.7);display:flex;align-items:center;padding:0 12px;color:#fff;font:14px/1 system-ui,sans-serif">
       <b style="font-size:15px">${hh}</b><span style="color:#aabec4;font-size:10px;margin-left:6px">${d.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }).replace(".", "").replace(",", "")}</span>
       <span style="flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 10px">${esc(texto)}</span>
-      ${marca ? `<span style="text-align:right;line-height:1.1;margin-right:44px"><b style="font-size:12px">Mídia Indoor</b><br><span style="font-size:8px;color:#8cd6e8">nervia.com.br/midia</span></span>` : ""}</div>
-    ${marca ? `<div title="QR code para a página do Mídia Indoor" style="position:absolute;right:6px;bottom:3px;width:40px;height:40px;background:#fff;padding:3px;box-sizing:border-box"><div style="width:100%;height:100%;background:repeating-conic-gradient(#0c1113 0 25%,#fff 0 50%) 0 0/8px 8px"></div></div>` : ""}</div>`;
+      ${marca ? `<span style="text-align:right;line-height:1.1;margin-right:8px"><b style="font-size:12px">Mídia Indoor</b><br><span style="font-size:8px;color:#8cd6e8">nervia.com.br/midia</span></span><span title="QR code para a página do Mídia Indoor" style="width:24px;height:24px;background:#fff;padding:2px;box-sizing:border-box;display:inline-block"><span style="display:block;width:100%;height:100%;background:repeating-conic-gradient(#0c1113 0 25%,#fff 0 50%) 0 0/5px 5px"></span></span>` : ""}</div></div>`;
 }
 function dlgRodape(t) {
   const outras = TELAS.filter(x => x.id !== t.id).length;
