@@ -1358,7 +1358,8 @@ async function novaVenda(pre = {}) {
     </div>
     <div class="caixa"><h4>Cliente</h4><div id="nvcli"></div></div>
     <div class="caixa"><h4>Peças</h4>
-      <input id="nvpq" type="search" placeholder="Referência, nome ou código de barras da etiqueta" autocomplete="off">
+      <div class="nvbusca" style="display:flex;gap:8px;align-items:center"><input id="nvpq" type="search" placeholder="Referência, nome ou código de barras da etiqueta" autocomplete="off" style="flex:1;min-width:0">
+      <select id="nvptam" aria-label="Tamanho" title="Mostrar só este tamanho" style="width:auto"><option value="">Tamanho: todos</option></select></div>
       <div id="nvres"></div><div id="nvitens" class="campo"></div></div>
     <div class="caixa"><h4>Pagamento</h4>
       <div class="vlin"><span>Peças</span><b id="nvsoma"></b></div>
@@ -1462,21 +1463,35 @@ async function novaVenda(pre = {}) {
       aplicarPromo(it); NV.itens.push(it); }
     $("nvpq").value = ""; $("nvres").innerHTML = ""; desenharItens(); $("nvpq").focus();
   };
+  // 3.6 (pedido do Marco): filtro de tamanho ao lado da busca; tamanhos com peça na loja da venda; a lista mostra
+  // referência, nome, tamanho e cor nessa ordem (a ordem da lista já era essa desde a 2.86)
+  const tamanhosLoja = () => {
+    const sel = $("nvptam"); if (!sel) return;
+    const ts = new Set();
+    for (const p of PRODUTOS) for (const v of p.variantes) if (v.tamanho && disp(v.id) > 0) ts.add(v.tamanho);
+    const atual = sel.value;
+    sel.innerHTML = '<option value="">Tamanho: todos</option>' + [...ts].sort(ordemTam).map(x => `<option value="${esc(x)}">Tamanho ${esc(x)}</option>`).join("");
+    sel.value = ts.has(atual) ? atual : "";
+  };
+  const tamCor = v => [v.tamanho, v.cor || "—", v.edicao].filter(Boolean).join(" · ");
   const buscaPeca = () => {
-    const t = semAc($("nvpq").value);
-    if (t.length < 2) { $("nvres").innerHTML = ""; return []; }
+    const t = semAc($("nvpq").value), tam = $("nvptam") ? $("nvptam").value : "";
+    if (t.length < 2) { $("nvres").innerHTML = tam ? '<div class="mut">Digite também a referência ou o nome da peça (pelo menos 2 letras).</div>' : ""; return []; }
     const r = [];
     for (const p of PRODUTOS) {
       const casaP = semAc(p.referencia).includes(t) || semAc(p.descricao).includes(t) || (p.codigo_barras || "") === t;
-      for (const v of p.variantes) if ((casaP || (v.codigo_barras || "") === t) && disp(v.id) > 0) r.push([p, v]);
+      for (const v of p.variantes) if ((casaP || (v.codigo_barras || "") === t) && disp(v.id) > 0 && (!tam || v.tamanho === tam)) r.push([p, v]);
     }
     r.sort(ordemPeca); r.splice(41);
-    $("nvres").innerHTML = r.length ? r.slice(0, 40).map(([p, v], i) => `<div class="vlin"><span><b>${esc(p.referencia)}</b> ${esc(p.descricao)} — ${esc(nomeVar(v))} · ${(pr => pr && pr.preco < (Number(v.preco_venda != null ? v.preco_venda : p.preco_venda) || 0) ? `<s class="mut">${brl(v.preco_venda != null ? v.preco_venda : p.preco_venda)}</s> <b>${brl(pr.preco)}</b> <span class="tag ok">${esc(pr.nome)}</span>` : brl(v.preco_venda != null ? v.preco_venda : p.preco_venda))(promoDa(v.id, NV.loja, NV.data))} · ${n(disp(v.id))} na loja</span>
-        ${semPreco(p, v) ? '<span class="tag fora" title="Sem preço de venda: a Dona cadastra o preço em Produtos">sem preço — não vende</span>' : `<button type="button" class="lnk" data-add="${i}">Adicionar</button>`}</div>`).join("") : `<div class="mut">Nenhuma peça com estoque em ${esc(loja(NV.loja).nome)} para “${esc(t)}”.</div>`;
+    $("nvres").innerHTML = r.length ? r.slice(0, 40).map(([p, v], i) => `<div class="vlin"><span><b>${esc(p.referencia)}</b> ${esc(p.descricao)} — <b>${esc(tamCor(v))}</b> · ${(pr => pr && pr.preco < (Number(v.preco_venda != null ? v.preco_venda : p.preco_venda) || 0) ? `<s class="mut">${brl(v.preco_venda != null ? v.preco_venda : p.preco_venda)}</s> <b>${brl(pr.preco)}</b> <span class="tag ok">${esc(pr.nome)}</span>` : brl(v.preco_venda != null ? v.preco_venda : p.preco_venda))(promoDa(v.id, NV.loja, NV.data))} · ${n(disp(v.id))} na loja</span>
+        ${semPreco(p, v) ? '<span class="tag fora" title="Sem preço de venda: a Dona cadastra o preço em Produtos">sem preço — não vende</span>' : `<button type="button" class="lnk" data-add="${i}">Adicionar</button>`}</div>`).join("") : `<div class="mut">Nenhuma peça com estoque em ${esc(loja(NV.loja).nome)} para “${esc(t)}”${tam ? ` no tamanho ${esc(tam)}` : ""}.</div>`;
+    if (r.length > 40) $("nvres").insertAdjacentHTML("beforeend", '<div class="mut">Mostrando as 40 primeiras: escreva mais do nome ou escolha o tamanho.</div>');
     $("nvres").querySelectorAll("[data-add]").forEach(b => b.onclick = () => addItem(...r[b.dataset.add]));
     return r;
   };
   $("nvpq").oninput = buscaPeca;
+  if ($("nvptam")) $("nvptam").onchange = () => { buscaPeca(); $("nvpq").focus(); };
+  tamanhosLoja();
   $("nvpq").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); const r = buscaPeca(); if (r.length === 1 && !semPreco(...r[0])) addItem(...r[0]); } };
   const desenharPags = () => {
     $("nvpags").innerHTML = NV.pags.map((p, i) => `<div class="vlin">
@@ -1497,7 +1512,7 @@ async function novaVenda(pre = {}) {
   $("nvmaispag").onclick = () => { NV.pags.forEach(p => p.auto = false); const falta = r2(aPagar() - NV.pags.reduce((s, p) => s + numV(p.valor), 0));
     NV.pags.push({ forma: "pix", valor: falta > 0 ? moeda(falta) : "", parcelas: "1" }); desenharPags(); };
   $("nvdata").onchange = e => { NV.data = e.target.value; NV.itens.forEach(aplicarPromo); desenharItens(); };
-  if ($("nvloja")) $("nvloja").onchange = e => { NV.loja = e.target.value; NV.itens = []; desenharItens(); };
+  if ($("nvloja")) $("nvloja").onchange = e => { NV.loja = e.target.value; NV.itens = []; desenharItens(); tamanhosLoja(); buscaPeca(); };
   if ($("nvvend")) $("nvvend").onchange = e => NV.vend = e.target.value;
   $("nvdesc").oninput = e => { NV.desconto = e.target.value; totais(); };
   $("nvobs").oninput = e => NV.obs = e.target.value;
