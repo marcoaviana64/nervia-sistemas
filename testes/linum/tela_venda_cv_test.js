@@ -130,8 +130,18 @@ async function nova(pg) {
     // 2.86: busca da peça em ordem de referência, nome, tamanho e cor
     await pg.fill('#nvpq', 'ordem'); await pg.waitForTimeout(200);
     const ordemTxt = (await pg.locator('#nvres .vlin > span').allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
-    const esperado = ['A3 Ordem Blusa — Azul P', 'A3 Ordem Blusa — Verde P', 'A3 Ordem Blusa — Azul M', 'A3 Ordem Blusa — Azul G', 'A10 Ordem Saia — Rosa P'];
-    ok(ordemTxt.length === 5 && esperado.every((e, i) => ordemTxt[i].startsWith(e)), '2.86: peças em ordem de referência, nome, tamanho e cor ' + JSON.stringify(ordemTxt));
+    const esperado = ['A3 Ordem Blusa — P · Azul', 'A3 Ordem Blusa — P · Verde', 'A3 Ordem Blusa — M · Azul', 'A3 Ordem Blusa — G · Azul', 'A10 Ordem Saia — P · Rosa'];
+    ok(ordemTxt.length === 5 && esperado.every((e, i) => ordemTxt[i].startsWith(e)), '3.6: peças em ordem de referência, nome, tamanho e cor (tamanho antes da cor) ' + JSON.stringify(ordemTxt));
+    // 3.6: filtro de tamanho ao lado da busca
+    const tams = await pg.locator('#nvptam option').allInnerTexts();
+    ok(tams[0].includes('todos') && tams.indexOf('Tamanho P') > 0 && tams.indexOf('Tamanho P') < tams.indexOf('Tamanho M') && tams.indexOf('Tamanho M') < tams.indexOf('Tamanho G'), '3.6: tamanhos da loja em ordem (PP, P, M, G…) ' + JSON.stringify(tams));
+    await pg.selectOption('#nvptam', 'P'); await pg.waitForTimeout(200);
+    const soP = (await pg.locator('#nvres .vlin > span').allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
+    await print(pg, 'venda_tamanho');
+    ok(soP.length === 3 && soP.every(x => x.includes('— P ·')), '3.6: com o tamanho P só aparecem peças P ' + JSON.stringify(soP));
+    await pg.fill('#nvpq', ''); await pg.waitForTimeout(150);
+    ok((await pg.locator('#nvres').innerText()).includes('Digite também'), '3.6: só o tamanho, sem nome, não abre lista');
+    await pg.selectOption('#nvptam', ''); await pg.waitForTimeout(100);
     await pg.fill('#nvpq', 'co3253'); await pg.waitForTimeout(200);
     const sp = await pg.locator('#nvres').innerText();
     ok(sp.includes('sem preço') && await pg.locator('#nvres [data-add]').count() === 0, '2.82: peça sem preço não pode ser escolhida na venda');
