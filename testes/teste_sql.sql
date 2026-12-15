@@ -5669,4 +5669,32 @@ select pg_temp.como('00000000-0000-0000-0000-00000000000c');
 select pg_temp.ok(exists (select 1 from lin_vendas where id = (select id from est_vd)), 'linum 3.21: a vendedora vê a venda feita em nome dela');
 reset role;
 reset request.jwt.claim.sub;
+-- festas: confirmação de presença (site/marina/)
+reset role;
+insert into fes_eventos (slug, titulo, quando, prazo) values ('teste-festa', 'Festa teste', now() + interval '60 days', current_date + 30),
+  ('teste-fechada', 'Festa fechada', now() + interval '10 days', current_date - 2);
+set request.headers = '{"x-forwarded-for":"200.77.1.1","user-agent":"Conv/1.0"}';
+set role anon;
+select pg_temp.erro2($$select id from fes_respostas$$, 'permission denied', 'festas: anon não lê as respostas direto');
+select pg_temp.ok((fes_confirmar('{"evento":"teste-festa","nome":"Ana  Souza","whatsapp":"(21) 99999-1111","vai":true,"adultos":2,"criancas":[{"idade":4},{"idade":1}]}') ->> 'atualizada') = 'false', 'festas: convidado confirma sem login');
+select pg_temp.ok((fes_confirmar('{"evento":"teste-festa","nome":"Ana Souza","whatsapp":"5521999991111","vai":false}') ->> 'atualizada') = 'true', 'festas: mesmo WhatsApp atualiza a resposta (não duplica)');
+select pg_temp.erro2($$select fes_confirmar('{"evento":"teste-fechada","nome":"Bia","whatsapp":"21988887777","vai":true,"adultos":1}')$$, 'prazo para confirmar terminou', 'festas: depois do prazo recusa');
+select pg_temp.erro2($$select fes_confirmar('{"evento":"teste-festa","nome":"Bia","whatsapp":"123","vai":true,"adultos":1}')$$, 'WhatsApp com DDD', 'festas: WhatsApp inválido recusado');
+select pg_temp.erro2($$select fes_confirmar('{"evento":"teste-festa","nome":"Bia","whatsapp":"21988887777","vai":true,"adultos":0}')$$, 'quantas pessoas', 'festas: vai sem ninguém recusado');
+select pg_temp.erro2($$select fes_confirmar('{"evento":"teste-festa","nome":"Bia","whatsapp":"21988887777","vai":true,"adultos":1,"criancas":[{"idade":30}]}')$$, 'idade de cada criança', 'festas: idade de criança inválida recusada');
+select pg_temp.erro2($$select fes_respostas_ler('teste-festa')$$, 'permission denied', 'festas: anon não lê a lista');
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select fes_respostas_ler('teste-festa')$$, 'Somente a equipe Nervia', 'festas: login comum não lê a lista');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.ok((select jsonb_array_length(r -> 'respostas') = 1 and (r -> 'respostas' -> 0 ->> 'vai') = 'false' and (r -> 'respostas' -> 0 ->> 'envios') = '2'
+  and (r -> 'respostas' -> 0 ->> 'adultos') = '0' from (select fes_respostas_ler('teste-festa') r) x), 'festas: admin lê a lista com a resposta atualizada');
+reset role;
+select pg_temp.ok((select count(*) = 1 from fes_eventos where slug = 'marina-2' and prazo = '2026-12-25'), 'festas: festa da Marina cadastrada com prazo 25/12');
+set role anon;
+select pg_temp.ok((select count(*) from generate_series(1,8) g, lateral (select fes_confirmar(format('{"evento":"teste-festa","nome":"Xu","whatsapp":"219777700%s","vai":false}', lpad(g::text,2,'0'))::jsonb)) y) = 8, 'festas: até 10 envios por hora');
+select pg_temp.erro2($$select fes_confirmar('{"evento":"teste-festa","nome":"Yu","whatsapp":"21966665555","vai":false}')$$, 'Muitas respostas', 'festas: limite por IP');
+reset role;
+reset request.headers;
+reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'

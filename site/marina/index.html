@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Marina faz 2 aninhos! · Confirme sua presença</title>
+<meta property="og:title" content="Marina faz 2 aninhos! 🚀">
+<meta property="og:description" content="Domingo, 17 de janeiro de 2027, às 15h. Confirme sua presença até 25/12.">
+<!-- Confirmação de presença do 2º aniversário da Marina (pedido do Marco em 15/12/2026; uso pessoal, fora da Plataforma).
+     Grava pela rpc fes_confirmar (sem login); a família vê a lista em /marina/respostas.html (login de admin). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="/config.js"></script>
+<style>
+:root{--noite:#141a4a;--fundo:#1d2470;--rosa:#ff6fae;--rosa2:#ffd1e6;--ouro:#ffd45c;--tinta:#fff;--suave:#c9cdf5;--campo:#262f86}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--noite);color:var(--tinta);font:17px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+.ceu{position:relative;background:radial-gradient(120% 80% at 70% 0%,#3a2f9a 0%,var(--fundo) 45%,var(--noite) 100%);padding:28px 18px 40px;overflow:hidden}
+.ceu svg.estrelas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.topo{position:relative;max-width:1000px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:center}
+h1{font:800 clamp(40px,8vw,64px)/1.02 "Baloo 2",system-ui,sans-serif;margin:0 0 10px}
+h1 span{color:var(--rosa)}
+.sub{font-size:19px;color:var(--suave);margin:0 0 20px}
+.dados{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.dados li{display:flex;gap:12px;align-items:flex-start;background:rgba(255,255,255,.07);border-radius:14px;padding:10px 14px}
+.dados b{display:block;font-size:17px}
+.dados small{color:var(--suave);font-size:15px}
+.dados svg{flex:none;width:26px;height:26px;margin-top:2px}
+.dados a{color:var(--rosa2)}
+.arte svg{width:100%;height:auto;display:block}
+.prazo{position:relative;max-width:1000px;margin:22px auto 0;background:var(--ouro);color:#2a2100;border-radius:14px;padding:12px 16px;font-weight:700}
+main{max-width:640px;margin:0 auto;padding:30px 18px 60px}
+h2{font:800 30px/1.1 "Baloo 2",system-ui,sans-serif;margin:0 0 6px}
+.dica{color:var(--suave);margin:0 0 20px}
+form{display:grid;gap:18px}
+label{font-weight:700;display:block;margin-bottom:6px}
+input,textarea{width:100%;font:inherit;font-size:16px;color:var(--tinta);background:var(--campo);border:2px solid #3b46b0;border-radius:12px;padding:12px 14px}
+input:focus,textarea:focus,button:focus-visible{outline:3px solid var(--rosa);outline-offset:2px}
+textarea{min-height:80px;resize:vertical}
+.escolha{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.escolha button{min-height:64px;font:800 18px "Baloo 2",system-ui,sans-serif;border-radius:14px;border:2px solid #3b46b0;background:var(--campo);color:var(--tinta);cursor:pointer}
+.escolha button[aria-pressed=true]{background:var(--rosa);border-color:var(--rosa);color:#3a0020}
+.contador{display:flex;align-items:center;gap:12px}
+.contador button{width:48px;height:48px;border-radius:50%;border:0;background:var(--rosa);color:#3a0020;font:800 26px/1 "Baloo 2",sans-serif;cursor:pointer}
+.contador output{min-width:40px;text-align:center;font:800 26px "Baloo 2",sans-serif}
+.idades{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:10px}
+.idades label{font-weight:600;font-size:15px;color:var(--suave);margin:0 0 4px}
+.oculto{display:none}
+.robo{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.enviar{min-height:56px;border:0;border-radius:14px;background:var(--ouro);color:#2a2100;font:800 20px "Baloo 2",system-ui,sans-serif;cursor:pointer}
+.enviar:disabled{opacity:.6;cursor:wait}
+.erro{background:#5a1030;border-radius:12px;padding:10px 14px;margin:0}
+.pronto{background:rgba(255,255,255,.08);border-radius:18px;padding:24px;text-align:center}
+.pronto h2{color:var(--rosa)}
+.pronto button{margin-top:12px;background:none;border:2px solid var(--suave);color:var(--tinta);border-radius:12px;padding:10px 16px;font:inherit;cursor:pointer}
+.nota{color:var(--suave);font-size:14px;text-align:center;margin-top:28px}
+@media(max-width:720px){.topo{grid-template-columns:1fr}.arte{order:-1;max-width:230px;margin:0 auto}}
+@media(prefers-reduced-motion:no-preference){.foguete{animation:sobe 4s ease-in-out infinite}@keyframes sobe{50%{transform:translateY(-8px)}}}
+</style>
+</head>
+<body>
+<header class="ceu">
+  <svg class="estrelas" aria-hidden="true" id="estrelas"></svg>
+  <div class="topo">
+    <div>
+      <h1>Marina faz <span>2 aninhos!</span></h1>
+      <p class="sub">Vamos comemorar juntos, numa viagem pelo espaço! 🪐</p>
+      <ul class="dados">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="#ffd45c" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+          <div><b>Domingo, 17 de janeiro de 2027</b><small>às 15h</small></div></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="#ff6fae" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+          <div><b>Condomínio Grand Valley, salão de festas</b><small>Rua Alcides Lima, 6, Freguesia, Rio de Janeiro ·
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=Rua+Alcides+Lima+6+Freguesia+Rio+de+Janeiro" target="_blank" rel="noopener">ver no mapa</a></small></div></li>
+      </ul>
+    </div>
+    <div class="arte" aria-hidden="true">
+      <svg viewBox="0 0 360 300">
+        <circle cx="270" cy="70" r="46" fill="#ff9bc8"/><ellipse cx="270" cy="70" rx="74" ry="16" fill="none" stroke="#ffd45c" stroke-width="7" transform="rotate(-18 270 70)"/>
+        <circle cx="255" cy="58" r="8" fill="#ffc2dc"/><circle cx="285" cy="85" r="5" fill="#ffc2dc"/>
+        <circle cx="60" cy="230" r="34" fill="#6ad0ff"/><path d="M38 220q12-10 22 0t22 2" stroke="#3aa6dd" stroke-width="5" fill="none"/>
+        <g class="foguete">
+          <g transform="rotate(35 175 160)">
+            <path d="M175 60c26 22 34 58 30 100h-60c-4-42 4-78 30-100z" fill="#fff"/>
+            <path d="M175 60c12 10 20 22 25 36h-50c5-14 13-26 25-36z" fill="#ff6fae"/>
+            <circle cx="175" cy="125" r="14" fill="#6ad0ff" stroke="#1d2470" stroke-width="5"/>
+            <path d="M145 140l-20 30 22-4zM205 140l20 30-22-4z" fill="#ff6fae"/>
+            <path d="M160 160q15 40 15 40t15-40z" fill="#ffd45c"/><path d="M167 160q8 22 8 22t8-22z" fill="#ff8a3d"/>
+          </g>
+        </g>
+        <g transform="translate(110 210)">
+          <circle cx="0" cy="0" r="24" fill="#fff"/><circle cx="0" cy="0" r="16" fill="#1d2470"/>
+          <circle cx="-5" cy="-4" r="3" fill="#fff"/><path d="M-6 6q6 5 12 0" stroke="#ff9bc8" stroke-width="3" fill="none"/>
+          <rect x="-18" y="20" width="36" height="34" rx="12" fill="#fff"/><rect x="-7" y="28" width="14" height="9" rx="3" fill="#ff6fae"/>
+          <path d="M-18 30l-14 10M18 30l14-12" stroke="#fff" stroke-width="9" stroke-linecap="round"/>
+        </g>
+        <text x="300" y="235" font-family="Baloo 2,sans-serif" font-weight="800" font-size="88" fill="#ffd45c">2</text>
+      </svg>
+    </div>
+  </div>
+  <p class="prazo" id="prazo">Confirme até <b>25 de dezembro</b>: a lista de convidados vai para o salão e depois disso não dá para incluir nomes.</p>
+</header>
+
+<main>
+  <section id="caixa">
+    <h2>Confirme sua presença</h2>
+    <p class="dica">Leva menos de um minuto. Se precisar mudar depois, é só responder de novo com o mesmo WhatsApp.</p>
+    <form id="form" novalidate>
+      <div>
+        <label for="nome">Seu nome (ou o nome da família)</label>
+        <input id="nome" autocomplete="name" maxlength="80" required>
+      </div>
+      <div>
+        <label for="zap">Seu WhatsApp com DDD</label>
+        <input id="zap" type="tel" inputmode="tel" autocomplete="tel" placeholder="(21) 99999-9999" required>
+      </div>
+      <div>
+        <label id="lvai">Vocês vão?</label>
+        <div class="escolha" role="group" aria-labelledby="lvai">
+          <button type="button" id="sim" aria-pressed="false">Sim, vou! 🎉</button>
+          <button type="button" id="nao" aria-pressed="false">Não poderei ir</button>
+        </div>
+      </div>
+      <div id="quantos" class="oculto">
+        <div>
+          <label id="ladu">Adultos</label>
+          <div class="contador" role="group" aria-labelledby="ladu">
+            <button type="button" data-c="adu" data-d="-1" aria-label="Menos um adulto">−</button>
+            <output id="adu">1</output>
+            <button type="button" data-c="adu" data-d="1" aria-label="Mais um adulto">+</button>
+          </div>
+        </div>
+        <div style="margin-top:16px">
+          <label id="lcri">Crianças</label>
+          <div class="contador" role="group" aria-labelledby="lcri">
+            <button type="button" data-c="cri" data-d="-1" aria-label="Menos uma criança">−</button>
+            <output id="cri">0</output>
+            <button type="button" data-c="cri" data-d="1" aria-label="Mais uma criança">+</button>
+          </div>
+          <div class="idades" id="idades"></div>
+        </div>
+      </div>
+      <div>
+        <label for="recado">Recado para a Marina (opcional)</label>
+        <textarea id="recado" maxlength="300"></textarea>
+      </div>
+      <div class="robo" aria-hidden="true"><label for="site">Não preencha</label><input id="site" tabindex="-1" autocomplete="off"></div>
+      <p class="erro oculto" id="erro" role="alert"></p>
+      <button class="enviar" id="enviar" type="submit">Enviar resposta</button>
+    </form>
+  </section>
+  <p class="nota">Seus dados servem só para a lista de convidados do salão.</p>
+</main>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const EVENTO = "marina-2", PRAZO = "2026-12-25";
+  const est = { vai: null, adu: 1, cri: 0 };
+
+  // estrelas do céu
+  const sv = $("estrelas"); let st = "";
+  for (let i = 0; i < 70; i++) st += `<circle cx="${(Math.random()*100).toFixed(1)}%" cy="${(Math.random()*100).toFixed(1)}%" r="${(Math.random()*1.6+.4).toFixed(1)}" fill="#fff" opacity="${(Math.random()*.6+.3).toFixed(2)}"/>`;
+  sv.innerHTML = st;
+
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  if (hoje > PRAZO) {
+    $("prazo").textContent = "O prazo para confirmar terminou em 25/12. Se precisar, fale direto com a família.";
+    $("caixa").innerHTML = '<div class="pronto"><h2>Confirmações encerradas</h2><p>A lista de convidados já foi enviada ao salão. Fale direto com a família.</p></div>';
+  }
+
+  const escolher = v => {
+    est.vai = v;
+    $("sim").setAttribute("aria-pressed", v === true); $("nao").setAttribute("aria-pressed", v === false);
+    $("quantos").classList.toggle("oculto", v !== true);
+  };
+  $("sim")?.addEventListener("click", () => escolher(true));
+  $("nao")?.addEventListener("click", () => escolher(false));
+
+  const idades = () => {
+    const box = $("idades"), atuais = [...box.querySelectorAll("input")].map(i => i.value);
+    box.innerHTML = Array.from({ length: est.cri }, (_, i) =>
+      `<div><label for="id${i}">Idade da ${i + 1}ª criança</label><input id="id${i}" type="number" inputmode="numeric" min="0" max="17" placeholder="anos"></div>`).join("");
+    box.querySelectorAll("input").forEach((inp, i) => { if (atuais[i] != null) inp.value = atuais[i]; });
+  };
+  document.querySelectorAll("[data-c]").forEach(b => b.addEventListener("click", () => {
+    const c = b.dataset.c, lim = c === "adu" ? 20 : 15;
+    est[c] = Math.max(0, Math.min(lim, est[c] + Number(b.dataset.d)));
+    $(c).textContent = est[c];
+    if (c === "cri") idades();
+  }));
+
+  const erro = t => { $("erro").textContent = t; $("erro").classList.remove("oculto"); $("erro").scrollIntoView({ block: "center", behavior: "smooth" }); };
+
+  $("form")?.addEventListener("submit", async e => {
+    e.preventDefault(); $("erro").classList.add("oculto");
+    const nome = $("nome").value.trim(), zap = $("zap").value.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+    if (nome.length < 2) return erro("Escreva o seu nome.");
+    if (!/^[1-9]\d{9,10}$/.test(zap)) return erro("Informe o WhatsApp com DDD, ex.: (21) 99999-9999.");
+    if (est.vai === null) return erro("Diga se vocês vão ou não.");
+    const criancas = [];
+    if (est.vai) {
+      for (const inp of $("idades").querySelectorAll("input")) {
+        const n = inp.value === "" ? NaN : Number(inp.value);
+        if (!Number.isInteger(n) || n < 0 || n > 17) return erro("Informe a idade de cada criança (0 a 17 anos; bebê com menos de 1 ano = 0).");
+        criancas.push({ idade: n });
+      }
+      if (est.adu + criancas.length === 0) return erro("Informe quantas pessoas vão.");
+    }
+    const bt = $("enviar"); bt.disabled = true; bt.textContent = "Enviando…";
+    try {
+      const C = window.NERVIA_CONFIG;
+      const r = await fetch(`${C.SUPABASE_URL}/rest/v1/rpc/fes_confirmar`, { method: "POST",
+        headers: { apikey: C.SUPABASE_ANON_KEY, "content-type": "application/json" },
+        body: JSON.stringify({ p: { evento: EVENTO, nome, whatsapp: zap, vai: est.vai, adultos: est.vai ? est.adu : 0,
+          criancas, recado: $("recado").value.trim(), site: $("site").value } }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.message || "Não foi possível enviar agora. Tente de novo em instantes.");
+      const pri = nome.split(" ")[0], total = est.adu + criancas.length;
+      const cx = $("caixa"); cx.innerHTML = "";
+      const d = document.createElement("div"); d.className = "pronto";
+      const h = document.createElement("h2"); const p = document.createElement("p");
+      if (est.vai) { h.textContent = `Oba, ${pri}! 🚀`; p.textContent = `Presença confirmada para ${total} ${total === 1 ? "pessoa" : "pessoas"}. Até dia 17 de janeiro!`; }
+      else { h.textContent = `Obrigado por avisar, ${pri}!`; p.textContent = "Vamos sentir sua falta. 💕"; }
+      if (j.atualizada) p.textContent += " (Sua resposta anterior foi atualizada.)";
+      const b = document.createElement("button"); b.type = "button"; b.textContent = "Mudar a resposta"; b.onclick = () => location.reload();
+      d.append(h, p, b); cx.append(d); cx.scrollIntoView({ behavior: "smooth" });
+    } catch (err) { erro(err.message); bt.disabled = false; bt.textContent = "Enviar resposta"; }
+  });
+}
+</script>
+</body>
+</html>
