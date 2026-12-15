@@ -1107,7 +1107,7 @@ async function telaVendas() {
       <div class="kpi"><small>Trocas</small><b>${n(TROCAS.filter(t => !t.cancelada_em).length)}</b><span>${TROCAS.some(t => !t.cancelada_em && Number(t.diferenca)) ? "diferença " + brl(TROCAS.filter(t => !t.cancelada_em).reduce((s, t) => s + Number(t.diferenca), 0)) : "no período"}</span></div>
       <div class="kpi"><small>Visitas sem compra</small><b>${n(VISITAS.reduce((s, v) => s + v.pessoas, 0))}</b><span>${VISITAS.length ? "conversão " + n(Math.round(100 * ok.length / (ok.length + VISITAS.reduce((s, v) => s + v.pessoas, 0)))) + "%" : "nenhuma registrada"}</span></div>
       <div class="kpi"><small>Ticket médio</small><b>${brl(ok.length ? total / ok.length : 0)}</b></div>
-      <div class="kpi"><small>${dono() ? "Comissões" : "Sua comissão"}</small><b>${brl(ok.reduce((s, v) => s + Number(v.comissao_valor || 0), 0))}</b><span>${dono() ? "das vendas do período" : "das suas vendas do período"}</span></div>
+      <div class="kpi"><small>${dono() ? "Comissões" : "Sua comissão"}</small><b>${brl(ok.filter(v => dono() || v.vendedora_id === EU).reduce((s, v) => s + Number(v.comissao_valor || 0), 0))}</b><span>${dono() ? "das vendas do período" : "das suas vendas do período"}</span></div>
     </div>
     ${dono() && ok.length ? `<div class="grade2" style="margin-bottom:12px">
       <div class="card"><h2>Por loja</h2>${grupo(v => v.loja_id, v => loja(v.loja_id).nome).map(g => `<div class="vlin"><span>${esc(g.nome)} · ${n(g.n)} venda(s)</span><b>${brl(g.t)}</b></div>`).join("")}</div>
@@ -1188,7 +1188,7 @@ function verVenda(id, abrirCv) {
       <div class="vlin"><b>Valor pago</b><b>${brl(vPago(v))}</b></div>
       ${(v.pagamentos || []).map(p => `<div class="vlin"><span>${esc(FORMAS[p.forma])}${p.forma === "credito" ? ` em ${p.parcelas}x` : ""}${eCartao(p) ? (p.cv ? ` <span class="mut">· CV ${esc(p.cv)}</span>` : ' <span class="tag fora">sem CV</span>') : ""}</span><span>${brl(p.valor)}</span></div>`).join("")}
       ${Number(v.credito_usado) ? `<div class="vlin"><span>Valor da nota fiscal <span class="mut">(sem o crédito de ${brl(v.credito_usado)}, que veio de compra com nota)</span></span><b>${brl(v.valor_nf)}</b></div>` : ""}
-      <div class="vlin"><span>Comissão de ${esc(v.vendedora_nome)}</span><span>${Number(v.comissao_pct) ? `${decBR(Number(v.comissao_pct))}% = ${brl(v.comissao_valor)}` : "sem comissão"}</span></div>
+      ${dono() || v.vendedora_id === EU ? `<div class="vlin"><span>Comissão de ${esc(v.vendedora_nome)}</span><span>${Number(v.comissao_pct) ? `${decBR(Number(v.comissao_pct))}% = ${brl(v.comissao_valor)}` : "sem comissão"}</span></div>` : ""}
     </div>
     ${v.observacao ? `<div class="campo"><b>Observações:</b> ${esc(v.observacao)}</div>` : ""}
     <div id="vajustes"></div>
@@ -1334,7 +1334,7 @@ async function novaVenda(pre = {}) {
                pags: [{ forma: "credito", valor: "", parcelas: "1", auto: true }], cred: { saldo: 0, usar: !!pre.usarCredito, valor: "" } };
   // 2.46: venda das peças que a cliente comprou da malinha/reserva (CD = {id, tipo, loja, resp, respNome, itens: [{item_id, vid, q}]})
   const CD = pre.condicional || null;
-  if (CD) { NV.loja = CD.loja; if (dono()) NV.vend = CD.resp || eu; }
+  if (CD) { NV.loja = CD.loja; if (controla()) NV.vend = CD.resp || eu; }
   // 3.4: pré-venda = rascunho salvo (não mexe no estoque); ao continuar, preços e estoque são os de agora
   const PV = pre.prevenda || null, PVAV = [];
   if (PV) { const d = PV.dados || {};
@@ -1360,7 +1360,7 @@ async function novaVenda(pre = {}) {
     <div class="campo grade3">
       <div><label for="nvdata">Data</label><input type="date" id="nvdata" value="${NV.data}" max="${hoje()}"></div>
       <div><label for="nvloja">Loja</label><select id="nvloja"${CD ? " disabled" : ""}>${LOJAS.map(l => `<option value="${l.id}" ${l.id === NV.loja ? "selected" : ""}>${esc(l.nome)}</option>`).join("")}</select></div>
-      <div><label for="nvvend">Vendedora</label>${dono() ? `<select id="nvvend">${VENDEDORAS.map(u => `<option value="${u.user_id}" ${u.user_id === NV.vend ? "selected" : ""}>${esc(u.nome)}</option>`).join("")}${VENDEDORAS.some(u => u.user_id === NV.vend) ? "" : `<option value="${NV.vend}" selected>${NV.vend === eu ? "Eu (equipe Nervia)" : esc(CD && CD.respNome || "?")}</option>`}</select>` : `<input readonly value="${esc(CD ? CD.respNome || "" : (VENDEDORAS.find(u => u.user_id === eu) || {}).nome || "Eu")}">`}</div>
+      <div><label for="nvvend">Vendedora</label>${controla() ? `<select id="nvvend">${VENDEDORAS.map(u => `<option value="${u.user_id}" ${u.user_id === NV.vend ? "selected" : ""}>${esc(u.nome)}</option>`).join("")}${VENDEDORAS.some(u => u.user_id === NV.vend) ? "" : `<option value="${NV.vend}" selected>${NV.vend === eu ? "Eu (equipe Nervia)" : esc(CD && CD.respNome || "?")}</option>`}</select>` : `<input readonly value="${esc(CD ? CD.respNome || "" : (VENDEDORAS.find(u => u.user_id === eu) || {}).nome || "Eu")}">`}</div>
     </div>
     <div class="caixa"><h4>Cliente</h4><div id="nvcli"></div></div>
     <div class="caixa"><h4>Peças</h4>
