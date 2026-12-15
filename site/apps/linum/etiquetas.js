@@ -265,7 +265,7 @@ function etqListaDesenhar() {
     <p class="mut" style="margin:10px 0 0">Imprima em tamanho real (100%, sem "ajustar à página"), no papel Etiqueta Tripla Carta. Na primeira vez, imprima numa folha comum e confira contra a luz, por cima do papel de etiquetas.</p>
     <div id="etqniim" style="border-top:1px dashed var(--border);margin-top:14px;padding-top:12px">
       <h2>Impressora pequena Niimbot D110</h2>
-      <p class="mut" style="margin:0 0 8px">A mesma lista em etiquetas pequenas de 30 × 15 mm (rolo T15*30): referência, valor, nome e código de barras. Pelo Bluetooth, no Chrome do celular Android ou do computador.</p>
+      <p class="mut" style="margin:0 0 8px">A mesma lista em etiquetas pequenas de 30 × 15 mm (rolo T15*30): referência, valor e o nome da peça em letra grande (sem código de barras). Pelo Bluetooth, no Chrome do celular Android ou do computador.</p>
       <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">
         <div><small class="mut">Como sai a 1ª etiqueta</small><br><canvas id="etqniim_cv" width="${ETQ_NIIM.W}" height="${ETQ_NIIM.H}" style="width:${ETQ_NIIM.W * 1.5}px;height:${ETQ_NIIM.H * 1.5}px;image-rendering:pixelated;border:1px solid var(--border);border-radius:6px;background:#fff"></canvas></div>
         <div><label for="etqniim_dens">Escuro da impressão</label><select id="etqniim_dens"><option value="1">Claro</option><option value="2">Normal</option><option value="3">Escuro</option></select></div>
@@ -337,23 +337,20 @@ function etqMini(cv, it) {
   const lv = ctx.measureText(valor).width;
   ctx.textAlign = "right"; ctx.fillText(valor, W - M, 3);
   ctx.textAlign = "left"; ctx.fillText(etqMiniTexto(ctx, it.ref, "bold", 22, 13, larg - lv - 8), M, 3);
-  const barras = it.codigo ? etqCode128(it.codigo) : null;
-  const mods = barras ? [...barras].reduce((s, c) => s + +c, 0) : 0;
-  const modulo = mods && mods * 2 + 16 <= W ? 2 : 0;          // 1 ponto (0,125 mm) é fino demais para o leitor: sem barras
-  if (modulo) {
-    ctx.fillText(etqMiniTexto(ctx, it.desc, "bold", 16, 11, larg), M, 28);
-    let x = Math.round((W - mods * modulo) / 2), preto = true;
-    for (const c of barras) { if (preto) ctx.fillRect(x, 48, +c * modulo, 34); x += +c * modulo; preto = !preto; }
-    ctx.textAlign = "center"; ctx.font = "bold 11px Arial, Helvetica, sans-serif"; ctx.fillText(it.codigo, W / 2, 84); ctx.textAlign = "left";
-  } else {                                                        // sem código: o nome em até duas linhas, maior
-    const pal = String(it.desc || "").split(/\s+/);
-    ctx.font = "bold 20px Arial, Helvetica, sans-serif";
-    let l1 = "";
-    while (pal.length && ctx.measureText((l1 + " " + pal[0]).trim()).width <= larg) l1 = (l1 + " " + pal.shift()).trim();
-    if (!l1 && pal.length) l1 = pal.shift();
-    ctx.fillText(etqMiniTexto(ctx, l1, "bold", 20, 12, larg), M, 34);
-    if (pal.length) ctx.fillText(etqMiniTexto(ctx, pal.join(" "), "bold", 20, 12, larg), M, 60);
+  // sem código de barras (pedido do Marco em 15/12/2026): o nome da peça grande, em até duas linhas
+  const pal = String(it.desc || "").split(/\s+/).filter(Boolean);
+  let tam = 30, linhas = [];
+  for (; tam >= 16; tam--) {
+    ctx.font = `bold ${tam}px Arial, Helvetica, sans-serif`;
+    const resto = pal.slice(); let l1 = "";
+    while (resto.length && ctx.measureText((l1 + " " + resto[0]).trim()).width <= larg) l1 = (l1 + " " + resto.shift()).trim();
+    linhas = [l1, resto.join(" ")].filter(Boolean);
+    if (l1 && (!resto.length || ctx.measureText(resto.join(" ")).width <= larg)) break;
   }
+  tam = Math.max(tam, 16);
+  if (!linhas.length && pal.length) linhas = [pal.join(" ")];
+  const y0 = linhas.length > 1 ? 30 : 30 + Math.round((H - 30 - tam) / 2);
+  linhas.slice(0, 2).forEach((l, k) => ctx.fillText(etqMiniTexto(ctx, l, "bold", tam, 12, larg), M, y0 + k * (tam + 2)));
   const img = ctx.getImageData(0, 0, W, H), d = img.data;
   for (let i = 0; i < d.length; i += 4) { const p = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 150 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = p; d[i + 3] = 255; }
   ctx.putImageData(img, 0, 0);

@@ -6,6 +6,7 @@
 // e o que mudou em linguagem do cliente; a mesma linha, com a data, no VERSOES.md. A chave é o id do app (tabela apps).
 window.NERVIA_VERSOES = {
   "notas": [
+    ["1.12", "Ícone de olho nos campos de senha (entrada e senha do certificado A1) para conferir o que foi digitado."],
     ["1.11", "Mais leve com muitas notas: a lista vem em partes (botão Mostrar mais) e os números do topo já vêm calculados. Nova opção da equipe Nervia por empresa: não guardar as NFS-e emitidas (para quem emite muitas notas por dia)."],
     ["1.10", "Primeira carga das NFS-e mais rápida: empresa que emite muitas notas é baixada a cada 10 minutos até alcançar o dia de hoje, e não só de hora em hora."],
     ["1.9", "Avisos por e-mail: resumo diário das notas novas (você escolhe se quer receber) e aviso quando o certificado A1 está perto de vencer."],
@@ -129,6 +130,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.19", "Etiqueta pequena (Niimbot D110) sem código de barras: o nome da peça sai bem maior, em até duas linhas, embaixo da referência e do valor. No login do celular, o ícone de olho mostra a senha digitada para conferir."],
     ["3.18", "O botão Mostrar à cliente (vídeos dos produtos) foi desligado por enquanto."],
     ["3.17", "Mostrar à cliente: o vídeo agora vem pela Nervia e roda limpo também no iPhone, sem a barra do Google Drive por cima."],
     ["3.16", "Mostrar à cliente: o vídeo roda limpo, sem barra de play nem botões por cima, e só começa quando você toca nele na lista; tocar no vídeo pausa e continua."],
