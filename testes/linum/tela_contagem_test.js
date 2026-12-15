@@ -109,6 +109,14 @@ const MOV = new Date(`${ONTEM}T14:05:00-03:00`).toISOString();   // venda de 1 B
     ok(await pg.isVisible('#pcont'), 'botão "Contagem de estoque" na aba Produtos');
     await pg.click('#pcont'); await pg.waitForSelector('#ctnova');
     ok(/Nenhuma contagem ainda/.test(await pg.innerText('#dlg')), 'lista vazia no começo');
+    // 3.13: só imprimir a folha, sem abrir contagem
+    await pg.waitForFunction(() => document.querySelectorAll('#cticat option').length > 1);
+    await pg.selectOption('#cticat', 'Bata');
+    const [pa] = await Promise.all([pg.waitForEvent('popup'), pg.click('#ctiimp')]);
+    await pa.waitForLoadState(); const ta = await pa.innerText('body');
+    ok(/Folha avulsa \(sem contagem aberta\)/.test(ta) && /Bata Quadrada/.test(ta) && !/Calça/.test(ta) && /sist\. 4/.test(ta), 'imprime a folha da loja e categoria sem abrir contagem');
+    ok(!(await pg.evaluate(() => window.__S.rpc.some(x => x[0] === 'lin_contagem_abrir'))) && /Nenhuma contagem ainda/.test(await pg.innerText('#dlg')), 'folha avulsa não registra contagem');
+    await pa.close();
     await pg.fill('#ctobs', 'fim de ano'); await pg.click('#ctnova'); await pg.waitForSelector(cel('v1'));
     let t = await pg.innerText('#dlg');
     ok(/Contagem nº 1 — Ipanema/.test(t) && /fim de ano/.test(t), 'contagem aberta na loja escolhida');
