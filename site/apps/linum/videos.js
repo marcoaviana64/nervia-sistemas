@@ -20,6 +20,8 @@ async function videosFuncao(produto) {
 // <video> sem controles, direto do endereço de download do Drive, só quando se toca nele na lista; tocar no vídeo pausa e
 // continua. Endereço de download não documentado pelo Google: se falhar (arquivo grande, rede que recusa o Drive), aquele
 // arquivo volta para o player do Drive (como antes). Foto = imagem simples (miniatura grande), com a mesma volta.
+// 3.17: o endereço de download do Drive não tocava no iPhone (caía no player do Drive, com a barra): o vídeo vem pela
+// própria função linum-videos (a.url, endereço assinado por algumas horas, com Range); o do Drive fica só de reserva.
 const vdK = a => a.chave ? "&resourcekey=" + encodeURIComponent(a.chave) : "";
 const vdDireto = a => `https://drive.usercontent.google.com/download?id=${encodeURIComponent(a.id)}&export=download&confirm=t${vdK(a)}`;
 const vdFoto = a => `https://drive.google.com/thumbnail?id=${encodeURIComponent(a.id)}&sz=w2000${vdK(a)}`;
@@ -49,7 +51,7 @@ async function mostrarCliente(pid) {
           : !l.length ? '<div class="vvazio">A pasta deste produto ainda não tem vídeos nem fotos.</div>'
           : V.falhou.has(a.id) ? `<iframe src="${vdUrl(a)}" allow="autoplay; fullscreen" allowfullscreen title="${esc(a.nome)}"></iframe>`
           : a.tipo === "foto" ? `<img id="vdmid" src="${vdFoto(a)}" alt="${esc(a.nome)}">`
-          : V.toca ? `<video id="vdmid" src="${vdDireto(a)}" playsinline preload="auto" title="${esc(a.nome)}"></video>`
+          : V.toca ? `<video id="vdmid" src="${esc(a.url || vdDireto(a))}" playsinline preload="auto" title="${esc(a.nome)}"></video>`
           : '<div class="vvazio">▶ Toque num vídeo da lista para começar</div>'}</div>
         ${l.length ? `<div class="vlista">${l.map((x, i) => `<button type="button" class="${x === a ? "on" : ""}" data-vd="${i}">${x.tipo === "video" ? "▶" : "▣"} ${esc(x.nome)}</button>`).join("")}</div>` : ""}
       </div>

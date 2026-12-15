@@ -2,13 +2,18 @@
 // Quem chama: login com papel no Linum (horário incluído; conferido no banco pela _lin_video_pasta).
 // Lê a pasta do Google Drive do produto (compartilhada com "qualquer pessoa com o link") com a chave da API (segredo
 // GOOGLE_DRIVE_CHAVE, a mesma do Mídia Indoor; não vai para o navegador) e devolve só vídeos e fotos, em ordem de nome.
-// O navegador toca o vídeo no player do próprio Google Drive (drive.google.com/file/d/<id>/preview).
-import { admin } from "../_shared/banco.ts";
+// 3.17: cada vídeo vem com `url` = endereço ASSINADO desta mesma função (GET, válido por 6 h) que repassa o arquivo do
+// Drive com Range, para o <video> sem controles do navegador (inclusive iPhone). Tráfego de saída das funções conta na
+// cota do plano (Pro: 250 GB/mês incluídos), como o download pela Nervia do Mídia Indoor.
+import { admin, chaveSecreta } from "../_shared/banco.ts";
 import { erro, json, servir } from "../_shared/http.ts";
 import { listarPasta } from "../_shared/drive.ts";
-import { arquivosParaMostrar } from "../_shared/linum_videos.ts";
+import { arquivosParaMostrar, assinarVideo, conferirVideo, repassarVideo } from "../_shared/linum_videos.ts";
 
 const sb = admin();
+const VALIDADE_S = 6 * 3600;
+const base = () => (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "") + "/functions/v1/linum-videos";
+
 servir(async (req, quem) => {
   if (quem.tipo === "cron") return erro("Acesso negado", 401);
   const c = await req.json();
@@ -21,5 +26,15 @@ servir(async (req, quem) => {
   const chaveApi = Deno.env.get("GOOGLE_DRIVE_CHAVE") ?? "";
   if (!chaveApi) return erro("Falta a chave do Google Drive (segredo GOOGLE_DRIVE_CHAVE) nas funções.", 500);
   const itens = await listarPasta(p.pasta_id, p.chave ?? "", chaveApi);
-  return json({ ok: true, produto: p.descricao, arquivos: arquivosParaMostrar(itens) });
-}, { permiteCliente: true });
+  const exp = Math.floor(Date.now() / 1000) + VALIDADE_S, segredo = chaveSecreta();
+  const arquivos = await Promise.all(arquivosParaMostrar(itens).map(async (a) =>
+    a.tipo === "video" ? { ...a, url: `${base()}?${await assinarVideo(a.id, a.chave, exp, segredo)}` } : a));
+  return json({ ok: true, produto: p.descricao, arquivos });
+}, {
+  permiteCliente: true,
+  get: async (req) => {
+    const ok = await conferirVideo(new URL(req.url).searchParams, chaveSecreta());
+    if (!ok) return new Response("Endereço do vídeo inválido ou vencido. Abra a ficha de novo.", { status: 403 });
+    return await repassarVideo(ok.id, ok.chave, req.headers.get("range"), Deno.env.get("GOOGLE_DRIVE_CHAVE") ?? "");
+  },
+});

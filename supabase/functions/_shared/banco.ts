@@ -25,7 +25,7 @@ export interface Banco {
 }
 
 /** Chave secreta: as novas (sb_secret_…, em SUPABASE_SECRET_KEYS) ou, se não houver, a service_role antiga. */
-function chaveSecreta(): string {
+export function chaveSecreta(): string {
   try {
     const novas = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
     const k = novas.default ?? Object.values(novas)[0];
