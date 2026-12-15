@@ -6,9 +6,11 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <title>Respostas · Aniversário da Marina</title>
-<!-- Lista das confirmações (rpc fes_respostas_ler, só admin). Usa a sessão da Área do Cliente (/cliente/). -->
+<!-- Lista das confirmações (rpc fes_respostas_ler): equipe Nervia ou quem gerencia a festa (fes_gestores).
+     Login próprio nesta página (mesma sessão da Área do Cliente). A equipe Nervia inclui/retira quem gerencia. -->
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
 <script src="/config.js"></script>
+<script src="/senha-olho.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <style>
 :root{--noite:#141a4a;--rosa:#ff6fae;--ouro:#ffd45c;--suave:#5b6094}
@@ -41,11 +43,20 @@ button.mini{border:2px solid var(--noite);background:#fff;color:var(--noite);bor
 small{color:var(--suave)}
 .aviso{background:#fff;border-radius:14px;padding:20px}
 .aviso a{color:var(--noite);font-weight:700}
+header div{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#sair{background:none;border:2px solid #c9cdf5;color:#fff;border-radius:10px;padding:6px 14px;font:700 14px Nunito,sans-serif;cursor:pointer}
+.entrar{max-width:380px;background:#fff;border-radius:16px;padding:22px;display:grid;gap:12px;box-shadow:0 1px 3px #0001}
+.entrar label{font-weight:700;font-size:14px}
+.entrar input,.gest input{width:100%;font:16px Nunito,sans-serif;padding:11px 12px;border:2px solid #d6d9f0;border-radius:10px}
+.entrar button.prim,.gest button.prim{padding:0 18px;min-height:46px;border:0;border-radius:12px;background:var(--noite);color:#fff;font:700 16px Nunito,sans-serif;cursor:pointer}
+.link{background:none;border:0;color:var(--suave);text-decoration:underline;cursor:pointer;font:14px Nunito,sans-serif;padding:0;justify-self:start}
+.msg{margin:0;font-size:14px}.msg.e{color:#8a1f4a}.msg.o{color:#0c6a36}
+.gest{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 12px}.gest input{flex:1 1 240px}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid #eceef8}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--suave)}.stack td:empty{display:none}}
 </style>
 </head>
 <body>
-<header><div><h1>Aniversário da Marina · respostas</h1><p id="sub">Carregando…</p></div></header>
+<header><div><div style="display:block;margin:0"><h1>Aniversário da Marina · respostas</h1><p id="sub">Carregando…</p></div><button id="sair" hidden>Sair</button></div></header>
 <main id="main"></main>
 <script>
 {
@@ -54,7 +65,7 @@ small{color:var(--suave)}
   const C = window.NERVIA_CONFIG, sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
   const zapFmt = z => { const d = z.replace(/^55/, ""); return `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}`; };
   const quando = t => new Date(t).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-  let dados = [];
+  let dados = [], info = {};
 
   const idadesTxt = cs => cs.map(c => c.idade === 0 ? "bebê" : c.idade + (c.idade === 1 ? " ano" : " anos")).join(", ");
 
@@ -89,8 +100,25 @@ small{color:var(--suave)}
       </tbody></table>` : '<p class="aviso">Nenhuma resposta ainda.</p>'}
       <h2>Mural de mensagens</h2>
       <p><small>Aparecem na hora para quem tem o link. "Esconder" tira do mural (não apaga); "Mostrar" devolve.</small></p>
-      <div id="mural"></div>`;
+      <div id="mural"></div>
+      ${info.admin ? `<h2>Quem gerencia esta festa</h2>
+      <p><small>Só a equipe Nervia vê esta parte. A pessoa precisa ter login (Área do Cliente → Administração → Logins, sem marcar app) e entra por esta mesma página.</small></p>
+      <form class="gest" id="fgest"><input id="gemail" type="email" placeholder="e-mail do login (ex.: pai ou mãe)" required><button class="prim">Dar acesso</button></form>
+      <p class="msg" id="gmsg" aria-live="polite"></p>
+      ${(info.gestores || []).length ? `<table class="stack"><thead><tr><th>Nome</th><th>E-mail</th><th>Desde</th><th></th></tr></thead><tbody>
+        ${info.gestores.map(g => `<tr><td data-l="Nome">${esc(g.nome || "")}</td><td data-l="E-mail">${esc(g.email || "")}</td><td data-l="Desde"><small>${esc(quando(g.desde))}</small></td>
+        <td><button class="mini" data-gt="${esc(g.email || "")}">Tirar acesso</button></td></tr>`).join("")}</tbody></table>` : '<p class="aviso">Ninguém além da equipe Nervia gerencia esta festa.</p>'}` : ""}`;
     desenharMural();
+    if (info.admin) {
+      const gestor = async (email, incluir) => {
+        const { error } = await sb.rpc("fes_gestor_salvar", { p_evento: "marina-2", p_email: email, p_incluir: incluir });
+        if (error) { $("gmsg").className = "msg e"; $("gmsg").textContent = error.message; return; }
+        await carregar();
+        $("gmsg").className = "msg o"; $("gmsg").textContent = incluir ? `Acesso dado a ${email}.` : `Acesso de ${email} retirado.`;
+      };
+      $("fgest").onsubmit = e => { e.preventDefault(); gestor($("gemail").value.trim(), true); };
+      document.querySelectorAll("[data-gt]").forEach(b => b.onclick = () => { if (confirm(`Tirar o acesso de ${b.dataset.gt}?`)) gestor(b.dataset.gt, false); });
+    }
     $("atual").onclick = carregar;
     $("copiar").onclick = async () => {
       const txt = `Aniversário da Marina · 17/01/2027 · lista de convidados\n${adu + cri} pessoas (${adu} adultos, ${cri} crianças)\n\n` +
@@ -125,18 +153,39 @@ small{color:var(--suave)}
 
   async function carregar() {
     const { data: s } = await sb.auth.getSession();
-    if (!s.session) {
-      $("sub").textContent = "Entre com o seu login para ver as respostas.";
-      $("main").innerHTML = '<p class="aviso">Você não está conectado. <a href="/cliente/">Entrar na Área do Cliente</a> e depois volte a esta página.</p>';
-      return;
-    }
+    $("sair").hidden = !s.session;
+    if (!s.session) return telaEntrar();
     const { data, error } = await sb.rpc("fes_respostas_ler", { p_evento: "marina-2" });
     if (error) { $("sub").textContent = ""; $("main").innerHTML = `<p class="aviso">${esc(error.message)}</p>`; return; }
-    dados = data.respostas || [];
+    info = data; dados = data.respostas || [];
     const mu = await sb.rpc("fes_mural", { p_evento: "marina-2" });
     mural = (mu.data || []).slice().reverse();
     desenhar(data.evento);
   }
+  function telaEntrar() {
+    $("sub").textContent = "Entre com o seu e-mail e senha para ver as respostas.";
+    $("main").innerHTML = `<form class="entrar" id="fent">
+      <div><label for="em">E-mail</label><input id="em" type="email" autocomplete="username" required></div>
+      <div><label for="se">Senha</label><input id="se" type="password" autocomplete="current-password" required></div>
+      <p class="msg e" id="emsg" role="alert"></p>
+      <button class="prim" id="bent">Entrar</button>
+      <button type="button" class="link" id="esq">Esqueci minha senha</button></form>`;
+    $("fent").onsubmit = async e => {
+      e.preventDefault(); $("emsg").textContent = ""; $("bent").disabled = true;
+      const { error } = await sb.auth.signInWithPassword({ email: $("em").value.trim(), password: $("se").value });
+      $("bent").disabled = false;
+      if (error) { $("emsg").textContent = /invalid/i.test(error.message) ? "E-mail ou senha errados." : error.message; return; }
+      carregar();
+    };
+    $("esq").onclick = async () => {
+      const email = $("em").value.trim();
+      if (!email) { $("emsg").textContent = "Escreva o seu e-mail acima e clique de novo."; return; }
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/cliente/" });
+      $("emsg").className = error ? "msg e" : "msg o";
+      $("emsg").textContent = error ? error.message : "Se o e-mail tiver login, chega um link para criar a senha nova. Depois volte a esta página.";
+    };
+  }
+  $("sair").onclick = async () => { await sb.auth.signOut(); carregar(); };
   carregar();
 }
 </script>

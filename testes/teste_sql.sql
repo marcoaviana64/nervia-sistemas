@@ -5685,7 +5685,7 @@ select pg_temp.erro2($$select fes_confirmar('{"evento":"teste-festa","nome":"Bia
 select pg_temp.erro2($$select fes_respostas_ler('teste-festa')$$, 'permission denied', 'festas: anon não lê a lista');
 set role authenticated;
 select pg_temp.como('00000000-0000-0000-0000-00000000000c');
-select pg_temp.erro2($$select fes_respostas_ler('teste-festa')$$, 'Somente a equipe Nervia', 'festas: login comum não lê a lista');
+select pg_temp.erro2($$select fes_respostas_ler('teste-festa')$$, 'não gerencia esta festa', 'festas: login comum não lê a lista');
 select pg_temp.como('00000000-0000-0000-0000-00000000000a');
 select pg_temp.ok((select jsonb_array_length(r -> 'respostas') = 1 and (r -> 'respostas' -> 0 ->> 'vai') = 'false' and (r -> 'respostas' -> 0 ->> 'envios') = '2'
   and (r -> 'respostas' -> 0 ->> 'adultos') = '0' from (select fes_respostas_ler('teste-festa') r) x), 'festas: admin lê a lista com a resposta atualizada');
@@ -5710,13 +5710,38 @@ select pg_temp.ok((select jsonb_array_length(m) = 2 and m::text like '%Beijo, Ma
 select pg_temp.erro2($$select fes_mural_ocultar('mural', 1, true)$$, 'permission denied', 'mural: anon não esconde');
 set role authenticated;
 select pg_temp.como('00000000-0000-0000-0000-00000000000c');
-select pg_temp.erro2($$select fes_mural_ocultar('mural', (select 1::bigint), true)$$, 'Somente a equipe Nervia', 'mural: login comum não esconde');
+select pg_temp.erro2($$select fes_mural_ocultar('mural', (select 1::bigint), true)$$, 'Somente quem gerencia', 'mural: login comum não esconde');
 select pg_temp.como('00000000-0000-0000-0000-00000000000a');
 select fes_mural_ocultar(m ->> 'origem', (m ->> 'id')::bigint, true) from jsonb_array_elements(fes_mural('teste-festa')) m where m ->> 'nome' = 'Caio';
 select pg_temp.ok((select jsonb_array_length(m) = 2 and m::text like '%"oculta": true%' from (select fes_mural('teste-festa') m) x), 'mural: admin vê a escondida marcada');
 reset request.jwt.claim.sub;
 set role anon;
 select pg_temp.ok((select jsonb_array_length(m) = 1 and m::text not like '%Beijo%' from (select fes_mural('teste-festa') m) x), 'mural: escondida some para o convidado');
+reset role;
+-- festas: quem gerencia a festa (login próprio, sem ser admin)
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select fes_gestor_salvar('teste-festa', 'outro@x.com', true)$$, 'Somente a equipe Nervia', 'gestores: login comum não se inclui');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.erro2($$select fes_gestor_salvar('teste-festa', 'naoexiste@x.com', true)$$, 'Não há login', 'gestores: e-mail sem login recusado');
+select pg_temp.ok((fes_gestor_salvar('teste-festa', ' OUTRO@x.com ', true) ->> 'ok') = 'true', 'gestores: admin inclui pelo e-mail');
+select pg_temp.ok((select jsonb_array_length(r -> 'gestores') = 1 and r -> 'gestores' -> 0 ->> 'email' = 'outro@x.com' from (select fes_respostas_ler('teste-festa') r) x), 'gestores: admin vê quem gerencia');
+reset role;
+select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'festa_gestor_incluido' and detalhes ->> 'email' = 'outro@x.com'), 'gestores: inclusão na auditoria');
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select jsonb_array_length(r -> 'respostas') > 0 and (r ->> 'admin') = 'false' and r -> 'gestores' = 'null'::jsonb from (select fes_respostas_ler('teste-festa') r) x), 'gestores: quem gerencia lê as respostas (sem a lista de gestores)');
+select pg_temp.ok((select jsonb_array_length(fes_mural('teste-festa')) = 2), 'gestores: vê a mensagem escondida no mural');
+select fes_mural_ocultar(m ->> 'origem', (m ->> 'id')::bigint, false) from jsonb_array_elements(fes_mural('teste-festa')) m where m ->> 'nome' = 'Caio';
+reset role;
+select pg_temp.ok((select not recado_oculto from fes_respostas where nome = 'Caio'), 'gestores: quem gerencia mostra de novo');
+set role authenticated;
+select pg_temp.erro2($$select fes_respostas_ler('marina-2')$$, 'não gerencia esta festa', 'gestores: só a festa liberada');
+select pg_temp.erro2($$select evento from fes_gestores$$, 'permission denied', 'gestores: tabela não legível pela tela');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select fes_gestor_salvar('teste-festa', 'outro@x.com', false);
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select fes_respostas_ler('teste-festa')$$, 'não gerencia esta festa', 'gestores: retirado perde o acesso');
 reset role;
 reset request.headers;
 reset request.jwt.claim.sub;
