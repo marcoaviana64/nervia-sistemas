@@ -262,12 +262,28 @@ function etqListaDesenhar() {
       <div class="kpi"><small>Espaços vazios</small><b>${n(f.vazios)}</b><span>${f.vazios ? `na última folha: com mais ${f.vazios} etiqueta${f.vazios === 1 ? "" : "s"} ela fecha` : "nenhum desperdício"}</span></div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="bt pri" id="etq_pdf">Gerar PDF para imprimir</button><button type="button" class="bt" id="etq_limpar">Limpar lista</button></div>
-    <p class="mut" style="margin:10px 0 0">Imprima em tamanho real (100%, sem "ajustar à página"), no papel Etiqueta Tripla Carta. Na primeira vez, imprima numa folha comum e confira contra a luz, por cima do papel de etiquetas.</p>`);
+    <p class="mut" style="margin:10px 0 0">Imprima em tamanho real (100%, sem "ajustar à página"), no papel Etiqueta Tripla Carta. Na primeira vez, imprima numa folha comum e confira contra a luz, por cima do papel de etiquetas.</p>
+    <div id="etqniim" style="border-top:1px dashed var(--border);margin-top:14px;padding-top:12px">
+      <h2>Impressora pequena Niimbot D110</h2>
+      <p class="mut" style="margin:0 0 8px">A mesma lista em etiquetas pequenas de 30 × 15 mm (rolo T15*30): referência, valor, nome e código de barras. Pelo Bluetooth, no Chrome do celular Android ou do computador.</p>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">
+        <div><small class="mut">Como sai a 1ª etiqueta</small><br><canvas id="etqniim_cv" width="${ETQ_NIIM.W}" height="${ETQ_NIIM.H}" style="width:${ETQ_NIIM.W * 1.5}px;height:${ETQ_NIIM.H * 1.5}px;image-rendering:pixelated;border:1px solid var(--border);border-radius:6px;background:#fff"></canvas></div>
+        <div><label for="etqniim_dens">Escuro da impressão</label><select id="etqniim_dens"><option value="1">Claro</option><option value="2">Normal</option><option value="3">Escuro</option></select></div>
+        <button type="button" class="bt pri" id="etqniim_imp">Imprimir na Niimbot (${n(f.total)})</button>
+      </div>
+      <p class="mut" id="etqniim_st" style="margin:8px 0 0"></p>
+    </div>`);
   box.querySelectorAll("[data-lq]").forEach(i => i.onchange = () => { ETQ_LISTA[+i.dataset.lq].qtd = Math.min(999, Math.max(1, parseInt(i.value, 10) || 1)); etqGuardar(); etqListaDesenhar(); });
   box.querySelectorAll("[data-lx]").forEach(b => b.onclick = () => { ETQ_LISTA.splice(+b.dataset.lx, 1); etqGuardar(); etqListaDesenhar(); });
   if (!ETQ_LISTA.length) return;
   $("etq_limpar").onclick = () => { ETQ_LISTA = []; etqGuardar(); etqListaDesenhar(); };
   $("etq_pdf").onclick = etqGerar;
+  etqMini($("etqniim_cv"), ETQ_LISTA[0]);
+  try { $("etqniim_dens").value = localStorage.getItem("linum-niimbot-escuro") || "2"; } catch (e) { $("etqniim_dens").value = "2"; }
+  $("etqniim_dens").onchange = () => { try { localStorage.setItem("linum-niimbot-escuro", $("etqniim_dens").value); } catch (e) {} };
+  $("etqniim_imp").onclick = etqNiimImprimir;
+  if (ETQ_NIIM.temBt()) etqNiimCarregar().catch(() => {});   // carrega antes do clique: o Bluetooth só abre logo depois de um toque
+  else $("etqniim_st").textContent = "Este navegador não fala com impressora Bluetooth (o Safari do iPhone não tem essa função). Use o Chrome num celular Android ou no computador.";
 }
 
 // jsPDF e o logo só são buscados na hora de gerar
@@ -288,4 +304,97 @@ async function etqGerar() {
     msg("ok", "PDF gerado. Imprima em tamanho real (100%).");
   } catch (e) { msg("err", "Não foi possível gerar o PDF: " + e.message + ". Confira a internet e tente de novo."); }
   finally { b.disabled = false; b.textContent = "Gerar PDF para imprimir"; }
+}
+
+// ---------------------------------------------------------------- Niimbot D110 (etiqueta pequena 30 × 15 mm, Bluetooth)
+// Biblioteca aberta NiimBlueLib (MIT, https://github.com/MultiMote/niimbluelib), carregada só nesta aba.
+// A D110 imprime 12 mm de largura (cabeça de 96 pontos, 203 dpi): o desenho é 240 × 96 pontos, deitado ao longo da etiqueta.
+const ETQ_NIIM = { W: 240, H: 96, URL: "https://cdn.jsdelivr.net/npm/@mmote/niimbluelib@0.50.0/dist/umd/niimbluelib.min.js",
+  temBt: () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice) };
+let ETQ_NIIM_CLI = null, ETQ_NIIM_LIB = null;
+function etqNiimCarregar() {
+  if (window.niimbluelib) return Promise.resolve();
+  if (!ETQ_NIIM_LIB) ETQ_NIIM_LIB = etqScript(ETQ_NIIM.URL).catch(e => { ETQ_NIIM_LIB = null; throw new Error("não foi possível carregar a comunicação com a impressora"); });
+  return ETQ_NIIM_LIB;
+}
+// texto que cabe na largura: diminui a letra até o mínimo e, se ainda não couber, corta com reticências
+function etqMiniTexto(ctx, txt, peso, tam, min, larg) {
+  txt = String(txt || "");
+  for (; tam > min; tam--) { ctx.font = `${peso} ${tam}px Arial, Helvetica, sans-serif`; if (ctx.measureText(txt).width <= larg) return txt; }
+  ctx.font = `${peso} ${min}px Arial, Helvetica, sans-serif`;
+  if (ctx.measureText(txt).width <= larg) return txt;
+  while (txt.length > 1 && ctx.measureText(txt + "…").width > larg) txt = txt.slice(0, -1);
+  return txt.trimEnd() + "…";
+}
+// desenha uma etiqueta no canvas (240 × 96) e deixa só preto e branco (cinza viraria preto na impressora)
+function etqMini(cv, it) {
+  const ctx = cv.getContext("2d"), W = ETQ_NIIM.W, H = ETQ_NIIM.H, M = 6, larg = W - 2 * M;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+  if (!it) return cv;
+  ctx.fillStyle = "#000"; ctx.textBaseline = "top";
+  const valor = it.valorFmt || etqValor(it.valor);
+  ctx.font = "bold 22px Arial, Helvetica, sans-serif";
+  const lv = ctx.measureText(valor).width;
+  ctx.textAlign = "right"; ctx.fillText(valor, W - M, 3);
+  ctx.textAlign = "left"; ctx.fillText(etqMiniTexto(ctx, it.ref, "bold", 22, 13, larg - lv - 8), M, 3);
+  const barras = it.codigo ? etqCode128(it.codigo) : null;
+  const mods = barras ? [...barras].reduce((s, c) => s + +c, 0) : 0;
+  const modulo = mods && mods * 2 + 16 <= W ? 2 : 0;          // 1 ponto (0,125 mm) é fino demais para o leitor: sem barras
+  if (modulo) {
+    ctx.fillText(etqMiniTexto(ctx, it.desc, "bold", 16, 11, larg), M, 28);
+    let x = Math.round((W - mods * modulo) / 2), preto = true;
+    for (const c of barras) { if (preto) ctx.fillRect(x, 48, +c * modulo, 34); x += +c * modulo; preto = !preto; }
+    ctx.textAlign = "center"; ctx.font = "bold 11px Arial, Helvetica, sans-serif"; ctx.fillText(it.codigo, W / 2, 84); ctx.textAlign = "left";
+  } else {                                                        // sem código: o nome em até duas linhas, maior
+    const pal = String(it.desc || "").split(/\s+/);
+    ctx.font = "bold 20px Arial, Helvetica, sans-serif";
+    let l1 = "";
+    while (pal.length && ctx.measureText((l1 + " " + pal[0]).trim()).width <= larg) l1 = (l1 + " " + pal.shift()).trim();
+    if (!l1 && pal.length) l1 = pal.shift();
+    ctx.fillText(etqMiniTexto(ctx, l1, "bold", 20, 12, larg), M, 34);
+    if (pal.length) ctx.fillText(etqMiniTexto(ctx, pal.join(" "), "bold", 20, 12, larg), M, 60);
+  }
+  const img = ctx.getImageData(0, 0, W, H), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const p = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 150 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = p; d[i + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+  return cv;
+}
+async function etqNiimImprimir() {
+  const b = $("etqniim_imp"), st = $("etqniim_st");
+  if (!ETQ_LISTA.length) return;
+  if (!ETQ_NIIM.temBt()) return msg("err", "Este navegador não fala com impressora Bluetooth. Use o Chrome num celular Android ou no computador.");
+  const rotulo = b.textContent; b.disabled = true;
+  const total = ETQ_LISTA.reduce((s, i) => s + i.qtd, 0);
+  let tarefa = null;
+  try {
+    await etqNiimCarregar();
+    const L = window.niimbluelib;
+    if (!ETQ_NIIM_CLI || !ETQ_NIIM_CLI.isConnected()) {
+      st.textContent = "Escolha a impressora D110 na lista do Bluetooth (ligue a impressora antes, segurando o botão).";
+      ETQ_NIIM_CLI = new L.NiimbotBluetoothClient();
+      ETQ_NIIM_CLI.on("disconnect", () => { ETQ_NIIM_CLI = null; });
+      await ETQ_NIIM_CLI.connect();
+    }
+    const cli = ETQ_NIIM_CLI, tipo = cli.getPrintTaskType() || "D110";
+    tarefa = cli.protocol.newPrintTask(tipo, { totalPages: total, density: Number($("etqniim_dens").value) || 2,
+      labelType: L.LabelType.WithGaps, statusPollIntervalMs: 100, statusTimeoutMs: 8000 });
+    await tarefa.printInit();
+    let feitas = 0;
+    for (const it of ETQ_LISTA) {
+      st.textContent = `Imprimindo ${it.ref}… (${feitas} de ${total} prontas)`;
+      const cv = document.createElement("canvas"); cv.width = ETQ_NIIM.W; cv.height = ETQ_NIIM.H; etqMini(cv, it);
+      await tarefa.printPage(L.ImageEncoder.encodeCanvas(cv, L.PageColorType.SingleColor, "left"), it.qtd);
+      await tarefa.waitForPageFinished();
+      feitas += it.qtd;
+    }
+    st.textContent = `${total} etiqueta${total === 1 ? "" : "s"} impressa${total === 1 ? "" : "s"} na Niimbot.`;
+    msg("ok", st.textContent);
+  } catch (e) {
+    const t = String(e && e.message || e);
+    const txt = /cancel|chosen|NotFoundError/i.test(t) ? "Nenhuma impressora escolhida." : "Não foi possível imprimir na Niimbot: " + t + ". Confira se ela está ligada, perto, com o rolo de etiquetas, e tente de novo.";
+    st.textContent = txt; msg("err", txt);
+  } finally {
+    if (tarefa) try { await tarefa.printEnd(); } catch (e) {}
+    b.disabled = false; b.textContent = rotulo;
+  }
 }
