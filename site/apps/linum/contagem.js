@@ -129,7 +129,10 @@ function ctPecaHtml(x, lj, editavel) {
   return `<div class="ctpeca"><div class="cthead"><b>${esc(p.referencia)}</b> ${esc(p.descricao)}${p.tecido ? ` <span class="mut">· ${esc(p.tecido)}</span>` : ""}
       ${editavel ? (() => { const h = CT.hora.get(p.id); return `<label class="cthora">hora da contagem <input type="time" data-cth="${p.id}" value="${h ? esc(h.hora) : ""}" ${CT.c.situacao !== "aberta" ? "disabled" : ""}>${h && h.dia !== CT.dia ? ` <span class="mut">em ${dataBR(h.dia)}</span>` : ""}</label>`; })()
         : '<span class="cthora">hora: ____:____</span>'}
-      <span class="ctsoma">sistema: ${n(sis)}${algum ? ` · contado: ${n(cont)}` : editavel ? "" : " · contado: ▢"}</span></div>
+      <span class="ctsoma">sistema: ${n(sis)}${algum ? ` · contado: ${n(cont)}` : editavel ? "" : " · contado: ▢"}</span>
+      ${editavel ? (() => { const aj = x.vs.map(v => CT.itens.get(v.id)).filter(s => s && s.ajustado_em).map(s => s.ajustado_em).sort().pop();
+        return (aj ? `<span class="tag ctajok" title="O estoque desta peça foi atualizado pela contagem">estoque atualizado em ${dataBR(ctDia(aj))} às ${ctHora(aj)}</span>` : "")
+          + (CT.c.situacao === "aberta" && algum ? `<button type="button" class="bt ctajbt" data-ctaj="${p.id}">Salvar e atualizar o estoque desta peça</button>` : ""); })() : ""}</div>
     <table class="ctgrade"><thead><tr><th></th>${x.tams.map(t => `<th>${esc(t)}</th>`).join("")}</tr></thead><tbody>
     ${x.linhas.map(l => `<tr><th class="ctcor">${l.ed ? `<span class="ctesp">★ ${esc(l.ed)}</span> ` : ""}${esc(l.cor)}</th>${x.tams.map(t => cel(l.cel[t])).join("")}</tr>`).join("")}
     </tbody></table>${editavel ? ctDepoisHtml(x) : ""}</div>`;
@@ -152,7 +155,10 @@ const CT_CSS = `.ctpeca{border:1px solid var(--border,#ccc);border-radius:10px;p
   .ctcat{margin:14px 0 2px;font-size:15px}
   .cthora{display:inline-flex;gap:4px;align-items:center;font-size:12px;text-transform:none;letter-spacing:0;font-weight:400;margin-left:8px}
   .cthora input{width:auto;padding:2px 4px;font-size:13px}.ctagora{color:#8a5a00;font-weight:600}
-  .ctdepois{font-size:12px;color:#8a5a00;margin-top:4px}`;
+  .ctdepois{font-size:12px;color:#8a5a00;margin-top:4px}
+  .ctajbt{font-size:12px;padding:3px 8px}.ctajok{background:#e6f4ec;color:#1d6b3a;font-size:11px}
+  .ctajt{border-collapse:collapse;width:100%;margin:8px 0}.ctajt th,.ctajt td{border:1px solid var(--border,#bbb);padding:4px 6px;font-size:13px;text-align:left;vertical-align:top}
+  .ctajt td.num{text-align:center}.ctajt tr.ctmuda td{background:#fdf1d8}`;
 
 function ctDesenhar() {
   const f = $("dlgf"), c = CT.c, lj = c.loja_id, aberta = c.situacao === "aberta";
@@ -194,6 +200,7 @@ function ctDesenhar() {
     VARS.filter(v => v.produto_id === pid).forEach(v => { const val = ctValor(v.id); if (val !== "") CT.sujo.set(v.id, val); });   // regrava com a hora nova
     marcarSujo();
   }));
+  f.querySelectorAll("[data-ctaj]").forEach(b => b.onclick = () => ctAjustarPeca(b.dataset.ctaj));
   const ins = [...f.querySelectorAll("[data-ctv]")];
   ins.forEach((el, i) => {
     el.addEventListener("input", () => {
@@ -230,38 +237,90 @@ function ctDesenhar() {
   };
 }
 
-async function ctSalvar(calado) {
-  if (!CT.sujo.size) { if (!calado) $("cterr").innerHTML = '<div class="msg info">Nada novo para salvar.</div>'; return true; }
+async function ctSalvar(calado, soPeca) {
   const pv = new Map(VARS.map(v => [v.id, v.produto_id]));
-  const itens = [...CT.sujo].map(([variante_id, contado]) => { const h = CT.hora.get(pv.get(variante_id));
+  const sujos = [...CT.sujo].filter(([vid]) => !soPeca || pv.get(vid) === soPeca);
+  if (!sujos.length) { if (!calado) $("cterr").innerHTML = '<div class="msg info">Nada novo para salvar.</div>'; return true; }
+  const itens = sujos.map(([variante_id, contado]) => { const h = CT.hora.get(pv.get(variante_id));
     return { variante_id, contado, contado_em: h && h.hora ? `${h.dia}T${h.hora}:00-03:00` : "" }; });
   $("ctsalva").disabled = true;
   try {
     const r = checar(await sb.rpc("lin_contagem_salvar", { p_id: CT.id, p_itens: itens }));
     const its = await todas(() => sb.from("lin_contagem_itens").select("*").eq("contagem_id", CT.id));
-    CT.itens = new Map(its.map(i => [i.variante_id, i])); CT.sujo = new Map(); ctHorasSalvas(); await ctCarregarDepois();
+    CT.itens = new Map(its.map(i => [i.variante_id, i])); sujos.forEach(([vid]) => CT.sujo.delete(vid)); ctHorasSalvas(); await ctCarregarDepois();
     const pos = $("dlg").scrollTop; ctDesenhar(); $("dlg").scrollTop = pos;
     $("cterr").innerHTML = `<div class="msg ok">Salvo: ${n(r.gravados)} gravado(s)${r.retirados ? `, ${n(r.retirados)} apagado(s)` : ""}. Ao todo ${n(r.total)} cores/tamanhos digitados nesta contagem.</div>`;
     return true;
   } catch (e) { $("cterr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("ctsalva").disabled = false; return false; }
 }
 
+// 3.12: salva a peça, confere o que mudou depois da contagem e, com a confirmação, atualiza o estoque só desta peça
+async function ctAjustarPeca(pid) {
+  const p = PRODS.find(x => x.id === pid) || { referencia: "", descricao: "" };
+  if (!(await ctSalvar(true, pid))) return;
+  const f = $("dlg2f"), d = $("dlg2");
+  f.innerHTML = '<h3>Atualizar o estoque</h3><div class="mut">Conferindo…</div>';
+  if (!d.open) { d.style.maxWidth = "min(900px, 96vw)"; d.addEventListener("close", () => { d.style.maxWidth = ""; }, { once: true }); d.showModal(); }
+  let r;
+  try { r = checar(await sb.rpc("lin_contagem_ajuste_previa", { p_id: CT.id, p_produto: pid })); }
+  catch (e) { f.innerHTML = `<h3>Atualizar o estoque</h3><div class="msg err">${esc(e.message)}</div><div class="acoes"><button type="button" class="bt" id="ctajx">Fechar</button></div>`; $("ctajx").onclick = () => d.close(); return; }
+  const its = r.itens || [], lj = CT.c.loja_id;
+  const faltam = VARS.filter(v => v.produto_id === pid && (v.ativo !== false || qtd(v.id, lj) > 0) && !its.some(i => i.variante_id === v.id));
+  const muda = its.filter(i => i.alvo !== i.atual), comMov = its.filter(i => i.depois !== 0);
+  const movTxt = i => (i.movs || []).map(m => `${CT_TIPO[m.tipo] || esc(m.tipo)} ${m.efeito > 0 ? "+" : "−"}${n(Math.abs(m.efeito))} às ${ctHora(m.criado_em)}${ctDia(m.criado_em) !== ctDia(i.contado_em) ? " de " + dataBR(ctDia(m.criado_em)) : ""}`).join("<br>") || '<span class="mut">nada</span>';
+  f.innerHTML = `<style>${CT_CSS}</style><h3>Atualizar o estoque — ${esc(p.referencia)} ${esc(p.descricao)}</h3>
+    <div class="mut">Contagem nº ${CT.id} · ${esc(ctLoja(lj))}. O estoque certo agora = o que foi contado + o que entrou ou saiu <b>depois da hora da contagem</b>.</div>
+    ${comMov.length ? `<div class="msg info" style="margin-top:8px">Houve movimentação depois da contagem em ${n(comMov.length)} cor(es)/tamanho(s): o sistema já considerou no "Fica".</div>` : `<div class="msg ok" style="margin-top:8px">Nenhuma movimentação desta peça depois da contagem.</div>`}
+    <div style="overflow-x:auto"><table class="ctajt"><thead><tr><th>Cor · tamanho</th><th>Contado</th><th>Sistema na hora</th><th>Depois da contagem</th><th>Estoque agora</th><th>Fica</th></tr></thead><tbody>
+    ${its.map(i => `<tr class="${i.alvo !== i.atual ? "ctmuda" : ""}"><td>${i.edicao ? `<span class="ctesp">★ ${esc(i.edicao)}</span> ` : ""}${esc(i.cor)} · ${esc(i.tamanho)}</td>
+      <td class="num"><b>${n(i.contado)}</b><br><small class="mut">${dataBR(ctDia(i.contado_em))} ${ctHora(i.contado_em)}</small></td><td class="num">${n(i.sistema)}</td><td>${movTxt(i)}</td>
+      <td class="num">${n(i.atual)}</td><td class="num"><b>${n(i.alvo)}</b>${i.alvo !== i.atual ? `<br><small>${i.alvo > i.atual ? "+" : "−"}${n(Math.abs(i.alvo - i.atual))}</small>` : ""}${i.negativo ? '<br><small class="ctagora">a conta daria negativo: fica 0</small>' : ""}</td></tr>`).join("")}</tbody></table></div>
+    ${faltam.length ? `<div class="msg info">Não contadas (o estoque delas não muda): ${faltam.map(v => `${esc(v.cor)} · ${esc(v.tamanho)}${v.edicao ? " ★" : ""}`).join(", ")}.</div>` : ""}
+    <div class="mut">${muda.length ? `Vai ajustar ${n(muda.length)} cor(es)/tamanho(s). Cada ajuste fica nas Movimentações com o número da contagem.` : "O estoque já está igual ao contado: nada a ajustar (a peça fica marcada como conferida)."}</div>
+    <div id="ctajerr"></div>
+    <div class="acoes"><button type="button" class="bt" id="ctajx">Voltar sem atualizar</button><button type="button" class="bt pri" id="ctajok">${muda.length ? "Atualizar o estoque" : "Marcar como conferida"}</button></div>`;
+  $("ctajx").onclick = () => d.close();
+  $("ctajok").onclick = async () => {
+    $("ctajok").disabled = true;
+    const conf = Object.fromEntries(its.map(i => [i.variante_id, i.atual]));
+    try {
+      const rr = checar(await sb.rpc("lin_contagem_ajustar", { p_id: CT.id, p_produto: pid, p_conferido: conf }));
+      d.close(); await carregar();
+      const ii = await todas(() => sb.from("lin_contagem_itens").select("*").eq("contagem_id", CT.id));
+      CT.itens = new Map(ii.map(i => [i.variante_id, i])); await ctCarregarDepois();
+      const pos = $("dlg").scrollTop; ctDesenhar(); $("dlg").scrollTop = pos;
+      $("cterr").innerHTML = `<div class="msg ok">${esc(p.referencia)}: ${rr.ajustes ? `estoque atualizado (${n(rr.ajustes)} ajuste(s))` : "conferida, o estoque já estava certo"}.</div>`;
+    } catch (e) {
+      $("ctajerr").innerHTML = `<div class="msg err">${esc(e.message)}</div><div class="acoes"><button type="button" class="bt" id="ctajde">Conferir de novo</button></div>`;
+      $("ctajde").onclick = () => ctAjustarPeca(pid);
+    }
+  };
+}
+
 function ctImprimir(cats) {
   const c = CT.c, lj = c.loja_id, quando = new Date().toLocaleString("pt-BR", { timeZone: TZ });
   const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Contagem de estoque nº ${c.id} — ${esc(ctLoja(lj))}</title>
-    <style>@page{size:A4;margin:10mm}*{box-sizing:border-box}body{font:12px system-ui,sans-serif;color:#111;margin:0}
+    <style>@page{size:A4;margin:10mm 10mm 13mm;@bottom-right{content:"Página " counter(page) " de " counter(pages);font:10px system-ui,sans-serif;color:#333}@bottom-left{content:"Contagem nº ${c.id} · ${esc(ctLoja(lj)).replace(/"/g, "")}";font:10px system-ui,sans-serif;color:#555}}*{box-sizing:border-box}body{font:12px system-ui,sans-serif;color:#111;margin:0}
     :root{--border:#999;--ok-bg:#fff}${CT_CSS}.ctpeca{border-radius:4px;padding:5px 7px;margin:5px 0}.ctcel{min-width:54px}
     h1{font-size:17px;margin:0}.top{display:flex;justify-content:space-between;gap:10px;border-bottom:2px solid #111;padding-bottom:6px;margin-bottom:6px}
     .campos{display:flex;gap:18px;margin:6px 0 4px}.campos div{flex:1;border-bottom:1px solid #555;padding-top:14px;font-size:11px}
     .cols{column-count:2;column-gap:10px}.ctcat{column-span:all;font-size:13px;margin:8px 0 0;border-bottom:1px solid #999}
     .extra{width:100%;border-collapse:collapse;margin-top:10px}.extra td,.extra th{border:1px solid #777;height:22px;padding:2px 4px;font-size:11px;text-align:left}
-    .mut{color:#555}</style></head><body>
+    .mut{color:#555}.porque{break-inside:avoid;border:1px solid #777;border-radius:4px;padding:6px 10px;margin-top:12px;font-size:11px}.porque h4{margin:0 0 4px;font-size:13px}.porque p{margin:0 0 4px}.porque ul{margin:0;padding-left:18px}.porque li{margin:2px 0}</style></head><body>
     <div class="top"><div><h1>Contagem de estoque — ${esc(ctLoja(lj))}</h1><div class="mut">Contagem nº ${c.id}${c.observacao ? " · " + esc(c.observacao) : ""} · folha impressa em ${esc(quando)}${CT.cat ? " · " + esc(CT.cat) : ""}</div></div><div style="text-align:right;font-weight:800;font-size:18px">LINUM</div></div>
     <div class="campos"><div>Contado por</div><div>Data e hora</div></div>
     <div class="mut">Conte cada peça de uma vez e anote a <b>hora</b> ao lado do nome (o sistema compara com o estoque daquela hora, mesmo com a loja vendendo). Em cada quadrado: "sist." = peças no sistema quando a folha foi impressa; escreva quantas contou (0 se não achou). Quadrado riscado = esta cor/tamanho não existe. Depois digite em Produtos → Contagem de estoque.</div>
     <div class="cols">${cats.map(cg => `<h4 class="ctcat">${esc(cg.g)}</h4>${cg.itens.map(x => ctPecaHtml(x, lj, false)).join("")}`).join("")}</div>
     <table class="extra"><thead><tr><th colspan="4">Peças encontradas que não estão na folha</th></tr><tr><th>Referência</th><th>Nome</th><th>Cor / tamanho</th><th>Quantidade</th></tr></thead>
     <tbody>${"<tr><td></td><td></td><td></td><td></td></tr>".repeat(6)}</tbody></table>
+    <div class="porque"><h4>Por que anotar o dia e a hora de cada peça</h4>
+      <p>A contagem é feita com a loja aberta: enquanto você conta, as lojas continuam vendendo, trocando, mandando malinhas e recebendo transferências. Um número no papel só vale junto com o momento em que foi contado.</p>
+      <ul><li>Com a <b>hora</b> anotada, o sistema compara o que você contou com o estoque <b>daquela hora</b> e soma sozinho o que entrou ou saiu depois. Uma venda feita 10 minutos depois da contagem não vira diferença.</li>
+      <li>Sem a hora, o sistema usa a hora da digitação: tudo o que foi vendido entre a contagem e a digitação aparece como <b>falta</b>, e o que chegou aparece como <b>sobra</b> — diferenças que não existem.</li>
+      <li>Conte <b>cada peça inteira de uma vez</b> (todas as cores e tamanhos) e anote a hora logo ao terminar. Se parar no meio, anote a hora em cada parte.</li>
+      <li>Escreva o <b>dia</b> no alto da folha; se a contagem passar para outro dia, anote o dia ao lado da hora.</li>
+      <li>Peça a quem vende para <b>registrar a venda na hora</b>: venda lançada depois parece que saiu depois da contagem.</li>
+      <li>Ao digitar, use "Salvar e atualizar o estoque desta peça" só depois de conferir: o sistema mostra antes o que mudou depois da contagem e quanto vai ficar.</li></ul></div>
     <div class="campos" style="margin-top:16px"><div>Assinatura de quem contou</div><div>Conferido por</div></div></body></html>`;
   const w = window.open("", "_blank");
   if (!w) { $("cterr").innerHTML = '<div class="msg err">O navegador bloqueou a janela da folha. Libere as janelas deste site e tente de novo.</div>'; return; }

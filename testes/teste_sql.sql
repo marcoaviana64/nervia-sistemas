@@ -5615,5 +5615,39 @@ select pg_temp.ok(_lin_mov_efeito('transferencia', 2, null, null, 'a0000000-0000
   and _lin_mov_efeito('venda', 1, null, null, 'a0000000-0000-0000-0000-000000000001', null, 'a0000000-0000-0000-0000-000000000002') = 0,
   'linum 3.11: efeito de cada tipo de movimentação na loja');
 reset role;
+-- linum 3.12: atualizar o estoque de uma peça pela contagem
+insert into cnt_x values ('p', (select produto_id::text from lin_variantes where id = (select v from cnt_x where k = 'v')::uuid));
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.ok((select (i ->> 'contado')::int = 3 and (i ->> 'atual')::int = 2 and (i ->> 'alvo')::int = 3 and (i ->> 'depois')::int = 0
+    from jsonb_array_elements(lin_contagem_ajuste_previa((select v from cnt_x where k = 'c2')::bigint, (select v from cnt_x where k = 'p')::uuid) -> 'itens') i
+    where i ->> 'variante_id' = (select v from cnt_x where k = 'v')), 'linum 3.12: prévia mostra contado, estoque agora e o que fica');
+select lin_movimentar((select v from cnt_x where k = 'v')::uuid, (select v from nfc_x where k = 'ipa')::uuid, 'saida', 1, null, 'outra venda depois da contagem (teste)');
+select pg_temp.ok((select (i ->> 'atual')::int = 1 and (i ->> 'depois')::int = -1 and (i ->> 'alvo')::int = 2 and jsonb_array_length(i -> 'movs') = 1
+    from jsonb_array_elements(lin_contagem_ajuste_previa((select v from cnt_x where k = 'c2')::bigint, (select v from cnt_x where k = 'p')::uuid) -> 'itens') i
+    where i ->> 'variante_id' = (select v from cnt_x where k = 'v')), 'linum 3.12: venda depois da contagem entra na conta (contado 3 − 1 = fica 2)');
+select pg_temp.erro2(format($$select lin_contagem_ajustar(%s, '%s', '{"%s": 2}')$$, (select v from cnt_x where k = 'c2'), (select v from cnt_x where k = 'p'), (select v from cnt_x where k = 'v')),
+  'mudou enquanto você conferia', 'linum 3.12: estoque mudou desde a prévia = recusa e pede para conferir de novo');
+select pg_temp.ok((select (r ->> 'ajustes')::int >= 1 from (select lin_contagem_ajustar((select v from cnt_x where k = 'c2')::bigint, (select v from cnt_x where k = 'p')::uuid,
+  jsonb_build_object((select v from cnt_x where k = 'v'), 1)) r) x), 'linum 3.12: atualiza o estoque da peça');
+reset role;
+select pg_temp.ok((select quantidade = 2 from lin_estoque where variante_id = (select v from cnt_x where k = 'v')::uuid and loja_id = (select v from nfc_x where k = 'ipa')::uuid),
+  'linum 3.12: estoque fica = contado + o que mudou depois');
+select pg_temp.ok((select count(*) = 1 from lin_movimentos where contagem_id = (select v from cnt_x where k = 'c2')::bigint and variante_id = (select v from cnt_x where k = 'v')::uuid
+    and tipo = 'ajuste' and antes = 1 and depois = 2 and observacao like 'Contagem nº%'), 'linum 3.12: o ajuste fica nas movimentações com a contagem');
+select pg_temp.ok((select ajustado_em is not null and ajuste_antes = 1 and ajuste_depois = 2 from lin_contagem_itens
+    where contagem_id = (select v from cnt_x where k = 'c2')::bigint and variante_id = (select v from cnt_x where k = 'v')::uuid), 'linum 3.12: a cor/tamanho fica marcada como atualizada');
+select pg_temp.ok(exists (select 1 from auditoria where acao = 'linum_contagem_ajustada' and detalhes ->> 'contagem' = (select v from cnt_x where k = 'c2')), 'linum 3.12: auditoria do ajuste pela contagem');
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.ok((select (r ->> 'ajustes')::int = 0 from (select lin_contagem_ajustar((select v from cnt_x where k = 'c2')::bigint, (select v from cnt_x where k = 'p')::uuid, '{}') r) x),
+  'linum 3.12: atualizar de novo não ajusta duas vezes (o próprio ajuste não conta como mudança depois)');
+select pg_temp.ok((select jsonb_array_length(d) = 1 from (select lin_contagem_depois((select v from cnt_x where k = 'c2')::bigint) d) x), 'linum 3.12: "depois da contagem" não mostra o ajuste da própria contagem');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2(format($$select lin_contagem_ajuste_previa(%s, '%s')$$, (select v from cnt_x where k = 'c2'), (select v from cnt_x where k = 'p')), 'Somente o Dono ou o Estoque', 'linum 3.12: vendedora não atualiza pela contagem');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select lin_contagem_encerrar((select v from cnt_x where k = 'c2')::bigint, 'cancelar', 'teste da 3.12');
+select pg_temp.erro2(format($$select lin_contagem_ajustar(%s, '%s', '{}')$$, (select v from cnt_x where k = 'c2'), (select v from cnt_x where k = 'p')), 'já foi encerrada', 'linum 3.12: contagem encerrada não atualiza');
+reset role;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'
