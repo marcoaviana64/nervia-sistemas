@@ -198,6 +198,8 @@ const MOV = new Date(`${ONTEM}T14:05:00-03:00`).toISOString();   // venda de 1 B
     await pg.fill(cel('v3'), '1');
     let perguntou = false; pg.once('dialog', d => { perguntou = /não salvo/.test(d.message()); d.dismiss(); });
     await pg.click('#ctvolta'); await pg.waitForTimeout(150);
+    { const ed = pg.locator('.ctpeca tr.ctedl'); const prox = pg.locator('.ctpeca tr.ctedl + tr th.ctcor');
+      ok(await ed.count() === 1 && /★ Bordada a mão/.test(await ed.textContent()) && !/Cru/.test(await ed.textContent()) && (await prox.textContent()).trim() === 'Cru', 'tela: peça especial numa linha e a cor embaixo, nas colunas dos tamanhos'); }
     ok(perguntou && await pg.isVisible(cel('v3')), 'sair com digitação não salva pergunta antes');
     await pg.fill(cel('v3'), ''); await pg.waitForTimeout(50);
     ok(await pg.innerText('#ctsujo') === '', 'apagar o que não foi salvo some do aviso');
