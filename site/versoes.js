@@ -130,7 +130,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
-    ["3.20", "Etiqueta pequena (Niimbot D110): o nome da peça usa as duas linhas, com a maior letra em que ele cabe inteiro."],
+    ["3.20", "Etiqueta pequena (Niimbot D110): preço em destaque, grande no alto à direita, e o nome da peça nas duas linhas de baixo, com a maior letra em que ele cabe inteiro."],
     ["3.19", "Etiqueta pequena (Niimbot D110) sem código de barras: o nome da peça sai bem maior, em até duas linhas, embaixo da referência e do valor. No login do celular, o ícone de olho mostra a senha digitada para conferir."],
     ["3.18", "O botão Mostrar à cliente (vídeos dos produtos) foi desligado por enquanto."],
     ["3.17", "Mostrar à cliente: o vídeo agora vem pela Nervia e roda limpo também no iPhone, sem a barra do Google Drive por cima."],
