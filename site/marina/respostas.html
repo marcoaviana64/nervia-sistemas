@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Respostas · Aniversário da Marina</title>
+<!-- Lista das confirmações (rpc fes_respostas_ler, só admin). Usa a sessão da Área do Cliente (/cliente/). -->
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<script src="/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+<style>
+:root{--noite:#141a4a;--rosa:#ff6fae;--ouro:#ffd45c;--suave:#5b6094}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#f6f6fd;color:#141a4a;font:16px/1.5 Nunito,system-ui,sans-serif}
+header{background:var(--noite);color:#fff;padding:20px 18px}
+header div,main{max-width:1000px;margin:0 auto}
+h1{font:800 32px/1.1 "Baloo 2",system-ui,sans-serif;margin:0}
+header p{margin:4px 0 0;color:#c9cdf5}
+main{padding:20px 18px 50px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:20px}
+.kpi{background:#fff;border-radius:14px;padding:14px 16px;box-shadow:0 1px 3px #0001}
+.kpi b{display:block;font:800 34px/1 "Baloo 2",sans-serif;color:var(--noite)}
+.kpi.dest{background:var(--rosa)}
+.kpi.dest b,.kpi.dest span{color:#3a0020}
+.kpi span{color:var(--suave);font-size:14px}
+.acoes{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+.acoes button{min-height:44px;border:0;border-radius:12px;padding:0 16px;font:700 15px Nunito,sans-serif;background:var(--noite);color:#fff;cursor:pointer}
+.acoes button.sec{background:#fff;color:var(--noite);border:2px solid var(--noite)}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #eceef8;vertical-align:top}
+th{background:#eceef8;font-size:14px}
+td.n{text-align:right;white-space:nowrap}
+.nao{color:#9a9ab8}
+.tag{display:inline-block;border-radius:8px;padding:1px 8px;font-size:13px;font-weight:700}
+.tag.s{background:#d9f6e5;color:#0c6a36}.tag.x{background:#f1e5ea;color:#8a2a52}
+small{color:var(--suave)}
+.aviso{background:#fff;border-radius:14px;padding:20px}
+.aviso a{color:var(--noite);font-weight:700}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid #eceef8}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--suave)}.stack td:empty{display:none}}
+</style>
+</head>
+<body>
+<header><div><h1>Aniversário da Marina · respostas</h1><p id="sub">Carregando…</p></div></header>
+<main id="main"></main>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const C = window.NERVIA_CONFIG, sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+  const zapFmt = z => { const d = z.replace(/^55/, ""); return `(${d.slice(0, 2)}) ${d.slice(2, -4)}-${d.slice(-4)}`; };
+  const quando = t => new Date(t).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  let dados = [];
+
+  const idadesTxt = cs => cs.map(c => c.idade === 0 ? "bebê" : c.idade + (c.idade === 1 ? " ano" : " anos")).join(", ");
+
+  const desenhar = (ev) => {
+    const vao = dados.filter(r => r.vai), nao = dados.filter(r => !r.vai);
+    const adu = vao.reduce((s, r) => s + r.adultos, 0), cri = vao.reduce((s, r) => s + r.criancas.length, 0);
+    $("sub").textContent = `Prazo para responder: ${ev.prazo.split("-").reverse().join("/")} · ${dados.length} respostas`;
+    $("main").innerHTML = `
+      <div class="kpis">
+        <div class="kpi dest"><b>${adu + cri}</b><span>pessoas confirmadas</span></div>
+        <div class="kpi"><b>${adu}</b><span>adultos</span></div>
+        <div class="kpi"><b>${cri}</b><span>crianças</span></div>
+        <div class="kpi"><b>${vao.length}</b><span>famílias vão</span></div>
+        <div class="kpi"><b>${nao.length}</b><span>não vão</span></div>
+      </div>
+      <div class="acoes">
+        <button id="copiar">Copiar lista para o salão</button>
+        <button class="sec" id="csv">Baixar planilha (CSV)</button>
+        <button class="sec" id="atual">Atualizar</button>
+        <span id="ok" aria-live="polite"></span>
+      </div>
+      ${dados.length ? `<table class="stack"><thead><tr><th>Nome</th><th>Resposta</th><th>Adultos</th><th>Crianças (idades)</th><th>WhatsApp</th><th>Recado</th><th>Quando</th></tr></thead><tbody>
+      ${dados.map(r => `<tr class="${r.vai ? "" : "nao"}">
+        <td><b>${esc(r.nome)}</b></td>
+        <td>${r.vai ? '<span class="tag s">vai</span>' : '<span class="tag x">não vai</span>'}</td>
+        <td class="n">${r.vai ? r.adultos : ""}</td>
+        <td>${r.vai && r.criancas.length ? r.criancas.length + " <small>(" + esc(idadesTxt(r.criancas)) + ")</small>" : ""}</td>
+        <td><a href="https://wa.me/${esc(r.whatsapp)}" target="_blank" rel="noopener">${esc(zapFmt(r.whatsapp))}</a></td>
+        <td>${esc(r.recado)}</td>
+        <td><small>${esc(quando(r.alterado_em))}${r.envios > 1 ? " · mudou " + (r.envios - 1) + "×" : ""}</small></td></tr>`).join("")}
+      </tbody></table>` : '<p class="aviso">Nenhuma resposta ainda.</p>'}`;
+    $("atual").onclick = carregar;
+    $("copiar").onclick = async () => {
+      const txt = `Aniversário da Marina · 17/01/2027 · lista de convidados\n${adu + cri} pessoas (${adu} adultos, ${cri} crianças)\n\n` +
+        vao.map((r, i) => `${i + 1}. ${r.nome} · ${r.adultos} adulto${r.adultos === 1 ? "" : "s"}${r.criancas.length ? " + " + r.criancas.length + " criança" + (r.criancas.length === 1 ? "" : "s") + " (" + idadesTxt(r.criancas) + ")" : ""}`).join("\n");
+      try { await navigator.clipboard.writeText(txt); $("ok").textContent = "Lista copiada."; } catch { $("ok").textContent = "Não foi possível copiar."; }
+    };
+    $("csv").onclick = () => {
+      const q = v => `"${String(v).replace(/"/g, '""')}"`;
+      const linhas = [["Nome", "Vai", "Adultos", "Crianças", "Idades", "WhatsApp", "Recado", "Respondeu em"]]
+        .concat(dados.map(r => [r.nome, r.vai ? "sim" : "não", r.vai ? r.adultos : 0, r.vai ? r.criancas.length : 0, idadesTxt(r.criancas), zapFmt(r.whatsapp), r.recado, quando(r.alterado_em)]));
+      const blob = new Blob(["﻿" + linhas.map(l => l.map(q).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "marina-2-anos-convidados.csv"; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    };
+  };
+
+  async function carregar() {
+    const { data: s } = await sb.auth.getSession();
+    if (!s.session) {
+      $("sub").textContent = "Entre com o seu login para ver as respostas.";
+      $("main").innerHTML = '<p class="aviso">Você não está conectado. <a href="/cliente/">Entrar na Área do Cliente</a> e depois volte a esta página.</p>';
+      return;
+    }
+    const { data, error } = await sb.rpc("fes_respostas_ler", { p_evento: "marina-2" });
+    if (error) { $("sub").textContent = ""; $("main").innerHTML = `<p class="aviso">${esc(error.message)}</p>`; return; }
+    dados = data.respostas || [];
+    desenhar(data.evento);
+  }
+  carregar();
+}
+</script>
+</body>
+</html>
