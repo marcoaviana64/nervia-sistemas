@@ -93,7 +93,7 @@ async function abrirCondicional(id, comprovante) {
 // nova malinha / reserva; ini = {variante, loja} quando vem do quadrado do Estoque
 async function novaCondicional(tipo, ini) {
   const f = $("dlgf");
-  const C = { tipo, loja: (ini && ini.loja) || MINHA_LOJA || (LOJAS[0] || {}).id || "", cliente: null, qc: "", prazo: somaDias(hoje(), CD_PRAZO[tipo]), obs: "", itens: [], q: "" };
+  const C = { tipo, loja: (ini && ini.loja) || MINHA_LOJA || (LOJAS[0] || {}).id || "", cliente: null, qc: "", prazo: somaDias(hoje(), CD_PRAZO[tipo]), obs: "", itens: [], q: "", tam: "" };
   const vmap = new Map();
   PRODUTOS.forEach(p => (p.variantes || []).forEach(v => vmap.set(v.id, { p, v })));
   if (ini && ini.variante && vmap.has(ini.variante)) C.itens.push({ variante: ini.variante, quantidade: 1 });
@@ -101,14 +101,17 @@ async function novaCondicional(tipo, ini) {
   try { if (!CLIENTES.length) await carregarClientes(); } catch (e) { cliErro = e.message || String(e); }
   try { await carregarVendedoras(); } catch (e) { /* só serve para o cadastro rápido */ }
   const rot = id => { const x = vmap.get(id); return x ? `${esc(x.p.descricao)} <span class="mut">(${esc(x.p.referencia || "")})</span> — ${esc(nomeVar(x.v))}` : "?"; };
+  // 3.8 (pedido do Marco): na busca, referência, nome, tamanho e cor, como na venda (3.6)
+  const rotBusca = id => { const x = vmap.get(id); return x ? `<b>${esc(x.p.referencia || "")}</b> ${esc(x.p.descricao)} — <b>${esc([x.v.tamanho, x.v.cor || "—", x.v.edicao].filter(Boolean).join(" · "))}</b>` : "?"; };
+  const tamanhosLoja = () => { const ts = new Set(); PRODUTOS.forEach(p => (p.variantes || []).forEach(v => { if (v.tamanho && qtd(v.id, C.loja) > 0) ts.add(v.tamanho); })); return [...ts].sort(ordemTam); };
   const preco = id => { const x = vmap.get(id); return x ? Number(x.v.preco_venda != null ? x.v.preco_venda : x.p.preco_venda) || 0 : 0; };
   const resultados = () => {
     const t = semAc(C.q); if (t.length < 2) return [];
-    const out = [];
+    const out = [];   // 3.8: com o filtro de Tamanho, só esse tamanho
     for (const p of PRODUTOS) {
       const casaP = semAc([p.referencia, p.descricao, p.codigo_barras].join(" ")).includes(t);
       for (const v of p.variantes || []) {
-        if (qtd(v.id, C.loja) <= 0 || C.itens.some(i => i.variante === v.id) || semPreco(p, v)) continue;   // 2.82: sem preço não vai
+        if (qtd(v.id, C.loja) <= 0 || C.itens.some(i => i.variante === v.id) || semPreco(p, v) || (C.tam && v.tamanho !== C.tam)) continue;   // 2.82: sem preço não vai
         if (casaP || semAc([p.referencia, p.descricao, v.cor, v.tamanho, v.edicao, v.codigo_barras].join(" ")).includes(t)) out.push([p, v]);
       }
     }
@@ -122,8 +125,8 @@ async function novaCondicional(tipo, ini) {
     const r = resultados();
     $("cdpres").className = r.length ? "cres" : "";
     $("cdpres").innerHTML = C.q.trim().length < 2 ? '<div class="mut" style="font-size:12px">Digite pelo menos 2 letras do nome, da referência ou o código de barras.</div>'
-      : r.length ? r.map(id => `<button type="button" data-cdadd="${id}">${rot(id)} · <b>${n(qtd(id, C.loja))} em ${esc(loja(C.loja).nome)}</b></button>`).join("")
-      : `<div class="mut" style="font-size:12px">Nenhuma peça com estoque em ${esc(loja(C.loja).nome)} com esse texto.</div>`;
+      : r.length ? r.map(id => `<button type="button" data-cdadd="${id}">${rotBusca(id)} · <b>${n(qtd(id, C.loja))} em ${esc(loja(C.loja).nome)}</b></button>`).join("")
+      : `<div class="mut" style="font-size:12px">Nenhuma peça com estoque em ${esc(loja(C.loja).nome)} com esse texto${C.tam ? ` no tamanho ${esc(C.tam)}` : ""}.</div>`;
     $("cdpres").querySelectorAll("[data-cdadd]").forEach(b => b.onclick = () => { guardar(); C.itens.push({ variante: b.dataset.cdadd, quantidade: 1 }); C.q = ""; desenhar(); $("cdq").focus(); });
   };
   // 2.48 (pedido do Marco em 12/11/2026, "encheu a página de clientes"): de volta ao jeito antigo — a lista e o
@@ -148,7 +151,8 @@ async function novaCondicional(tipo, ini) {
         ${C.cliente ? `<div class="vlin"><span><b>${esc(C.cliente.nome)}</b>${C.cliente.telefone ? " · " + esc(fone(C.cliente.telefone)) : ""}</span><button type="button" class="lnk" id="cdclix">Trocar</button></div>`
           : `<input id="cdqc" type="search" autocomplete="off" value="${esc(C.qc)}" placeholder="Nome e/ou telefone da cliente"><div id="cdcres"></div>`}</div>
       <div class="campo"><label>Sai de (loja)</label><div class="opcoes">${LOJAS.map(l => bot("loja", l.id, l.nome, C.loja === l.id)).join("")}</div></div>
-      <div class="campo"><label for="cdq">Acrescentar peça</label><input id="cdq" type="search" autocomplete="off" placeholder="Nome, referência ou código de barras" value="${esc(C.q)}"><div id="cdpres"></div></div>
+      <div class="campo"><label for="cdq">Acrescentar peça</label><div style="display:flex;gap:6px"><input id="cdq" type="search" autocomplete="off" placeholder="Nome, referência ou código de barras" value="${esc(C.q)}" style="flex:1">
+        <select id="cdtam" aria-label="Tamanho" style="width:auto">${(ts => { if (C.tam && !ts.includes(C.tam)) C.tam = ""; return '<option value="">Tamanho: todos</option>' + ts.map(x => `<option value="${esc(x)}" ${x === C.tam ? "selected" : ""}>Tamanho ${esc(x)}</option>`).join(""); })(tamanhosLoja())}</select></div><div id="cdpres"></div></div>
       <div class="campo"><label>Peças</label>${C.itens.length ? `<div class="tw"><table><thead><tr><th>Peça</th><th class="num">Em ${esc(loja(C.loja).nome)}</th><th class="num">Preço</th><th class="num">Quantidade</th><th></th></tr></thead><tbody>
         ${C.itens.map((it, k) => `<tr><td>${rot(it.variante)}</td><td class="num">${n(qtd(it.variante, C.loja))}</td><td class="num">${brl(preco(it.variante))}</td>
           <td class="num"><input type="number" inputmode="numeric" min="1" max="${qtd(it.variante, C.loja)}" step="1" value="${esc(it.quantidade)}" data-cdq="${k}" style="width:70px" aria-label="Quantidade"></td>
@@ -169,6 +173,7 @@ async function novaCondicional(tipo, ini) {
     if ($("cdclix")) $("cdclix").onclick = () => { guardar(); C.cliente = null; desenhar(); $("cdqc").focus(); };
     if ($("cdqc")) $("cdqc").oninput = () => { C.qc = $("cdqc").value; desenharCli(); };
     $("cdq").oninput = () => { C.q = $("cdq").value; desenharRes(); };
+    $("cdtam").onchange = () => { C.tam = $("cdtam").value; desenharRes(); $("cdq").focus(); };
     $("cdq").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); const p = $("cdpres").querySelector("[data-cdadd]"); if (p) p.click(); } };
     $("cdx").onclick = () => $("dlg").close();
     $("cdok").onclick = registrar;
