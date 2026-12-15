@@ -110,6 +110,20 @@
     <li>Clique em <b>Salvar movimentação</b>. A tela se atualiza e mostra "Estoque atualizado".</li>
   </ol>
   <p>Reservas chegam ao Sistema Linum nas próximas etapas.</p>
+  <h3>Importar NF-e de compra</h3>
+  <p>Para dar entrada nas peças compradas prontas (colares, bolsas, bijuterias…) direto da nota fiscal. Na aba <b>Produtos</b>, clique em <b>Importar NF-e de compra</b> (só a Dona e o Estoque). Aparecem as notas que a Linum recebeu, baixadas pelo Buscador de NF; clique em <b>Importar</b> na nota (ou envie o arquivo XML da nota, se ela não estiver na lista).</p>
+  <ol>
+    <li>Escolha a <b>loja</b> onde as peças entram e confira o <b>fornecedor</b> (vai no cadastro das peças novas).</li>
+    <li>Para cada item da nota escolha <b>O que fazer</b>:
+      <ul><li><b>Peça que já existe</b>: quando o código do fornecedor é a referência de uma peça cadastrada, ela já vem escolhida; senão procure por referência ou nome (2 letras). Escolha a cor e o tamanho, ou “+ Outra cor / tamanho” para criar.</li>
+      <li><b>Peça nova</b>: confira referência (vazia = referência provisória NOVA-…), nome, categoria, classificação tributária (vem pelo NCM da nota quando há uma só), cor e tamanho.</li>
+      <li><b>Não entra no estoque</b>: frete, embalagem, material de uso da loja.</li></ul></li>
+    <li>Confira <b>Peças que entram</b>: vem a quantidade da nota; se a nota estiver em quilo, metro ou dúzia, escreva quantas peças são.</li>
+    <li>Clique em <b>Importar e dar entrada no estoque</b>. Tudo é gravado de uma vez: se algum item tiver problema, nada entra.</li>
+  </ol>
+  <p>O custo de cada peça é calculado pelo sistema a partir da própria nota: valor do item com frete, seguro, outras despesas, IPI e ST, menos o desconto, dividido pelas peças. A Dona vê o custo na tela; o Estoque não. A peça nova entra com <b>preço de venda R$ 0</b> e não pode ser vendida até a Dona colocar o preço em <b>Editar peça</b>; ela também ganha a <b>ficha de custo</b> (aba Custos). Peça que já existe e não tinha custo recebe o da nota; para trocar um custo que já existe, a Dona marca “Atualizar o custo da peça”.</p>
+  <p>Mensagens: <b>“Esta nota já foi importada”</b> — a mesma nota não entra duas vezes; <b>“já foi importada como rolos de tecido na Produção”</b> — nota de tecido vai pela Produção; <b>“não foi emitida para a Linum”</b> — o XML é de outra empresa; <b>“só o resumo”</b> — falta a ciência da nota no Buscador de NF para o XML completo chegar; <b>“informe quantas peças entram”</b> — quantidade da nota não é inteira.</p>
+
   <h3>Conferência de produtos e preços (imprimir)</h3>
   <p>Para a Dona conferir o cadastro no papel: na aba <b>Produtos</b>, clique em <b>Imprimir conferência de preços</b>, escolha a categoria (ou todas), se as quantidades são das lojas somadas ou de uma loja só, e se quer só as peças <b>sem preço ou com referência provisória</b> ou só as <b>com estoque</b>; depois <b>Imprimir / PDF</b>. A folha sai por categoria, em ordem de referência: quadradinho para marcar o que está certo, referência, nome e tecido, cores e tamanhos com a quantidade entre parênteses (na cor, as peças de todos os tamanhos; no tamanho, as de todas as cores), preço de venda e a coluna <b>Correção</b> para escrever à mão. As peças especiais vêm embaixo da peça, com ★, quantidade e preço. “sem preço” e “ref. provisória” aparecem em destaque. Custo não sai. Não é contagem de estoque: as correções são feitas depois em <b>Editar peça</b>.</p>
   <h3>Peça sem preço de venda</h3>

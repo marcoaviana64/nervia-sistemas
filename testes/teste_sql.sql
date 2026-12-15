@@ -5464,4 +5464,85 @@ select pg_temp.ok((select count(*) = 2 from auditoria where acao in ('corrida_gr
 select pg_temp.ok(position('d - d0 > 9 then' in pg_get_functiondef('public.cor_enviar(text,jsonb)'::regprocedure)) > 0
   and position('7.6' in pg_get_functiondef('public.cor_enviar(text,jsonb)'::regprocedure)) = 0,
   'trajetória: conferência do trajeto aceita até 9 m por amostra (caminho por dentro da curva)');
+-- ---------------------------------------------------------------- Linum 3.9: importar NF-e de compra
+reset role;
+reset request.jwt.claim.sub;
+create temp table nfc_x (k text primary key, v text);
+grant all on nfc_x to authenticated;
+insert into nfc_x values ('xml', '<?xml version="1.0" encoding="UTF-8"?><nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe33261299888777000166550010000123451000012345" versao="4.00">'
+  || '<ide><nNF>12345</nNF><dhEmi>2026-12-10T10:00:00-03:00</dhEmi></ide><emit><CNPJ>99888777000166</CNPJ><xNome>BIJU TESTE LTDA</xNome></emit><dest><CNPJ>46469501000112</CNPJ></dest>'
+  || '<det nItem="1"><prod><cProd>CO9001</cProd><xProd>COLAR TESTE DOURADO</xProd><NCM>71171900</NCM><uCom>UN</uCom><qCom>3.0000</qCom><vProd>300.00</vProd><vFrete>15.00</vFrete><vDesc>6.00</vDesc></prod><imposto><IPI><IPITrib><vIPI>3.00</vIPI></IPITrib></IPI></imposto></det>'
+  || '<det nItem="2"><prod><cProd>CO9002</cProd><xProd>BRINCO TESTE</xProd><NCM>71171900</NCM><uCom>UN</uCom><qCom>2.0000</qCom><vProd>100.00</vProd></prod><imposto><ICMS><ICMSSN202><vICMSST>4.00</vICMSST></ICMSSN202></ICMS></imposto></det>'
+  || '<det nItem="3"><prod><cProd>EMB</cProd><xProd>EMBALAGEM</xProd><NCM>48191000</NCM><uCom>KG</uCom><qCom>0.5000</qCom><vProd>10.00</vProd></prod></det>'
+  || '<total><ICMSTot><vNF>426.00</vNF></ICMSTot></total></infNFe></NFe></nfeProc>');
+insert into nfc_x values ('xml_outro', replace((select v from nfc_x where k = 'xml'), '46469501000112', '11222333000181'));
+insert into nfc_x values ('xml2', replace(replace((select v from nfc_x where k = 'xml'), '0000123451000012345', '0000123461000012346'), '<nNF>12345', '<nNF>12346'));
+insert into nfc_x select 'gav', id::text from lin_lojas where nome = 'Gávea';
+insert into nfc_x select 'ipa', id::text from lin_lojas where nome = 'Ipanema';
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');   -- vendedora
+select pg_temp.erro2($$select lin_nfe_compra_previa((select v from nfc_x where k = 'xml'))$$, 'Somente o Dono ou o Estoque', 'linum 3.9: vendedora não importa NF-e');
+select pg_temp.ok(not lin_nfe_xml_pode('46469501000112/nfe/x.xml'), 'linum 3.9: vendedora não lê o XML do Buscador');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');   -- Estoque
+select pg_temp.ok(lin_nfe_xml_pode('46469501000112/nfe/x.xml') and not lin_nfe_xml_pode('46469501000112/nfse/x.xml') and not lin_nfe_xml_pode('88888888000188/nfe/x.xml'),
+  'linum 3.9: Estoque lê só o XML de NF-e da Linum');
+select pg_temp.ok((select (e ->> 'para_linum')::bool and e ->> 'numero' = '12345' and e -> 'valor' = 'null' and jsonb_array_length(e -> 'itens') = 3
+    and e -> 'itens' -> 0 ->> 'custo' is null and e -> 'itens' -> 0 ->> 'valor' is null from (select lin_nfe_compra_previa((select v from nfc_x where k = 'xml')) e) x),
+  'linum 3.9: prévia lê a nota e não mostra valores ao Estoque');
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');   -- Dono
+select pg_temp.ok((select e -> 'itens' -> 0 ->> 'valor' = '312.00' and e -> 'itens' -> 0 ->> 'custo' = '104.00' and e -> 'itens' -> 1 ->> 'valor' = '104.00'
+    from (select lin_nfe_compra_previa((select v from nfc_x where k = 'xml')) e) x),
+  'linum 3.9: valor do item = produto − desconto + frete + IPI + ST');
+select pg_temp.erro2(format($$select lin_nfe_compra_importar(jsonb_build_object('xml', %L, 'loja_id', %L, 'itens', '[{"item":1,"acao":"pular"}]'::jsonb))$$,
+  (select v from nfc_x where k = 'xml_outro'), (select v from nfc_x where k = 'ipa')), 'não foi emitida para a Linum', 'linum 3.9: nota de outro destinatário recusada');
+select pg_temp.erro2(format($$select lin_nfe_compra_importar(jsonb_build_object('xml', %L, 'loja_id', %L, 'itens', '[{"item":1,"acao":"nova","descricao":"Colar"},{"item":2,"acao":"pular"}]'::jsonb))$$,
+  (select v from nfc_x where k = 'xml'), (select v from nfc_x where k = 'ipa')), 'diga o que fazer', 'linum 3.9: todo item da nota precisa de uma decisão');
+select pg_temp.erro2(format($$select lin_nfe_compra_importar(jsonb_build_object('xml', %L, 'loja_id', %L, 'itens', '[{"item":1,"acao":"nova","descricao":"Colar"},{"item":2,"acao":"pular"},{"item":3,"acao":"nova","descricao":"Emb"}]'::jsonb))$$,
+  (select v from nfc_x where k = 'xml'), (select v from nfc_x where k = 'ipa')), 'não é inteira', 'linum 3.9: quantidade fracionada pede quantas peças entram');
+select pg_temp.erro2(format($$select lin_nfe_compra_importar(jsonb_build_object('xml', %L, 'origem', 'buscador', 'loja_id', %L, 'itens', '[{"item":1,"acao":"pular"}]'::jsonb))$$,
+  (select v from nfc_x where k = 'xml'), (select v from nfc_x where k = 'ipa')), 'não encontrada no Buscador', 'linum 3.9: origem Buscador confere a nota no Buscador');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');   -- o Estoque importa
+insert into nfc_x values ('r1', lin_nfe_compra_importar(jsonb_build_object('xml', (select v from nfc_x where k = 'xml'), 'loja_id', (select v from nfc_x where k = 'ipa'),
+  'fornecedor', 'Biju Teste', 'itens', jsonb_build_array(
+    jsonb_build_object('item', 1, 'acao', 'nova', 'referencia', 'CO9001', 'descricao', 'Colar teste dourado', 'categoria', 'Colar', 'cor', 'Dourado'),
+    jsonb_build_object('item', 2, 'acao', 'nova', 'referencia', '', 'descricao', 'Brinco teste'),
+    jsonb_build_object('item', 3, 'acao', 'pular'))))::text);
+select pg_temp.ok((select (v::jsonb ->> 'pecas')::int = 5 and v::jsonb -> 'itens' -> 0 ->> 'custo' is null from nfc_x where k = 'r1'), 'linum 3.9: Estoque importa e não vê o custo na resposta');
+reset role;
+select pg_temp.ok((select p.preco_custo = 104 and p.preco_venda = 0 and p.fornecedor = 'Biju Teste' and p.categoria = 'Colar' and v.cor = 'Dourado' and v.tamanho = 'Único'
+    and e.quantidade = 3 from lin_produtos p join lin_variantes v on v.produto_id = p.id join lin_estoque e on e.variante_id = v.id and e.loja_id = (select v from nfc_x where k = 'ipa')::uuid
+    where p.referencia = 'CO9001'), 'linum 3.9: peça nova com custo da nota, preço R$ 0 e estoque na loja');
+select pg_temp.ok((select p.referencia like 'NOVA-%' and p.preco_custo = 52 from lin_produtos p where p.descricao = 'Brinco teste'), 'linum 3.9: sem referência = provisória; ST entra no custo');
+select pg_temp.ok((select c.mp_metro = 104 and c.gasto = 1 and c.custo = 104 and c.qtd = 3 and c.materia like 'Comprado pronto%' and c.observacoes like '%12345%'
+    from lin_custos c where c.ficha = 'CO9001'), 'linum 3.9: ficha de custo da peça nova (matéria-prima = custo, gasto 1)');
+select pg_temp.ok((select count(*) = 2 and bool_and(m.tipo = 'entrada' and m.nfe_compra_id is not null and m.observacao like 'Compra NF-e 12345%')
+    from lin_movimentos m where m.nfe_compra_id = (select (v::jsonb ->> 'id')::bigint from nfc_x where k = 'r1')), 'linum 3.9: entradas ligadas à importação');
+select pg_temp.ok((select count(*) = 1 from auditoria where acao = 'linum_nfe_compra_importada' and detalhes ->> 'chave' = '33261299888777000166550010000123451000012345'
+    and detalhes ->> 'papel_linum' = 'estoque' and detalhes ->> 'valor' is null and detalhes::text !~ '"custo"'), 'linum 3.9: auditoria com a chave, sem valores do Estoque');
+select pg_temp.ok((select pecas = 5 and jsonb_array_length(itens) = 3 and origem = 'arquivo' from lin_nfe_compras where numero = '12345'), 'linum 3.9: importação registrada');
+set role authenticated;
+select pg_temp.erro2(format($$select lin_nfe_compra_importar(jsonb_build_object('xml', %L, 'loja_id', %L, 'itens', '[{"item":1,"acao":"pular"}]'::jsonb))$$,
+  (select v from nfc_x where k = 'xml'), (select v from nfc_x where k = 'ipa')), 'já foi importada', 'linum 3.9: a mesma nota não entra duas vezes');
+select pg_temp.erro2($$select * from lin_nfe_compras$$, 'permission denied', 'linum 3.9: a tela não lê a tabela direto');
+-- segunda nota: liga a peça que já existe (outra cor = cor nova; mesma cor = soma) e a Dona atualiza o custo
+select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+insert into nfc_x values ('r2', lin_nfe_compra_importar(jsonb_build_object('xml', (select v from nfc_x where k = 'xml2'), 'loja_id', (select v from nfc_x where k = 'gav'),
+  'itens', jsonb_build_array(
+    jsonb_build_object('item', 1, 'acao', 'variante', 'variante_id', (select v.id from lin_variantes v join lin_produtos p on p.id = v.produto_id where p.referencia = 'CO9001'), 'atualizar_custo', false),
+    jsonb_build_object('item', 2, 'acao', 'produto', 'produto_id', (select id from lin_produtos where descricao = 'Brinco teste'), 'cor', 'Prata', 'tamanho', 'Único'),
+    jsonb_build_object('item', 3, 'acao', 'nova', 'descricao', 'Embalagem teste', 'quantidade', 4))))::text);
+reset role;
+select pg_temp.ok((select e.quantidade = 3 from lin_estoque e join lin_variantes v on v.id = e.variante_id join lin_produtos p on p.id = v.produto_id
+    where p.referencia = 'CO9001' and e.loja_id = (select v from nfc_x where k = 'gav')::uuid), 'linum 3.9: peça existente entra na outra loja');
+select pg_temp.ok((select count(*) = 2 from lin_variantes v join lin_produtos p on p.id = v.produto_id where p.descricao = 'Brinco teste'), 'linum 3.9: cor nova de peça existente');
+select pg_temp.ok((select count(*) = 1 from lin_custos where produto_id = (select id from lin_produtos where descricao = 'Brinco teste')), 'linum 3.9: peça que já tem ficha não ganha outra');
+select pg_temp.ok((select preco_custo = 2.5 from lin_produtos where descricao = 'Embalagem teste'), 'linum 3.9: quantidade informada divide o custo (10 ÷ 4)');
+select pg_temp.erro2($$update lin_nfe_compras set pecas = 1$$, 'não se altera', 'linum 3.9: importação não se altera');
+select pg_temp.erro2($$delete from lin_nfe_compras$$, 'não se altera', 'linum 3.9: importação não se apaga');
+set role authenticated;
+select pg_temp.ok((select jsonb_array_length(e -> 'importadas') = 2 and e -> 'importadas' -> 0 ->> 'valor' is not null from (select lin_nfe_compras_ler() e) x), 'linum 3.9: Dona vê as importações com valor');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+select pg_temp.ok((select e -> 'importadas' -> 0 ->> 'valor' is null and (e -> 'importadas' -> 0 -> 'itens')::text !~ '"custo"' from (select lin_nfe_compras_ler() e) x), 'linum 3.9: Estoque vê sem valores');
+reset role;
+reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'
