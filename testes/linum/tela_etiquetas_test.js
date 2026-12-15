@@ -54,8 +54,23 @@ function servidor() {
 let falhas = 0, oks = 0;
 function ok(cond, nome) { if (cond) { oks++; console.log('ok  ' + nome); } else { falhas++; console.log('FALHOU  ' + nome); } }
 
-async function pagina(ctx) {
+// Niimbot D110 imitada: a NiimBlueLib falsa anota o que a tela mandou imprimir (Bluetooth de verdade não existe no teste)
+const NIIM_FALSA = `(() => {
+  const R = window.__niim = { conexoes: 0, init: 0, fim: 0, paginas: [], opts: null, tipo: null };
+  window.niimbluelib = {
+    LabelType: { WithGaps: 1 }, PageColorType: { SingleColor: 0 },
+    ImageEncoder: { encodeCanvas: (cv, cor, dir) => ({ rows: cv.width, cols: cv.height, dir, cor }) },
+    NiimbotBluetoothClient: class { on() {} isConnected() { return !!this.c; } async connect() { this.c = true; R.conexoes++; }
+      getPrintTaskType() { return 'D110'; }
+      get protocol() { return { newPrintTask: (t, o) => { R.tipo = t; R.opts = o; return {
+        printInit: async () => { R.init++; }, printPage: async (img, q) => { R.paginas.push([img.rows, img.cols, img.dir, q]); },
+        waitForPageFinished: async () => {}, printEnd: async () => { R.fim++; } }; } }; } } };
+})();`;
+
+async function pagina(ctx, bluetooth) {
   const pg = await ctx.newPage(); const erros = [];
+  if (bluetooth) await pg.addInitScript(() => { Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => ({}) } }); });
+  await pg.route('**/niimbluelib@*/**', r => r.fulfill({ body: NIIM_FALSA, contentType: 'text/javascript' }));
   pg.on('pageerror', e => erros.push(String(e)));
   await pg.route('**/supabase-js@*/**', r => r.fulfill({ body: FALSO, contentType: 'text/javascript' }));
   if (process.env.JSPDF) await pg.route('**/jspdf/2.5.1/**', r => r.fulfill({ body: fs.readFileSync(process.env.JSPDF), contentType: 'text/javascript' }));
@@ -71,7 +86,7 @@ const linhas = pg => pg.$$eval('#etqlista table tr', trs => trs.slice(1).map(tr 
   const b = await chromium.launch();
   try {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
-    const { pg, erros } = await pagina(ctx);
+    const { pg, erros } = await pagina(ctx, true);
     ok(await pg.locator('#abaEtiquetas').isVisible(), 'vendedora vê a aba Etiquetas');
     await pg.click('#abaEtiquetas');
     ok((await pg.locator('#etqlista').innerText()).includes('Nenhuma etiqueta na lista'), 'lista começa vazia');
@@ -133,6 +148,42 @@ const linhas = pg => pg.$$eval('#etqlista table tr', trs => trs.slice(1).map(tr 
     await pg.reload(); await pg.waitForSelector('#app:not(.oculto)'); await pg.click('#abaEtiquetas');
     ok((await linhas(pg)).length === 5, 'a lista continua depois de recarregar a página');
 
+    // Niimbot D110: prévia da 1ª etiqueta (240 × 96 pontos, só preto e branco) com o código de barras legível
+    await pg.waitForFunction(() => window.niimbluelib);
+    const prev = await pg.evaluate(() => { const cv = document.getElementById('etqniim_cv'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+      let cinza = 0; for (let i = 0; i < d.length; i += 4) if (d[i] !== 0 && d[i] !== 255) cinza++;
+      return { w: cv.width, h: cv.height, cinza, png: cv.toDataURL() }; });
+    ok(prev.w === 240 && prev.h === 96 && prev.cinza === 0, 'Niimbot: prévia de 240 × 96 pontos, só preto e branco');
+    const lerMini = png => execFileSync('python3', ['-c', `
+import sys, base64, io
+from PIL import Image, ImageOps
+from pyzbar import pyzbar
+im = Image.open(io.BytesIO(base64.b64decode(sys.argv[1].split(',')[1]))).convert('L')
+im = ImageOps.expand(im, border=40, fill=255).resize(((240 + 80) * 4, (96 + 80) * 4), Image.NEAREST)
+d = pyzbar.decode(im, symbols=[pyzbar.ZBarSymbol.CODE128])
+print(d[0].data.decode() if d else '')`, png]).toString().trim();
+    ok(lerMini(prev.png) === '20260000101', 'Niimbot: o código de barras da etiqueta pequena é lido');
+    const st0 = await pg.locator('#etqniim').innerText();
+    ok(st0.includes('Imprimir na Niimbot (15)') && !st0.includes('não fala com impressora'), 'Niimbot: botão com o total da lista');
+    await pg.selectOption('#etqniim_dens', '3');
+    await pg.click('#etqniim_imp');
+    await pg.waitForFunction(() => window.__niim.fim === 1);
+    const R = await pg.evaluate(() => window.__niim);
+    ok(R.conexoes === 1 && R.tipo === 'D110' && R.opts.totalPages === 15 && R.opts.density === 3 && R.opts.labelType === 1 && R.init === 1,
+      'Niimbot: conecta, D110, 15 etiquetas, escuro 3, papel com espaço entre etiquetas');
+    ok(JSON.stringify(R.paginas.map(p => p[3])) === JSON.stringify([3, 1, 6, 2, 3]) && R.paginas.every(p => p[0] === 240 && p[1] === 96 && p[2] === 'left'),
+      'Niimbot: uma página por etiqueta da lista com a quantidade, deitada');
+    ok((await pg.locator('#etqniim_st').innerText()).includes('15 etiquetas impressas'), 'Niimbot: aviso de impressas');
+    await pg.click('#etqniim_imp'); await pg.waitForFunction(() => window.__niim.fim === 2);
+    ok(await pg.evaluate(() => window.__niim.conexoes) === 1, 'Niimbot: a 2ª impressão usa a mesma conexão');
+    // etiqueta sem código de barras: nome em duas linhas, sem barras
+    const semCod = await pg.evaluate(() => { const it = ETQ_LISTA.find(i => !i.codigo); const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
+      etqMini(cv, it); return cv.toDataURL(); });
+    ok(lerMini(semCod) === '', 'Niimbot: etiqueta sem código sai sem barras');
+    if (SAIDA) { await pg.locator('#etqniim').screenshot({ path: path.join(SAIDA, 'etq_niimbot.png') });
+      fs.writeFileSync(path.join(SAIDA, 'etq_niimbot_mini.png'), Buffer.from(prev.png.split(',')[1], 'base64'));
+      fs.writeFileSync(path.join(SAIDA, 'etq_niimbot_semcod.png'), Buffer.from(semCod.split(',')[1], 'base64')); }
+
     // PDF de verdade
     const [dl] = await Promise.all([pg.waitForEvent('download', { timeout: 30000 }), pg.click('#etq_pdf')]);
     const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'etq-')), pdf = path.join(pasta, 'etiquetas.pdf');
@@ -176,6 +227,8 @@ print(json.dumps(r))`]).toString();
     await m.pg.click('#abaEtiquetas');
     await m.pg.fill('#etq', 'vest'); await m.pg.click('#etqres [data-ep]');
     ok(await m.pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'celular: sem rolagem lateral');
+    await m.pg.click('#ep_est'); await m.pg.click('#ep_add');
+    ok((await m.pg.locator('#etqniim_st').innerText()).includes('não fala com impressora Bluetooth'), 'Niimbot: navegador sem Bluetooth (iPhone) recebe o aviso');
     await print(m.pg, 'etq_celular');
   } catch (e) { falhas++; console.log('FALHOU  ' + e.stack); }
   finally { await b.close(); srv.close(); }
