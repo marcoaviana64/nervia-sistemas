@@ -129,6 +129,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.13", "Contagem de estoque: \u201cSó imprimir a folha\u201d — escolha a loja e a categoria e imprima a folha sem abrir uma contagem (nada fica registrado)."],
     ["3.12", "Contagem de estoque: botão \u201cSalvar e atualizar o estoque desta peça\u201d — o sistema mostra antes o que a loja vendeu ou recebeu depois da contagem e quanto vai ficar, confere de novo na hora de gravar e só então ajusta o estoque daquela peça. A folha impressa sai com \u201cPágina 1 de N\u201d e um texto final explicando por que anotar o dia e a hora de cada peça."],
     ["3.11", "Contagem de estoque com a hora de cada peça: a estoquista anota na folha a hora em que contou cada peça e digita junto; o sistema compara com o estoque daquela hora, sem contar o que a loja vendeu ou recebeu depois, e mostra o que mudou depois da contagem."],
     ["3.10", "Produtos: contagem de estoque — folha da loja para imprimir, com cada peça em grade de cor e tamanho (peças especiais também) e o número do sistema, e tela no mesmo formato para digitar o que foi contado. Grava só o que for digitado e pode ser feita aos poucos: digite uma parte, salve e continue outro dia. Mostra o que ficou igual e o que ficou diferente do sistema; o estoque não muda."],

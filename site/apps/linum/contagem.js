@@ -63,10 +63,27 @@ async function abrirContagem() {
       : '<tr><td colspan="7" class="mut">Nenhuma contagem ainda.</td></tr>'}</tbody></table></div>
     ${livres.length ? `<div class="duas" style="margin-top:10px;align-items:end"><label>Nova contagem na loja <select id="ctloja">${livres.map(l => `<option value="${l.id}">${esc(l.nome)}</option>`).join("")}</select></label>
       <label>Observação (opcional) <input id="ctobs" maxlength="300" placeholder="ex.: contagem de fim de ano"></label></div>` : '<p class="mut">Todas as lojas já têm uma contagem aberta: continue nela.</p>'}
+    <div class="card" style="margin-top:12px"><b>Só imprimir a folha</b> <span class="mut">(sem abrir contagem: nada fica registrado)</span>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:6px">
+        <label>Loja <select id="ctiloja">${LOJAS.map(l => `<option value="${l.id}">${esc(l.nome)}</option>`).join("")}</select></label>
+        <label>Categoria <select id="cticat"><option value="">Todas as categorias</option></select></label>
+        <button type="button" class="bt" id="ctiimp">Imprimir folha</button></div></div>
     <div id="cterr"></div>
     <div class="acoes"><button type="button" class="bt" id="ctx">Fechar</button>${livres.length ? '<button type="button" class="bt pri" id="ctnova">Abrir contagem</button>' : ""}</div>`;
   $("ctx").onclick = () => $("dlg").close();
   f.querySelectorAll("[data-ctab]").forEach(b => b.onclick = () => telaContagem(Number(b.dataset.ctab)));
+  // 3.13: folha avulsa, sem contagem aberta
+  const catsDe = lj => { CT.itens = new Map(); return ctMontar(lj); };   // a tela da contagem relê os itens ao abrir
+  const encheCats = () => { const sel = $("cticat"), at = sel.value;
+    sel.innerHTML = '<option value="">Todas as categorias</option>' + catsDe($("ctiloja").value).map(x => `<option ${x.g === at ? "selected" : ""}>${esc(x.g)}</option>`).join(""); };
+  (async () => { try { await carregar(); await carregarProdutos(); if ($("cticat")) encheCats(); } catch (e) {} })();
+  $("ctiloja").onchange = encheCats;
+  $("ctiimp").onclick = () => {
+    const lj = $("ctiloja").value, cat = $("cticat").value;
+    const cats = catsDe(lj).filter(x => !cat || x.g === cat);
+    if (!cats.length) { $("cterr").innerHTML = '<div class="msg err">Nenhuma peça para imprimir nessa loja/categoria.</div>'; return; }
+    ctImprimir(cats, { id: null, loja_id: lj, observacao: "", cat });
+  };
   if ($("ctnova")) $("ctnova").onclick = async () => {
     $("ctnova").disabled = true;
     try { const id = checar(await sb.rpc("lin_contagem_abrir", { p_loja: $("ctloja").value, p_obs: $("ctobs").value })); await telaContagem(id); }
@@ -297,17 +314,17 @@ async function ctAjustarPeca(pid) {
   };
 }
 
-function ctImprimir(cats) {
-  const c = CT.c, lj = c.loja_id, quando = new Date().toLocaleString("pt-BR", { timeZone: TZ });
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Contagem de estoque nº ${c.id} — ${esc(ctLoja(lj))}</title>
-    <style>@page{size:A4;margin:10mm 10mm 13mm;@bottom-right{content:"Página " counter(page) " de " counter(pages);font:10px system-ui,sans-serif;color:#333}@bottom-left{content:"Contagem nº ${c.id} · ${esc(ctLoja(lj)).replace(/"/g, "")}";font:10px system-ui,sans-serif;color:#555}}*{box-sizing:border-box}body{font:12px system-ui,sans-serif;color:#111;margin:0}
+function ctImprimir(cats, avulsa) {
+  const c = avulsa || CT.c, lj = c.loja_id, catNome = avulsa ? avulsa.cat : CT.cat, nome = c.id ? `Contagem nº ${c.id}` : "Folha avulsa (sem contagem aberta)", quando = new Date().toLocaleString("pt-BR", { timeZone: TZ });
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Contagem de estoque${c.id ? " nº " + c.id : ""} — ${esc(ctLoja(lj))}</title>
+    <style>@page{size:A4;margin:10mm 10mm 13mm;@bottom-right{content:"Página " counter(page) " de " counter(pages);font:10px system-ui,sans-serif;color:#333}@bottom-left{content:"${nome} · ${esc(ctLoja(lj)).replace(/"/g, "")}";font:10px system-ui,sans-serif;color:#555}}*{box-sizing:border-box}body{font:12px system-ui,sans-serif;color:#111;margin:0}
     :root{--border:#999;--ok-bg:#fff}${CT_CSS}.ctpeca{border-radius:4px;padding:5px 7px;margin:5px 0}.ctcel{min-width:54px}
     h1{font-size:17px;margin:0}.top{display:flex;justify-content:space-between;gap:10px;border-bottom:2px solid #111;padding-bottom:6px;margin-bottom:6px}
     .campos{display:flex;gap:18px;margin:6px 0 4px}.campos div{flex:1;border-bottom:1px solid #555;padding-top:14px;font-size:11px}
     .cols{column-count:2;column-gap:10px}.ctcat{column-span:all;font-size:13px;margin:8px 0 0;border-bottom:1px solid #999}
     .extra{width:100%;border-collapse:collapse;margin-top:10px}.extra td,.extra th{border:1px solid #777;height:22px;padding:2px 4px;font-size:11px;text-align:left}
     .mut{color:#555}.porque{break-inside:avoid;border:1px solid #777;border-radius:4px;padding:6px 10px;margin-top:12px;font-size:11px}.porque h4{margin:0 0 4px;font-size:13px}.porque p{margin:0 0 4px}.porque ul{margin:0;padding-left:18px}.porque li{margin:2px 0}</style></head><body>
-    <div class="top"><div><h1>Contagem de estoque — ${esc(ctLoja(lj))}</h1><div class="mut">Contagem nº ${c.id}${c.observacao ? " · " + esc(c.observacao) : ""} · folha impressa em ${esc(quando)}${CT.cat ? " · " + esc(CT.cat) : ""}</div></div><div style="text-align:right;font-weight:800;font-size:18px">LINUM</div></div>
+    <div class="top"><div><h1>Contagem de estoque — ${esc(ctLoja(lj))}</h1><div class="mut">${nome}${c.observacao ? " · " + esc(c.observacao) : ""} · folha impressa em ${esc(quando)}${catNome ? " · " + esc(catNome) : ""}</div></div><div style="text-align:right;font-weight:800;font-size:18px">LINUM</div></div>
     <div class="campos"><div>Contado por</div><div>Data e hora</div></div>
     <div class="mut">Conte cada peça de uma vez e anote a <b>hora</b> ao lado do nome (o sistema compara com o estoque daquela hora, mesmo com a loja vendendo). Em cada quadrado: "sist." = peças no sistema quando a folha foi impressa; escreva quantas contou (0 se não achou). Quadrado riscado = esta cor/tamanho não existe. Depois digite em Produtos → Contagem de estoque.</div>
     <div class="cols">${cats.map(cg => `<h4 class="ctcat">${esc(cg.g)}</h4>${cg.itens.map(x => ctPecaHtml(x, lj, false)).join("")}`).join("")}</div>
