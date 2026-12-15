@@ -5586,4 +5586,34 @@ select pg_temp.ok((select count(*) filter (where acao = 'linum_contagem_aberta')
     and count(*) filter (where acao = 'linum_contagem_concluida' and (detalhes ->> 'com_diferenca')::int = 1) = 1 from auditoria where acao like 'linum_contagem_%'),
   'linum 3.10: abrir, digitar e concluir vão para a auditoria');
 reset request.jwt.claim.sub;
+-- ---------------------------------------------------------------- Linum 3.11: hora da contagem por peça
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+insert into cnt_x select 'c2', id::text from lin_contagens where situacao = 'aberta' and loja_id = (select v from nfc_x where k = 'ipa')::uuid;
+insert into cnt_x values ('antes', clock_timestamp()::text);
+select lin_movimentar((select v from cnt_x where k = 'v')::uuid, (select v from nfc_x where k = 'ipa')::uuid, 'saida', 1, null, 'venda depois da contagem (teste)');
+select lin_contagem_salvar((select v from cnt_x where k = 'c2')::bigint, jsonb_build_array(
+  jsonb_build_object('variante_id', (select v from cnt_x where k = 'v'), 'contado', '3', 'contado_em', (select v from cnt_x where k = 'antes'))));
+select pg_temp.ok((select sistema = 3 and contado = 3 and contado_em = (select v from cnt_x where k = 'antes')::timestamptz from lin_contagem_itens
+    where contagem_id = (select v from cnt_x where k = 'c2')::bigint and variante_id = (select v from cnt_x where k = 'v')::uuid),
+  'linum 3.11: sistema = estoque NA HORA da contagem (a saída depois não conta)');
+select pg_temp.ok((select jsonb_array_length(d) = 1 and d -> 0 ->> 'tipo' = 'saida' and (d -> 0 ->> 'efeito')::int = -1 from (select lin_contagem_depois((select v from cnt_x where k = 'c2')::bigint) d) x),
+  'linum 3.11: mostra o que mudou depois da contagem');
+select pg_temp.ok((select (r ->> 'gravados')::int = 1 from (select lin_contagem_salvar((select v from cnt_x where k = 'c2')::bigint, jsonb_build_array(
+  jsonb_build_object('variante_id', (select v from cnt_x where k = 'v'), 'contado', '3', 'contado_em', now()::text))) r) x), 'linum 3.11: mudar só a hora regrava');
+select pg_temp.ok((select sistema = 2 from lin_contagem_itens where contagem_id = (select v from cnt_x where k = 'c2')::bigint and variante_id = (select v from cnt_x where k = 'v')::uuid),
+  'linum 3.11: com a hora de agora, o sistema já desconta a saída');
+select pg_temp.erro2(format($$select lin_contagem_salvar(%s, '[{"variante_id":"%s","contado":"1","contado_em":"%s"}]')$$, (select v from cnt_x where k = 'c2'), (select v from cnt_x where k = 'v'), (now() + interval '1 hour')::text),
+  'ainda não chegou', 'linum 3.11: hora no futuro recusada');
+select pg_temp.erro2(format($$select lin_contagem_salvar(%s, '[{"variante_id":"%s","contado":"1","contado_em":"%s"}]')$$, (select v from cnt_x where k = 'c2'), (select v from cnt_x where k = 'v'), (now() - interval '3 days')::text),
+  'antes do dia em que a contagem foi aberta', 'linum 3.11: hora antes da abertura recusada');
+select pg_temp.erro2(format($$select lin_contagem_salvar(%s, '[{"variante_id":"%s","contado":"1","contado_em":"ontem"}]')$$, (select v from cnt_x where k = 'c2'), (select v from cnt_x where k = 'v')),
+  'Hora da contagem inválida', 'linum 3.11: hora inválida recusada');
+select pg_temp.ok(_lin_mov_efeito('transferencia', 2, null, null, 'a0000000-0000-0000-0000-000000000001', 'a0000000-0000-0000-0000-000000000002', 'a0000000-0000-0000-0000-000000000002') = 2
+  and _lin_mov_efeito('ajuste', 0, 5, 3, 'a0000000-0000-0000-0000-000000000001', null, 'a0000000-0000-0000-0000-000000000001') = -2
+  and _lin_mov_efeito('cond_volta', 1, null, null, 'a0000000-0000-0000-0000-000000000001', null, 'a0000000-0000-0000-0000-000000000001') = 1
+  and _lin_mov_efeito('venda', 1, null, null, 'a0000000-0000-0000-0000-000000000001', null, 'a0000000-0000-0000-0000-000000000002') = 0,
+  'linum 3.11: efeito de cada tipo de movimentação na loja');
+reset role;
+reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'

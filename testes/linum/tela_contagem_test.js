@@ -24,7 +24,7 @@ const CAT = {
     { id: 'v6', produto_id: 'p2', cor: 'Azul', tamanho: 'M', edicao: '', ativo: true },
     { id: 'v9', produto_id: 'p4', cor: 'Velha', tamanho: 'U', edicao: '', ativo: true }] };
 const FALSO = `(() => {
-  const S = window.__S = { D: ${JSON.stringify(DADOS)}, cat: ${JSON.stringify(CAT)}, rpc: [], cont: [], itens: [] };
+  const S = window.__S = { D: ${JSON.stringify(DADOS)}, cat: ${JSON.stringify(CAT)}, rpc: [], cont: [], itens: [], movs: [{ variante_id: 'v2', tipo: 'venda', efeito: -1, criado_em: '__MOV__', observacao: 'Venda nº 61' }] };
   try { const g = JSON.parse(localStorage.getItem('__ct') || 'null'); if (g) { S.cont = g.cont; S.itens = g.itens; } } catch (e) {}
   const guardar = () => localStorage.setItem('__ct', JSON.stringify({ cont: S.cont, itens: S.itens }));
   S.D.papel = '__PAPEL__';
@@ -45,9 +45,12 @@ const FALSO = `(() => {
     lin_contagem_salvar: a => { let g = 0, t = 0; a.p_itens.forEach(i => { const k = S.itens.findIndex(x => x.contagem_id === a.p_id && x.variante_id === i.variante_id);
         const c = S.cont.find(x => x.id === a.p_id);
         if (i.contado === '' || i.contado == null) { if (k >= 0) { S.itens.splice(k, 1); t++; } return; }
-        const it = { contagem_id: a.p_id, variante_id: i.variante_id, contado: Number(i.contado), sistema: qtd(i.variante_id, c.loja_id) };
+        const em = i.contado_em ? new Date(i.contado_em).toISOString() : new Date().toISOString();
+        const depois = S.movs.filter(m => m.variante_id === i.variante_id && m.criado_em > em).reduce((s, m) => s + m.efeito, 0);
+        const it = { contagem_id: a.p_id, variante_id: i.variante_id, contado: Number(i.contado), sistema: qtd(i.variante_id, c.loja_id) - depois, contado_em: em };
         if (k >= 0) S.itens[k] = it; else S.itens.push(it); g++; });
       guardar(); return ok({ gravados: g, retirados: t, total: S.itens.filter(x => x.contagem_id === a.p_id).length }); },
+    lin_contagem_depois: a => ok(S.movs.filter(m => S.itens.some(i => i.contagem_id === a.p_id && i.variante_id === m.variante_id && m.criado_em > i.contado_em))),
     lin_contagem_encerrar: a => { const c = S.cont.find(x => x.id === a.p_id); c.situacao = a.p_acao === 'concluir' ? 'concluida' : 'cancelada'; c.encerrado_em = '2026-12-16T10:00:00Z'; guardar(); return ok(null); },
   };
   window.supabase = { createClient: () => ({
@@ -71,7 +74,7 @@ function ok(cond, nome) { if (cond) { oks++; console.log('ok  ' + nome); } else 
 async function pagina(ctx, papel) {
   const pg = await ctx.newPage(); const erros = [];
   pg.on('pageerror', e => erros.push(String(e)));
-  await pg.route('**/supabase-js@*/**', r => r.fulfill({ body: FALSO.replace('__PAPEL__', papel), contentType: 'text/javascript' }));
+  await pg.route('**/supabase-js@*/**', r => r.fulfill({ body: FALSO.replace('__PAPEL__', papel).replace('__MOV__', MOV), contentType: 'text/javascript' }));
   await pg.goto(`http://127.0.0.1:${PORTA}/apps/linum/?aba=${papel === 'vendedora' ? 'estoque' : 'produtos'}`);
   await pg.waitForSelector('#app:not(.oculto)');
   return { pg, erros };
@@ -79,6 +82,8 @@ async function pagina(ctx, papel) {
 const print = async (pg, nome) => { if (SAIDA) await pg.screenshot({ path: path.join(SAIDA, nome + '.png'), fullPage: true }); };
 const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filter(x => x[0] === fn); return l.length ? l[l.length - 1][1] : null; }, fn);
 const cel = v => `[data-ctv="${v}"]`;
+const TZ = 'America/Sao_Paulo', ONTEM = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: TZ });
+const MOV = new Date(`${ONTEM}T14:05:00-03:00`).toISOString();   // venda de 1 Branco M ontem às 14h05
 
 (async () => {
   const srv = servidor();
@@ -129,6 +134,19 @@ const cel = v => `[data-ctv="${v}"]`;
     await pop.waitForTimeout(500);
     ok(/não estão na folha/i.test(tf) && await pop.evaluate(() => window.__impresso === true), 'quadro de peças fora da folha e impressão chamada');
     await pop.close();
+    // hora da contagem por peça
+    ok(await pg.locator('[data-cth="p1"]').count() === 1 && await pg.inputValue('#ctdia') === new Date().toLocaleDateString('en-CA', { timeZone: TZ }), 'campo de hora em cada peça e dia da folha = hoje');
+    ok(/hora: ____:____/.test(tf), 'folha com o espaço da hora em cada peça');
+    await pg.fill('#ctdia', ONTEM); await pg.dispatchEvent('#ctdia', 'change');
+    await pg.fill('[data-cth="p1"]', '10:00'); await pg.dispatchEvent('[data-cth="p1"]', 'change');
+    ok(/3 digitado\(s\) ainda não salvo\(s\)/.test(await pg.innerText('#ctsujo')), 'mudar a hora marca as cores/tamanhos já digitados da peça para regravar');
+    await pg.click('#ctsalva'); await pg.waitForSelector('#cterr .msg.ok');
+    a = await ultimaRpc(pg, 'lin_contagem_salvar');
+    ok(a.p_itens.length === 3 && a.p_itens.every(i => i.contado_em === `${ONTEM}T10:00:00-03:00`), 'salva com o dia e a hora da contagem');
+    ok(/sist\. 5/.test(await pg.innerText(`td:has(${cel('v2')})`)) && /agora 4/.test(await pg.innerText(`td:has(${cel('v2')})`)), 'sistema da hora da contagem (antes da venda) e o estoque de agora');
+    ok(await pg.locator(`td.ctdif:has(${cel('v2')})`).count() === 1 && /Depois da contagem: Branco · M: venda −1 em .* às 14:05 \(Venda nº 61\)/.test(await pg.innerText('.ctpeca')), 'mostra a venda feita depois da contagem');
+    ok(await pg.inputValue('[data-cth="p1"]') === '10:00' && /em \d\d\/\d\d\/\d{4}/.test(await pg.innerText('.cthora')) === false, 'a hora salva volta no campo');
+    await print(pg, 'contagem_hora');
     // sair sem salvar avisa
     await pg.fill(cel('v3'), '1');
     let perguntou = false; pg.once('dialog', d => { perguntou = /não salvo/.test(d.message()); d.dismiss(); });
