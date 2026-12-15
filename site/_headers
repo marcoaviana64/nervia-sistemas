@@ -66,7 +66,3 @@
   Content-Type: application/manifest+json; charset=utf-8
   Cache-Control: no-cache
 
-# Confirmação de presença do aniversário da Marina (uso pessoal do Marco, 15/12/2026): fora dos buscadores
-/marina/*
-  X-Robots-Tag: noindex, nofollow
-  Referrer-Policy: no-referrer
