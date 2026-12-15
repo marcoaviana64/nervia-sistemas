@@ -32,6 +32,9 @@ table{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;ove
 th,td{padding:10px 12px;text-align:left;border-bottom:1px solid #eceef8;vertical-align:top}
 th{background:#eceef8;font-size:14px}
 td.n{text-align:right;white-space:nowrap}
+h2{font:800 24px/1.2 "Baloo 2",system-ui,sans-serif;margin:30px 0 4px}
+.bt{display:inline-flex;align-items:center;min-height:44px;border-radius:12px;padding:0 16px;font:700 15px Nunito,sans-serif;background:#fff;color:var(--noite);border:2px solid var(--noite);text-decoration:none}
+button.mini{border:2px solid var(--noite);background:#fff;color:var(--noite);border-radius:10px;padding:4px 10px;font:700 13px Nunito,sans-serif;cursor:pointer}
 .nao{color:#9a9ab8}
 .tag{display:inline-block;border-radius:8px;padding:1px 8px;font-size:13px;font-weight:700}
 .tag.s{background:#d9f6e5;color:#0c6a36}.tag.x{background:#f1e5ea;color:#8a2a52}
@@ -71,6 +74,7 @@ small{color:var(--suave)}
         <button id="copiar">Copiar lista para o salão</button>
         <button class="sec" id="csv">Baixar planilha (CSV)</button>
         <button class="sec" id="atual">Atualizar</button>
+        <a class="sec bt" href="mural.html" target="_blank" rel="noopener">Abrir o mural</a>
         <span id="ok" aria-live="polite"></span>
       </div>
       ${dados.length ? `<table class="stack"><thead><tr><th>Nome</th><th>Resposta</th><th>Adultos</th><th>Crianças (idades)</th><th>WhatsApp</th><th>Recado</th><th>Quando</th></tr></thead><tbody>
@@ -82,7 +86,11 @@ small{color:var(--suave)}
         <td><a href="https://wa.me/${esc(r.whatsapp)}" target="_blank" rel="noopener">${esc(zapFmt(r.whatsapp))}</a></td>
         <td>${esc(r.recado)}</td>
         <td><small>${esc(quando(r.alterado_em))}${r.envios > 1 ? " · mudou " + (r.envios - 1) + "×" : ""}</small></td></tr>`).join("")}
-      </tbody></table>` : '<p class="aviso">Nenhuma resposta ainda.</p>'}`;
+      </tbody></table>` : '<p class="aviso">Nenhuma resposta ainda.</p>'}
+      <h2>Mural de mensagens</h2>
+      <p><small>Aparecem na hora para quem tem o link. "Esconder" tira do mural (não apaga); "Mostrar" devolve.</small></p>
+      <div id="mural"></div>`;
+    desenharMural();
     $("atual").onclick = carregar;
     $("copiar").onclick = async () => {
       const txt = `Aniversário da Marina · 17/01/2027 · lista de convidados\n${adu + cri} pessoas (${adu} adultos, ${cri} crianças)\n\n` +
@@ -99,6 +107,22 @@ small{color:var(--suave)}
     };
   };
 
+  let mural = [];
+  function desenharMural() {
+    const box = $("mural"); if (!box) return;
+    box.innerHTML = mural.length ? `<table class="stack"><thead><tr><th>De</th><th>Mensagem</th><th>Quando</th><th></th></tr></thead><tbody>
+      ${mural.map((m, i) => `<tr class="${m.oculta ? "nao" : ""}"><td data-l="De"><b>${esc(m.nome)}</b>${m.origem === "confirmacao" ? " <small>(na confirmação)</small>" : ""}</td>
+        <td data-l="Mensagem" style="white-space:pre-wrap">${esc(m.texto)}</td><td data-l="Quando"><small>${esc(quando(m.quando))}</small></td>
+        <td><button class="mini" data-i="${i}">${m.oculta ? "Mostrar" : "Esconder"}</button>${m.oculta ? ' <span class="tag x">escondida</span>' : ""}</td></tr>`).join("")}
+      </tbody></table>` : '<p class="aviso">Nenhuma mensagem ainda.</p>';
+    box.querySelectorAll("button[data-i]").forEach(b => b.onclick = async () => {
+      const m = mural[b.dataset.i]; b.disabled = true;
+      const { error } = await sb.rpc("fes_mural_ocultar", { p_origem: m.origem, p_id: m.id, p_oculta: !m.oculta });
+      if (error) { alert(error.message); b.disabled = false; return; }
+      carregar();
+    });
+  }
+
   async function carregar() {
     const { data: s } = await sb.auth.getSession();
     if (!s.session) {
@@ -109,6 +133,8 @@ small{color:var(--suave)}
     const { data, error } = await sb.rpc("fes_respostas_ler", { p_evento: "marina-2" });
     if (error) { $("sub").textContent = ""; $("main").innerHTML = `<p class="aviso">${esc(error.message)}</p>`; return; }
     dados = data.respostas || [];
+    const mu = await sb.rpc("fes_mural", { p_evento: "marina-2" });
+    mural = (mu.data || []).slice().reverse();
     desenhar(data.evento);
   }
   carregar();

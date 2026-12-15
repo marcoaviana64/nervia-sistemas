@@ -5695,6 +5695,29 @@ set role anon;
 select pg_temp.ok((select count(*) from generate_series(1,8) g, lateral (select fes_confirmar(format('{"evento":"teste-festa","nome":"Xu","whatsapp":"219777700%s","vai":false}', lpad(g::text,2,'0'))::jsonb)) y) = 8, 'festas: até 10 envios por hora');
 select pg_temp.erro2($$select fes_confirmar('{"evento":"teste-festa","nome":"Yu","whatsapp":"21966665555","vai":false}')$$, 'Muitas respostas', 'festas: limite por IP');
 reset role;
+-- festas: mural de mensagens (site/marina/mural.html)
+set request.headers = '{"x-forwarded-for":"200.77.2.2","user-agent":"Conv/1.0"}';
+set role anon;
+select pg_temp.erro2($$select id from fes_mensagens$$, 'permission denied', 'mural: anon não lê a tabela direto');
+select pg_temp.ok((fes_mensagem_enviar('{"evento":"teste-festa","nome":"Tia  Lu","texto":"Parabéns, Marina!"}') ->> 'id') is not null, 'mural: convidado deixa mensagem sem login');
+select pg_temp.ok((fes_mensagem_enviar('{"evento":"teste-festa","nome":"Tia Lu","texto":"Parabéns, Marina!"}') ->> 'repetida') = 'true', 'mural: mesma mensagem não duplica');
+select pg_temp.ok((fes_mensagem_enviar('{"evento":"teste-festa","nome":"Robô","texto":"spam","site":"x"}') ->> 'id') is null, 'mural: campo escondido (robô) não grava');
+select pg_temp.erro2($$select fes_mensagem_enviar('{"evento":"teste-festa","nome":"Bia","texto":""}')$$, 'Escreva a mensagem', 'mural: mensagem vazia recusada');
+select pg_temp.erro2($$select fes_mensagem_enviar(jsonb_build_object('evento','teste-festa','nome','Bia','texto',repeat('a',501)))$$, 'até 500', 'mural: mensagem longa recusada');
+select pg_temp.ok((fes_confirmar('{"evento":"teste-festa","nome":"Caio","whatsapp":"21955554444","vai":true,"adultos":1,"recado":"Beijo, Marina!"}') ->> 'ok') = 'true', 'mural: recado da confirmação');
+select pg_temp.ok((select jsonb_array_length(m) = 2 and m::text like '%Beijo, Marina!%' and m::text like '%Tia Lu%' and m::text not like '%2195555%'
+  from (select fes_mural('teste-festa') m) x), 'mural: mostra mensagens e recados, sem o WhatsApp');
+select pg_temp.erro2($$select fes_mural_ocultar('mural', 1, true)$$, 'permission denied', 'mural: anon não esconde');
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select fes_mural_ocultar('mural', (select 1::bigint), true)$$, 'Somente a equipe Nervia', 'mural: login comum não esconde');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select fes_mural_ocultar(m ->> 'origem', (m ->> 'id')::bigint, true) from jsonb_array_elements(fes_mural('teste-festa')) m where m ->> 'nome' = 'Caio';
+select pg_temp.ok((select jsonb_array_length(m) = 2 and m::text like '%"oculta": true%' from (select fes_mural('teste-festa') m) x), 'mural: admin vê a escondida marcada');
+reset request.jwt.claim.sub;
+set role anon;
+select pg_temp.ok((select jsonb_array_length(m) = 1 and m::text not like '%Beijo%' from (select fes_mural('teste-festa') m) x), 'mural: escondida some para o convidado');
+reset role;
 reset request.headers;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'
