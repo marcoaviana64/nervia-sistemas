@@ -314,22 +314,57 @@ async function ctAjustarPeca(pid) {
   };
 }
 
+// 3.14: folha no layout do modelo aprovado (compacto, 2 colunas): grade cor × tamanho com o número do sistema pequeno ao lado do
+// quadradinho; peça especial = uma linha "★ edição" e a mesma grade embaixo
+function ctFolhaGrade(linhas, tams, lj) {
+  return `<table class="mx"><tr><th class="c"></th>${tams.map(t => `<th>${esc(t)}</th>`).join("")}</tr>${linhas.map(l => `<tr><th class="c">${esc(l.cor)}</th>${tams.map(t => {
+    const v = l.cel[t]; if (!v) return '<td class="na"></td>';
+    const q = qtd(v.id, lj); return `<td><span class="s${q ? "" : " z"}">${n(q)}</span><i class="bx"></i></td>`; }).join("")}</tr>`).join("")}</table>`;
+}
+function ctFolhaPeca(x, lj) {
+  const p = x.p, sis = x.vs.reduce((s, v) => s + qtd(v.id, lj), 0);
+  const tamsDe = ls => x.tams.filter(t => ls.some(l => l.cel[t]));
+  const com = x.linhas.filter(l => !l.ed), eds = [...new Set(x.linhas.filter(l => l.ed).map(l => l.ed))];
+  return `<div class="pr"><div class="cab"><b>${esc(p.referencia)}</b> ${esc(p.descricao)}<span class="hr">hora ____:____</span><span class="tt">sistema: ${n(sis)} · contado: <i class="bx w"></i></span></div>`
+    + (com.length ? ctFolhaGrade(com, tamsDe(com), lj) : "")
+    + eds.map(ed => { const ls = x.linhas.filter(l => l.ed === ed); return `<div class="ed"><span class="st">★</span> ${esc(ed)}</div>${ctFolhaGrade(ls, tamsDe(ls), lj)}`; }).join("")
+    + "</div>";
+}
 function ctImprimir(cats, avulsa) {
-  const c = avulsa || CT.c, lj = c.loja_id, catNome = avulsa ? avulsa.cat : CT.cat, nome = c.id ? `Contagem nº ${c.id}` : "Folha avulsa (sem contagem aberta)", quando = new Date().toLocaleString("pt-BR", { timeZone: TZ });
-  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Contagem de estoque${c.id ? " nº " + c.id : ""} — ${esc(ctLoja(lj))}</title>
-    <style>@page{size:A4;margin:10mm 10mm 13mm;@bottom-right{content:"Página " counter(page) " de " counter(pages);font:10px system-ui,sans-serif;color:#333}@bottom-left{content:"${nome} · ${esc(ctLoja(lj)).replace(/"/g, "")}";font:10px system-ui,sans-serif;color:#555}}*{box-sizing:border-box}body{font:12px system-ui,sans-serif;color:#111;margin:0}
-    :root{--border:#999;--ok-bg:#fff}${CT_CSS}.ctpeca{border-radius:4px;padding:5px 7px;margin:5px 0}.ctcel{min-width:54px}
-    h1{font-size:17px;margin:0}.top{display:flex;justify-content:space-between;gap:10px;border-bottom:2px solid #111;padding-bottom:6px;margin-bottom:6px}
-    .campos{display:flex;gap:18px;margin:6px 0 4px}.campos div{flex:1;border-bottom:1px solid #555;padding-top:14px;font-size:11px}
-    .cols{column-count:2;column-gap:10px}.ctcat{column-span:all;font-size:13px;margin:8px 0 0;border-bottom:1px solid #999}
-    .extra{width:100%;border-collapse:collapse;margin-top:10px}.extra td,.extra th{border:1px solid #777;height:22px;padding:2px 4px;font-size:11px;text-align:left}
-    .mut{color:#555}.porque{break-inside:avoid;border:1px solid #777;border-radius:4px;padding:6px 10px;margin-top:12px;font-size:11px}.porque h4{margin:0 0 4px;font-size:13px}.porque p{margin:0 0 4px}.porque ul{margin:0;padding-left:18px}.porque li{margin:2px 0}</style></head><body>
-    <div class="top"><div><h1>Contagem de estoque — ${esc(ctLoja(lj))}</h1><div class="mut">${nome}${c.observacao ? " · " + esc(c.observacao) : ""} · folha impressa em ${esc(quando)}${catNome ? " · " + esc(catNome) : ""}</div></div><div style="text-align:right;font-weight:800;font-size:18px">LINUM</div></div>
-    <div class="campos"><div>Contado por</div><div>Data e hora</div></div>
-    <div class="mut">Conte cada peça de uma vez e anote a <b>hora</b> ao lado do nome (o sistema compara com o estoque daquela hora, mesmo com a loja vendendo). Em cada quadrado: "sist." = peças no sistema quando a folha foi impressa; escreva quantas contou (0 se não achou). Quadrado riscado = esta cor/tamanho não existe. Depois digite em Produtos → Contagem de estoque.</div>
-    <div class="cols">${cats.map(cg => `<h4 class="ctcat">${esc(cg.g)}</h4>${cg.itens.map(x => ctPecaHtml(x, lj, false)).join("")}`).join("")}</div>
-    <table class="extra"><thead><tr><th colspan="4">Peças encontradas que não estão na folha</th></tr><tr><th>Referência</th><th>Nome</th><th>Cor / tamanho</th><th>Quantidade</th></tr></thead>
-    <tbody>${"<tr><td></td><td></td><td></td><td></td></tr>".repeat(6)}</tbody></table>
+  const c = avulsa || CT.c, lj = c.loja_id, catNome = avulsa ? avulsa.cat : CT.cat, nome = c.id ? `Contagem nº ${c.id}` : "Folha avulsa (sem contagem aberta)";
+  const quando = new Date().toLocaleString("pt-BR", { timeZone: TZ, dateStyle: "short", timeStyle: "short" });
+  let nprod = 0, tot = 0; cats.forEach(cg => cg.itens.forEach(x => { nprod++; tot += x.vs.reduce((s, v) => s + qtd(v.id, lj), 0); }));
+  const rod = `${nome} · ${ctLoja(lj)}`.replace(/["\\]/g, "");
+  const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Contagem de estoque${c.id ? " nº " + c.id : ""} — ${esc(ctLoja(lj))}</title><style>
+    @page{size:A4;margin:11mm 10mm 13mm;@bottom-right{content:"Página " counter(page) " de " counter(pages);font:8pt Arial,sans-serif;color:#333}@bottom-left{content:"${rod}";font:8pt Arial,sans-serif;color:#555}}
+    body{font:9pt Arial,Helvetica,sans-serif;color:#222;margin:0}
+    header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #6b5b45;padding-bottom:6px;margin-bottom:6px}
+    h1{font:bold 15pt Georgia,serif;margin:0}h1 small{display:block;font:9pt Arial,sans-serif;color:#666}
+    .res{text-align:right;font-size:8.5pt;color:#444;line-height:1.5}.loja{font:bold 13pt Georgia,serif;color:#6b5b45}
+    .leg{font-size:8pt;color:#555;margin:0 0 6px}
+    .campos{display:flex;gap:20px;font-size:8.5pt;margin:4px 0 8px}.campos div{flex:1;border-bottom:1px solid #444;padding-top:10px}
+    h2{font:bold 10.5pt Georgia,serif;background:#efe9df;padding:4px 6px;margin:8px 0 4px;-webkit-print-color-adjust:exact;print-color-adjust:exact;break-after:avoid}
+    .wrap{columns:2;column-gap:14px}.wrap h2{break-after:avoid}
+    .pr{break-inside:avoid;margin:0 0 7px;border:1px solid #d8d0c3;border-radius:4px;padding:4px 5px}
+    .cab{font-size:9pt;margin-bottom:3px;display:flex;gap:4px;align-items:baseline;flex-wrap:wrap}.tt{margin-left:auto;font-size:7.5pt;color:#6b5b45;white-space:nowrap}
+    .hr{font-size:7.5pt;color:#444;white-space:nowrap;margin-left:6px}
+    table{border-collapse:collapse}.mx th{font-size:7.5pt;color:#555;font-weight:bold;padding:1px 2px;text-align:center}
+    .mx th.c{text-align:left;max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:normal;color:#333}
+    .mx td{border:1px solid #ccc;padding:1px 2px;white-space:nowrap;height:16px}
+    td.na{background:repeating-linear-gradient(45deg,#f1f1f1 0 3px,#fff 3px 6px);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .s{font-size:7.5pt;color:#6b5b45;font-weight:bold;display:inline-block;min-width:9px;text-align:right;margin-right:2px;vertical-align:middle}.s.z{color:#bbb;font-weight:normal}
+    .bx{display:inline-block;width:16px;height:12px;border:1px solid #888;vertical-align:middle;background:#fff}.bx.w{width:22px}
+    .ed{font-size:8pt;font-weight:bold;margin:4px 0 1px;color:#5a4a20}.st{color:#c9a227}
+    .extra{break-inside:avoid;margin-top:10px}.extra table{width:100%}.extra td,.extra th{border:1px solid #bbb;height:18px;font-size:8pt;padding:2px 4px;text-align:left}
+    .porque{break-inside:avoid;border:1px solid #bbb;border-radius:4px;padding:5px 9px;margin-top:10px;font-size:8pt}.porque h4{margin:0 0 3px;font:bold 9.5pt Georgia,serif}.porque p{margin:0 0 3px}.porque ul{margin:0;padding-left:16px}.porque li{margin:1px 0}
+    footer{margin-top:12px;display:flex;gap:30px;font-size:8.5pt}footer div{flex:1;border-top:1px solid #444;padding-top:3px}
+    </style></head><body>
+    <header><h1>LINUM <small>Conferência de estoque — ${esc(nome)}${c.observacao ? " · " + esc(c.observacao) : ""}</small></h1>
+      <div class="res"><span class="loja">Loja ${esc(ctLoja(lj))}</span><br>Gerado em ${esc(quando)}${catNome ? " · " + esc(catNome) : ""}<br>${n(nprod)} produtos · ${n(tot)} peças no sistema</div></header>
+    <div class="campos"><div>Contado por</div><div>Dia da contagem</div></div>
+    <p class="leg">Conte cada peça de uma vez e anote a <b>hora</b> ao lado do nome. Escreva no quadradinho ▢ quantas contou (0 se não achou). O número pequeno ao lado é o que o sistema tem (cinza = zero). Quadrado listrado = cor/tamanho que não existe no cadastro. Peça que estiver na loja e não aparecer aqui vai na lista do fim. Depois digite em Produtos → Contagem de estoque.</p>
+    <div class="wrap">${cats.map(cg => `<h2>${esc(cg.g)}</h2>${cg.itens.map(x => ctFolhaPeca(x, lj)).join("")}`).join("")}</div>
+    <div class="extra"><h2>Peças encontradas que não estão na folha</h2><table><tr><th>Referência / nome</th><th>Cor</th><th>Tamanho</th><th>Quantidade</th></tr>${"<tr><td></td><td></td><td></td><td></td></tr>".repeat(8)}</table></div>
     <div class="porque"><h4>Por que anotar o dia e a hora de cada peça</h4>
       <p>A contagem é feita com a loja aberta: enquanto você conta, as lojas continuam vendendo, trocando, mandando malinhas e recebendo transferências. Um número no papel só vale junto com o momento em que foi contado.</p>
       <ul><li>Com a <b>hora</b> anotada, o sistema compara o que você contou com o estoque <b>daquela hora</b> e soma sozinho o que entrou ou saiu depois. Uma venda feita 10 minutos depois da contagem não vira diferença.</li>
@@ -338,7 +373,7 @@ function ctImprimir(cats, avulsa) {
       <li>Escreva o <b>dia</b> no alto da folha; se a contagem passar para outro dia, anote o dia ao lado da hora.</li>
       <li>Peça a quem vende para <b>registrar a venda na hora</b>: venda lançada depois parece que saiu depois da contagem.</li>
       <li>Ao digitar, use "Salvar e atualizar o estoque desta peça" só depois de conferir: o sistema mostra antes o que mudou depois da contagem e quanto vai ficar.</li></ul></div>
-    <div class="campos" style="margin-top:16px"><div>Assinatura de quem contou</div><div>Conferido por</div></div></body></html>`;
+    <footer><div>Assinatura de quem contou</div><div>Conferido por</div></footer></body></html>`;
   const w = window.open("", "_blank");
   if (!w) { $("cterr").innerHTML = '<div class="msg err">O navegador bloqueou a janela da folha. Libere as janelas deste site e tente de novo.</div>'; return; }
   w.document.write(html); w.document.close(); w.focus(); setTimeout(() => w.print(), 300);

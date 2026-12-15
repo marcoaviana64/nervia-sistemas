@@ -92,8 +92,9 @@ async function pagina(ctx, papel) {
   await pg.waitForSelector('#app:not(.oculto)');
   return { pg, erros };
 }
-const print = async (pg, nome) => { if (SAIDA) await pg.screenshot({ path: path.join(SAIDA, nome + '.png'), fullPage: true }); };
+const print = async (pg, nome) => { if (SAIDA) await pg.screenshot({ path: path.join(SAIDA, nome + '.png'), fullPage: true });  };
 const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filter(x => x[0] === fn); return l.length ? l[l.length - 1][1] : null; }, fn);
+const pa_n = async pop => (await pop.locator('td .s').allInnerTexts()).join(',') === '2,4,1,2,1';
 const cel = v => `[data-ctv="${v}"]`;
 const TZ = 'America/Sao_Paulo', ONTEM = new Date(Date.now() - 86400000).toLocaleDateString('en-CA', { timeZone: TZ });
 const MOV = new Date(`${ONTEM}T14:05:00-03:00`).toISOString();   // venda de 1 Branco M ontem às 14h05
@@ -114,7 +115,7 @@ const MOV = new Date(`${ONTEM}T14:05:00-03:00`).toISOString();   // venda de 1 B
     await pg.selectOption('#cticat', 'Bata');
     const [pa] = await Promise.all([pg.waitForEvent('popup'), pg.click('#ctiimp')]);
     await pa.waitForLoadState(); const ta = await pa.innerText('body');
-    ok(/Folha avulsa \(sem contagem aberta\)/.test(ta) && /Bata Quadrada/.test(ta) && !/Calça/.test(ta) && /sist\. 4/.test(ta), 'imprime a folha da loja e categoria sem abrir contagem');
+    ok(/Folha avulsa \(sem contagem aberta\)/.test(ta) && /Bata Quadrada/.test(ta) && !/Calça/.test(ta) && await pa.locator('.pr').count() === 1, 'imprime a folha da loja e categoria sem abrir contagem');
     ok(!(await pg.evaluate(() => window.__S.rpc.some(x => x[0] === 'lin_contagem_abrir'))) && /Nenhuma contagem ainda/.test(await pg.innerText('#dlg')), 'folha avulsa não registra contagem');
     await pa.close();
     await pg.fill('#ctobs', 'fim de ano'); await pg.click('#ctnova'); await pg.waitForSelector(cel('v1'));
@@ -150,8 +151,10 @@ const MOV = new Date(`${ONTEM}T14:05:00-03:00`).toISOString();   // venda de 1 B
     const [pop] = await Promise.all([pg.waitForEvent('popup'), pg.click('#ctimp')]);
     await pop.waitForLoadState(); const tf = await pop.innerText('body');
     await print(pop, 'contagem_folha');
-    ok(/Contagem de estoque — Ipanema/.test(tf) && /Contado por/.test(tf) && /sist\. 4/.test(tf) && /★ Bordada a mão/i.test(tf), 'folha impressa no mesmo formato, com o número do sistema');
-    ok(await pop.locator('.ctbox').count() === 5 && await pop.locator('input').count() === 0 && await pop.locator('.ctok,.ctdif').count() === 0 && !/contado: \d/.test(tf), 'folha com quadrados em branco para escrever');
+    ok(/Loja Ipanema/.test(tf) && /Contagem nº 1/.test(tf) && /Contado por/.test(tf) && await pa_n(pop) && /★ Bordada a mão/i.test(tf), 'folha compacta (modelo aprovado), com o número do sistema ao lado de cada quadradinho');
+    ok(await pop.locator('.ed').count() === 1 && /Bordada a mão/.test(await pop.innerText('.ed')) && await pop.locator('.ed + table.mx tr:nth-child(2) th.c').innerText() === 'Cru', 'peça especial: uma linha com o nome e a grade cor × tamanho embaixo');
+    ok(await pop.locator('.wrap').evaluate(e => getComputedStyle(e).columnCount) === '2', 'folha em 2 colunas');
+    ok(await pop.locator('td .bx').count() === 5 && await pop.locator('input').count() === 0 && await pop.locator('.ctok,.ctdif').count() === 0 && !/contado: \d/.test(tf), 'folha com quadrados em branco para escrever');
     await pop.waitForTimeout(500);
     ok(/não estão na folha/i.test(tf) && await pop.evaluate(() => window.__impresso === true), 'quadro de peças fora da folha e impressão chamada');
     ok(/Por que anotar o dia e a hora de cada peça/.test(tf) && /registrar a venda na hora/.test(tf), 'texto final explicando a importância do dia e da hora');
@@ -159,7 +162,7 @@ const MOV = new Date(`${ONTEM}T14:05:00-03:00`).toISOString();   // venda de 1 B
     await pop.close();
     // hora da contagem por peça
     ok(await pg.locator('[data-cth="p1"]').count() === 1 && await pg.inputValue('#ctdia') === new Date().toLocaleDateString('en-CA', { timeZone: TZ }), 'campo de hora em cada peça e dia da folha = hoje');
-    ok(/hora: ____:____/.test(tf), 'folha com o espaço da hora em cada peça');
+    ok(/hora ____:____/.test(tf), 'folha com o espaço da hora em cada peça');
     await pg.fill('#ctdia', ONTEM); await pg.dispatchEvent('#ctdia', 'change');
     await pg.fill('[data-cth="p1"]', '10:00'); await pg.dispatchEvent('[data-cth="p1"]', 'change');
     ok(/3 digitado\(s\) ainda não salvo\(s\)/.test(await pg.innerText('#ctsujo')), 'mudar a hora marca as cores/tamanhos já digitados da peça para regravar');
