@@ -49,7 +49,7 @@ export async function chamador(req: Request): Promise<Chamador> {
 /** Envolve o handler: CORS, só POST, exige admin (ou cron, se permitido) e converte exceções em JSON. */
 export function servir(
   handler: (req: Request, quem: NonNullable<Chamador>) => Promise<Response>,
-  opts: { permiteCron?: boolean; permiteCliente?: boolean } = {},
+  opts: { permiteCron?: boolean; permiteCliente?: boolean; get?: (req: Request) => Promise<Response> } = {},
 ) {
   Deno.serve(async (req) => {
     const r = await atender(req);
@@ -60,6 +60,10 @@ export function servir(
 
   async function atender(req: Request): Promise<Response> {
     if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+    // GET só onde a função pede (Linum 3.17: vídeo por endereço assinado, sem login, para o <video> do navegador)
+    if (req.method === "GET" && opts.get) {
+      try { return await opts.get(req); } catch (e) { console.error(VERSAO, e); return erro(`${mensagemDeRede(e)} [${VERSAO}]`, 502); }
+    }
     if (req.method !== "POST") return erro("Use POST", 405);
     const quem = await chamador(req);
     if (!quem || (quem.tipo === "cron" && !opts.permiteCron) || (quem.tipo === "cliente" && !opts.permiteCliente)) return erro("Acesso negado", 401);

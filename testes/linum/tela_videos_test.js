@@ -17,6 +17,8 @@ const VID = fs.readFileSync(path.join(TMP, 'v.webm')), FOTO = fs.readFileSync(pa
 async function midias(ctx, falhaF2) {
   await ctx.route('https://drive.google.com/file/**', r => r.fulfill({ body: '<html><body>player</body></html>', contentType: 'text/html' }));
   await ctx.route('https://drive.google.com/thumbnail**', r => r.fulfill({ body: FOTO, contentType: 'image/png' }));
+  await ctx.route('https://projeto.supabase.co/functions/v1/linum-videos?**', r => falhaF2 && r.request().url().includes('f=f2')
+    ? r.fulfill({ status: 403, body: 'vencido', contentType: 'text/plain' }) : r.fulfill({ body: VID, contentType: 'video/webm' }));
   await ctx.route('https://drive.usercontent.google.com/**', r => falhaF2 && r.request().url().includes('id=f2')
     ? r.fulfill({ status: 403, body: 'recusado', contentType: 'text/plain' }) : r.fulfill({ body: VID, contentType: 'video/webm' }));
 }
@@ -65,7 +67,7 @@ const FALSO = `(() => {
       return { data: { ok: true, arquivos: S.arquivos }, error: null }; } },
     rpc: async (fn, args) => { S.rpc.push([fn, args]); return fns[fn] ? fns[fn](args || {}) : { data: null, error: null }; } }) };
 })();`;
-const ARQ = [{ id: 'f1', nome: '01 natural', tipo: 'video', chave: '' }, { id: 'f2', nome: '02 azul', tipo: 'video', chave: '' }, { id: 'f3', nome: 'capa', tipo: 'foto', chave: 'rk' }];
+const ARQ = [{ id: 'f1', nome: '01 natural', tipo: 'video', chave: '', url: 'https://projeto.supabase.co/functions/v1/linum-videos?f=f1&e=9&s=ab' }, { id: 'f2', nome: '02 azul', tipo: 'video', chave: '', url: 'https://projeto.supabase.co/functions/v1/linum-videos?f=f2&e=9&s=ab' }, { id: 'f3', nome: 'capa', tipo: 'foto', chave: 'rk' }];
 
 function servidor() {
   return http.createServer((req, res) => {
@@ -119,7 +121,7 @@ const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filte
     ok(await pg.locator('#dlgf .vtam').allInnerTexts().then(t => t.join(',')) === 'P,M', 'tamanhos com peça na loja (sem dizer quantas)');
     await pg.click('#dlgf [data-vd="0"]'); await pg.waitForTimeout(1200);
     const v1 = await pg.evaluate(() => { const v = document.querySelector('#dlgf .vplayer video'); return v && { src: v.src, controls: v.controls, tocando: !v.paused && v.currentTime > 0 }; });
-    ok(v1 && v1.src === 'https://drive.usercontent.google.com/download?id=f1&export=download&confirm=t' && !v1.controls && v1.tocando, 'tocar na lista: o vídeo roda sem barra nem botões por cima ' + JSON.stringify(v1));
+    ok(v1 && v1.src === 'https://projeto.supabase.co/functions/v1/linum-videos?f=f1&e=9&s=ab' && !v1.controls && v1.tocando, 'tocar na lista: o vídeo roda pela Nervia, sem barra nem botões por cima ' + JSON.stringify(v1));
     await pg.click('#dlgf .vplayer video'); await pg.waitForTimeout(150);
     ok(await pg.evaluate(() => document.querySelector('#dlgf .vplayer video').paused), 'tocar no vídeo pausa');
     await pg.click('#dlgf [data-vcor="Azul"]'); await pg.waitForTimeout(150);
