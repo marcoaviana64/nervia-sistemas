@@ -51,6 +51,19 @@ const FALSO = `(() => {
         if (k >= 0) S.itens[k] = it; else S.itens.push(it); g++; });
       guardar(); return ok({ gravados: g, retirados: t, total: S.itens.filter(x => x.contagem_id === a.p_id).length }); },
     lin_contagem_depois: a => ok(S.movs.filter(m => S.itens.some(i => i.contagem_id === a.p_id && i.variante_id === m.variante_id && m.criado_em > i.contado_em))),
+    lin_contagem_ajuste_previa: a => { const c = S.cont.find(x => x.id === a.p_id);
+      const its = S.itens.filter(i => i.contagem_id === a.p_id && (S.cat.variantes.find(v => v.id === i.variante_id) || {}).produto_id === a.p_produto).map(i => {
+        const v = S.cat.variantes.find(x => x.id === i.variante_id), movs = S.movs.filter(m => m.variante_id === i.variante_id && m.criado_em > i.contado_em);
+        const depois = movs.reduce((s, m) => s + m.efeito, 0), atual = qtd(i.variante_id, c.loja_id);
+        return { variante_id: i.variante_id, cor: v.cor, tamanho: v.tamanho, edicao: v.edicao, contado: i.contado, contado_em: i.contado_em, sistema: i.sistema, atual, depois, movs, alvo: Math.max(i.contado + depois, 0), negativo: i.contado + depois < 0 }; });
+      return ok({ contagem: a.p_id, aberta: c.situacao === 'aberta', itens: its }); },
+    lin_contagem_ajustar: a => { const c = S.cont.find(x => x.id === a.p_id);
+      return fns.lin_contagem_ajuste_previa(a).then(r => { const its = r.data.itens;
+        const mud = its.filter(i => a.p_conferido[i.variante_id] !== undefined && a.p_conferido[i.variante_id] !== i.atual);
+        if (mud.length) return erro('O estoque desta peça mudou enquanto você conferia. Confira de novo antes de atualizar.');
+        let n = 0; its.forEach(i => { if (i.alvo !== i.atual) { n++; const e = S.D.estoque.find(x => x[0] === i.variante_id && x[1] === c.loja_id); if (e) e[2] = i.alvo; else S.D.estoque.push([i.variante_id, c.loja_id, i.alvo]); }
+          const it = S.itens.find(x => x.contagem_id === a.p_id && x.variante_id === i.variante_id); it.ajustado_em = new Date().toISOString(); });
+        guardar(); return { data: { ajustes: n, itens: its }, error: null }; }); },
     lin_contagem_encerrar: a => { const c = S.cont.find(x => x.id === a.p_id); c.situacao = a.p_acao === 'concluir' ? 'concluida' : 'cancelada'; c.encerrado_em = '2026-12-16T10:00:00Z'; guardar(); return ok(null); },
   };
   window.supabase = { createClient: () => ({
@@ -133,6 +146,8 @@ const MOV = new Date(`${ONTEM}T14:05:00-03:00`).toISOString();   // venda de 1 B
     ok(await pop.locator('.ctbox').count() === 5 && await pop.locator('input').count() === 0 && await pop.locator('.ctok,.ctdif').count() === 0 && !/contado: \d/.test(tf), 'folha com quadrados em branco para escrever');
     await pop.waitForTimeout(500);
     ok(/não estão na folha/i.test(tf) && await pop.evaluate(() => window.__impresso === true), 'quadro de peças fora da folha e impressão chamada');
+    ok(/Por que anotar o dia e a hora de cada peça/.test(tf) && /registrar a venda na hora/.test(tf), 'texto final explicando a importância do dia e da hora');
+    ok(/counter\(page\) " de " counter\(pages\)/.test(await pop.content()), 'numeração "Página X de Y" no rodapé de cada folha');
     await pop.close();
     // hora da contagem por peça
     ok(await pg.locator('[data-cth="p1"]').count() === 1 && await pg.inputValue('#ctdia') === new Date().toLocaleDateString('en-CA', { timeZone: TZ }), 'campo de hora em cada peça e dia da folha = hoje');
@@ -147,6 +162,27 @@ const MOV = new Date(`${ONTEM}T14:05:00-03:00`).toISOString();   // venda de 1 B
     ok(await pg.locator(`td.ctdif:has(${cel('v2')})`).count() === 1 && /Depois da contagem: Branco · M: venda −1 em .* às 14:05 \(Venda nº 61\)/.test(await pg.innerText('.ctpeca')), 'mostra a venda feita depois da contagem');
     ok(await pg.inputValue('[data-cth="p1"]') === '10:00' && /em \d\d\/\d\d\/\d{4}/.test(await pg.innerText('.cthora')) === false, 'a hora salva volta no campo');
     await print(pg, 'contagem_hora');
+    // 3.12: salvar e atualizar o estoque de uma peça
+    ok(await pg.locator('[data-ctaj="p1"]').count() === 1, 'botão "Salvar e atualizar o estoque desta peça" na peça digitada');
+    await pg.fill(cel('v5'), '1'); await pg.fill(cel('v6'), '1');
+    await pg.click('[data-ctaj="p1"]'); await pg.waitForSelector('#dlg2 .ctajt');
+    a = await ultimaRpc(pg, 'lin_contagem_salvar');
+    ok(a.p_itens.length === 1 && a.p_itens[0].variante_id === 'v5' && /1 digitado\(s\) ainda não salvo/.test(await pg.innerText('#ctsujo')), 'salva só a peça (o digitado de outra peça continua pendente)');
+    let tj = await pg.innerText('#dlg2');
+    ok(/Houve movimentação depois da contagem/.test(tj) && /venda −1 às 14:05/.test(tj), 'informa o que mudou depois da contagem');
+    const linhaV2 = await pg.innerText('#dlg2 tr:has-text("Branco · M")');
+    ok(/\b3\b/.test(linhaV2) && /\b5\b/.test(linhaV2) && /\b4\b/.test(linhaV2) && /2\s*−2/.test(linhaV2), 'contado 3, sistema na hora 5, estoque agora 4, fica 2');
+    ok(/Não contadas \(o estoque delas não muda\): Preto · P/.test(tj), 'avisa as cores/tamanhos não contados');
+    await print(pg, 'contagem_ajuste');
+    await pg.evaluate(() => { window.__S.D.estoque.find(e => e[0] === 'v2' && e[1] === 'l-ipa')[2] = 3; });
+    await pg.click('#ctajok'); await pg.waitForSelector('#ctajerr .msg.err');
+    ok(/mudou enquanto você conferia/.test(await pg.innerText('#ctajerr')), 'estoque mudou desde a conferência: recusa e oferece conferir de novo');
+    await pg.click('#ctajde'); await pg.waitForFunction(() => /2\s*−1/.test((document.querySelector('#dlg2 tr.ctmuda') || {}).innerText || ''));
+    await pg.click('#ctajok'); await pg.waitForSelector('#cterr .msg.ok');
+    a = await ultimaRpc(pg, 'lin_contagem_ajustar');
+    ok(a.p_produto === 'p1' && a.p_conferido.v2 === 3 && /estoque atualizado \(\d ajuste/.test(await pg.innerText('#cterr')) && !(await pg.isVisible('#dlg2')), 'atualiza o estoque da peça');
+    ok(/estoque atualizado em/.test(await pg.innerText('.ctpeca')) && /sist\. 2|agora 2/.test(await pg.innerText(`td:has(${cel('v2')})`)), 'peça marcada como atualizada, com o estoque novo');
+    await pg.fill(cel('v6'), ''); await pg.waitForTimeout(50);
     // sair sem salvar avisa
     await pg.fill(cel('v3'), '1');
     let perguntou = false; pg.once('dialog', d => { perguntou = /não salvo/.test(d.message()); d.dismiss(); });
