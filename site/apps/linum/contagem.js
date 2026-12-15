@@ -3,7 +3,9 @@
 // e a tela de digitação no MESMO formato. A tela só REGISTRA o que for digitado (lin_contagem_salvar), não ajusta o
 // estoque; pode ser feita em etapas: digita uma parte, salva, continua outro dia na mesma contagem (uma aberta por loja).
 const ctLoja = id => { const l = loja(id); return l && typeof l === "object" ? l.nome || "" : String(l || ""); };
-const CT = { id: null, c: null, itens: new Map(), sujo: new Map(), cat: "", busca: "", falta: false, dif: false };
+const ctDia = x => new Date(x).toLocaleDateString("en-CA", { timeZone: TZ });
+const ctHora = x => new Date(x).toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+const CT = { id: null, c: null, itens: new Map(), sujo: new Map(), hora: new Map(), depois: [], dia: "", cat: "", busca: "", falta: false, dif: false };
 
 // peças da loja: produto ativo, cor/tamanho ativo ou com peça na loja; linhas = cor (+ ★ edição), colunas = tamanhos
 function ctMontar(loja) {
@@ -80,12 +82,28 @@ async function telaContagem(id) {
     CT.c = (checar(await sb.from("lin_contagens").select("*").eq("id", id)) || [])[0];
     if (!CT.c) throw new Error("Contagem não encontrada.");
     const its = await todas(() => sb.from("lin_contagem_itens").select("*").eq("contagem_id", id));
-    CT.id = id; CT.itens = new Map(its.map(i => [i.variante_id, i])); CT.sujo = new Map();
+    CT.id = id; CT.itens = new Map(its.map(i => [i.variante_id, i])); CT.sujo = new Map(); CT.dia = hoje();
+    ctHorasSalvas(); await ctCarregarDepois();
   } catch (e) { f.innerHTML = `<h3>Contagem de estoque</h3><div class="msg err">${esc(e.message)}</div><div class="acoes"><button type="button" class="bt" id="ctx">Voltar</button></div>`; $("ctx").onclick = () => abrirContagem(); return; }
   $("dlg").style.maxWidth = "min(1180px, 96vw)";
   ctDesenhar();
 }
 
+// hora de cada peça = a da última cor/tamanho salvo dela (dia e hora de Brasília)
+function ctHorasSalvas() {
+  CT.hora = new Map();
+  const pv = new Map(VARS.map(v => [v.id, v.produto_id]));
+  for (const i of CT.itens.values()) {
+    const pid = pv.get(i.variante_id), h = CT.hora.get(pid);
+    if (pid && (!h || i.contado_em > h.em)) CT.hora.set(pid, { dia: ctDia(i.contado_em), hora: ctHora(i.contado_em), em: i.contado_em });
+  }
+}
+async function ctCarregarDepois() {
+  try { CT.depois = checar(await sb.rpc("lin_contagem_depois", { p_id: CT.id })) || []; } catch (e) { CT.depois = []; }
+}
+const CT_TIPO = { venda: "venda", saida: "saída", entrada: "entrada", ajuste: "ajuste", devolucao: "devolução", producao: "produção", transferencia: "transferência",
+  transf_envio: "transferência enviada", transf_recebida: "transferência recebida", transf_retorno: "transferência cancelada", benef_envio: "beneficiamento",
+  benef_retorno: "volta do beneficiamento", brinde: "brinde", brinde_cancelado: "brinde cancelado", cond_saida: "malinha/reserva", cond_volta: "volta da malinha/reserva" };
 function ctResumo(cats) {
   let total = 0, feitos = 0, ndif = 0, mais = 0, menos = 0;
   cats.forEach(c => c.itens.forEach(x => x.vs.forEach(v => {
@@ -104,14 +122,23 @@ function ctPecaHtml(x, lj, editavel) {
     if (!v) return '<td class="ctnao" title="Não existe esta cor/tamanho"></td>';
     const q = qtd(v.id, lj), s = CT.itens.get(v.id), val = editavel ? ctValor(v.id) : "", sist = editavel && s && !CT.sujo.has(v.id) ? s.sistema : q;
     const cls = val === "" ? "" : Number(val) === sist ? " ctok" : " ctdif";
-    return `<td class="ctcel${cls}${v.ativo === false ? " ctdes" : ""}" title="${esc(v.cor)} · ${esc(v.tamanho)}${v.edicao ? " ★ " + esc(v.edicao) : ""}${v.ativo === false ? " (desativada)" : ""}"><small>sist. ${n(sist)}</small>`
+    const agora = editavel && s && !CT.sujo.has(v.id) && q !== s.sistema ? `<small class="ctagora">agora ${n(q)}</small>` : "";
+    return `<td class="ctcel${cls}${v.ativo === false ? " ctdes" : ""}" title="${esc(v.cor)} · ${esc(v.tamanho)}${v.edicao ? " ★ " + esc(v.edicao) : ""}${v.ativo === false ? " (desativada)" : ""}${s && editavel ? " · contado em " + esc(dataBR(ctDia(s.contado_em))) + " " + esc(ctHora(s.contado_em)) : ""}"><small>sist. ${n(sist)}</small>${agora}`
       + (editavel ? `<input data-ctv="${v.id}" inputmode="numeric" maxlength="6" value="${esc(val)}" ${CT.c.situacao !== "aberta" ? "disabled" : ""} aria-label="${esc(p.referencia)} ${esc(v.cor)} ${esc(v.tamanho)}">` : `<span class="ctbox"></span>`) + "</td>";
   };
   return `<div class="ctpeca"><div class="cthead"><b>${esc(p.referencia)}</b> ${esc(p.descricao)}${p.tecido ? ` <span class="mut">· ${esc(p.tecido)}</span>` : ""}
+      ${editavel ? (() => { const h = CT.hora.get(p.id); return `<label class="cthora">hora da contagem <input type="time" data-cth="${p.id}" value="${h ? esc(h.hora) : ""}" ${CT.c.situacao !== "aberta" ? "disabled" : ""}>${h && h.dia !== CT.dia ? ` <span class="mut">em ${dataBR(h.dia)}</span>` : ""}</label>`; })()
+        : '<span class="cthora">hora: ____:____</span>'}
       <span class="ctsoma">sistema: ${n(sis)}${algum ? ` · contado: ${n(cont)}` : editavel ? "" : " · contado: ▢"}</span></div>
     <table class="ctgrade"><thead><tr><th></th>${x.tams.map(t => `<th>${esc(t)}</th>`).join("")}</tr></thead><tbody>
     ${x.linhas.map(l => `<tr><th class="ctcor">${l.ed ? `<span class="ctesp">★ ${esc(l.ed)}</span> ` : ""}${esc(l.cor)}</th>${x.tams.map(t => cel(l.cel[t])).join("")}</tr>`).join("")}
-    </tbody></table></div>`;
+    </tbody></table>${editavel ? ctDepoisHtml(x) : ""}</div>`;
+}
+function ctDepoisHtml(x) {
+  const vs = new Map(x.vs.map(v => [v.id, v])), l = CT.depois.filter(m => vs.has(m.variante_id));
+  if (!l.length) return "";
+  return `<div class="ctdepois">Depois da contagem: ${l.map(m => { const v = vs.get(m.variante_id);
+    return `${esc(v.cor)} · ${esc(v.tamanho)}${v.edicao ? " ★" : ""}: ${CT_TIPO[m.tipo] || esc(m.tipo)} ${m.efeito > 0 ? "+" : "−"}${n(Math.abs(m.efeito))} em ${dataBR(ctDia(m.criado_em))} às ${ctHora(m.criado_em)}${m.observacao ? ` (${esc(m.observacao.slice(0, 60))})` : ""}`; }).join("; ")}</div>`;
 }
 const CT_CSS = `.ctpeca{border:1px solid var(--border,#ccc);border-radius:10px;padding:8px 10px;margin:8px 0;break-inside:avoid}
   .cthead{display:flex;gap:6px;flex-wrap:wrap;align-items:baseline;margin-bottom:4px}.ctsoma{margin-left:auto;font-size:12px;opacity:.8}
@@ -122,7 +149,10 @@ const CT_CSS = `.ctpeca{border:1px solid var(--border,#ccc);border-radius:10px;p
   .ctcel.ctok{background:var(--ok-bg,#e6f4ec)}.ctcel.ctdif{background:#fdf1d8}.ctcel.ctdes small::after{content:" · desat."}
   .ctnao{background:repeating-linear-gradient(45deg,transparent 0 5px,rgba(127,127,127,.18) 5px 7px)}
   .ctbox{display:block;width:44px;height:20px;margin:2px auto 0;border:1px solid #555;border-radius:3px;font-weight:700}
-  .ctcat{margin:14px 0 2px;font-size:15px}`;
+  .ctcat{margin:14px 0 2px;font-size:15px}
+  .cthora{display:inline-flex;gap:4px;align-items:center;font-size:12px;text-transform:none;letter-spacing:0;font-weight:400;margin-left:8px}
+  .cthora input{width:auto;padding:2px 4px;font-size:13px}.ctagora{color:#8a5a00;font-weight:600}
+  .ctdepois{font-size:12px;color:#8a5a00;margin-top:4px}`;
 
 function ctDesenhar() {
   const f = $("dlgf"), c = CT.c, lj = c.loja_id, aberta = c.situacao === "aberta";
@@ -140,8 +170,9 @@ function ctDesenhar() {
       <input id="ctbusca" value="${esc(CT.busca)}" placeholder="Buscar referência ou nome" style="flex:1;min-width:160px">
       <label class="chk" style="text-transform:none;letter-spacing:0;font-size:13px;font-weight:400"><input type="checkbox" id="ctfalta" ${CT.falta ? "checked" : ""}> Só o que falta contar</label>
       <label class="chk" style="text-transform:none;letter-spacing:0;font-size:13px;font-weight:400"><input type="checkbox" id="ctdif" ${CT.dif ? "checked" : ""}> Só com diferença</label>
+      ${aberta ? `<label class="cthora" style="margin-left:0">dia da folha <input type="date" id="ctdia" value="${esc(CT.dia)}" max="${esc(hoje())}"></label>` : ""}
       <button type="button" class="bt" id="ctimp">Imprimir folha</button></div>
-    <p class="mut" style="margin:6px 0 0">Em cada quadrado, "sist." é o número do sistema; digite quantas peças contou (0 se não achou nenhuma). Deixe em branco o que ainda não contou. Verde = igual ao sistema; amarelo = diferente.</p>
+    <p class="mut" style="margin:6px 0 0">Em cada peça, copie a <b>hora da contagem</b> anotada na folha (com o <b>dia da folha</b> no alto): o sistema compara com o estoque daquela hora, sem contar o que a loja vendeu ou recebeu depois. Sem hora = agora. Em cada quadrado digite quantas peças contou (0 se não achou nenhuma); deixe em branco o que ainda não contou. Verde = igual ao sistema na hora da contagem; amarelo = diferente; "agora N" = o estoque mudou depois da contagem.</p>
     <div id="ctlista">${cats.length ? cats.map(cg => `<h4 class="ctcat">${esc(cg.g)}</h4>${cg.itens.map(x => ctPecaHtml(x, lj, true)).join("")}`).join("") : '<p class="mut">Nenhuma peça com esse filtro.</p>'}</div>
     <div id="cterr"></div>
     <div class="acoes" style="position:sticky;bottom:-18px;background:var(--surface);padding:10px 0;margin-bottom:-18px;border-top:1px solid var(--border)">
@@ -156,6 +187,13 @@ function ctDesenhar() {
   $("ctfalta").onchange = e => { CT.falta = e.target.checked; refiltra(); };
   $("ctdif").onchange = e => { CT.dif = e.target.checked; refiltra(); };
   $("ctimp").onclick = () => ctImprimir(cats);
+  if ($("ctdia")) $("ctdia").onchange = e => { CT.dia = e.target.value || hoje(); };
+  f.querySelectorAll("[data-cth]").forEach(el => el.addEventListener("change", () => {
+    const pid = el.dataset.cth;
+    if (el.value) CT.hora.set(pid, { dia: CT.dia, hora: el.value, em: "" }); else CT.hora.delete(pid);
+    VARS.filter(v => v.produto_id === pid).forEach(v => { const val = ctValor(v.id); if (val !== "") CT.sujo.set(v.id, val); });   // regrava com a hora nova
+    marcarSujo();
+  }));
   const ins = [...f.querySelectorAll("[data-ctv]")];
   ins.forEach((el, i) => {
     el.addEventListener("input", () => {
@@ -194,12 +232,14 @@ function ctDesenhar() {
 
 async function ctSalvar(calado) {
   if (!CT.sujo.size) { if (!calado) $("cterr").innerHTML = '<div class="msg info">Nada novo para salvar.</div>'; return true; }
-  const itens = [...CT.sujo].map(([variante_id, contado]) => ({ variante_id, contado }));
+  const pv = new Map(VARS.map(v => [v.id, v.produto_id]));
+  const itens = [...CT.sujo].map(([variante_id, contado]) => { const h = CT.hora.get(pv.get(variante_id));
+    return { variante_id, contado, contado_em: h && h.hora ? `${h.dia}T${h.hora}:00-03:00` : "" }; });
   $("ctsalva").disabled = true;
   try {
     const r = checar(await sb.rpc("lin_contagem_salvar", { p_id: CT.id, p_itens: itens }));
     const its = await todas(() => sb.from("lin_contagem_itens").select("*").eq("contagem_id", CT.id));
-    CT.itens = new Map(its.map(i => [i.variante_id, i])); CT.sujo = new Map();
+    CT.itens = new Map(its.map(i => [i.variante_id, i])); CT.sujo = new Map(); ctHorasSalvas(); await ctCarregarDepois();
     const pos = $("dlg").scrollTop; ctDesenhar(); $("dlg").scrollTop = pos;
     $("cterr").innerHTML = `<div class="msg ok">Salvo: ${n(r.gravados)} gravado(s)${r.retirados ? `, ${n(r.retirados)} apagado(s)` : ""}. Ao todo ${n(r.total)} cores/tamanhos digitados nesta contagem.</div>`;
     return true;
@@ -218,7 +258,7 @@ function ctImprimir(cats) {
     .mut{color:#555}</style></head><body>
     <div class="top"><div><h1>Contagem de estoque — ${esc(ctLoja(lj))}</h1><div class="mut">Contagem nº ${c.id}${c.observacao ? " · " + esc(c.observacao) : ""} · folha impressa em ${esc(quando)}${CT.cat ? " · " + esc(CT.cat) : ""}</div></div><div style="text-align:right;font-weight:800;font-size:18px">LINUM</div></div>
     <div class="campos"><div>Contado por</div><div>Data e hora</div></div>
-    <div class="mut">Em cada quadrado: "sist." = peças no sistema quando a folha foi impressa; escreva quantas contou (0 se não achou). Quadrado riscado = esta cor/tamanho não existe. Depois digite em Produtos → Contagem de estoque.</div>
+    <div class="mut">Conte cada peça de uma vez e anote a <b>hora</b> ao lado do nome (o sistema compara com o estoque daquela hora, mesmo com a loja vendendo). Em cada quadrado: "sist." = peças no sistema quando a folha foi impressa; escreva quantas contou (0 se não achou). Quadrado riscado = esta cor/tamanho não existe. Depois digite em Produtos → Contagem de estoque.</div>
     <div class="cols">${cats.map(cg => `<h4 class="ctcat">${esc(cg.g)}</h4>${cg.itens.map(x => ctPecaHtml(x, lj, false)).join("")}`).join("")}</div>
     <table class="extra"><thead><tr><th colspan="4">Peças encontradas que não estão na folha</th></tr><tr><th>Referência</th><th>Nome</th><th>Cor / tamanho</th><th>Quantidade</th></tr></thead>
     <tbody>${"<tr><td></td><td></td><td></td><td></td></tr>".repeat(6)}</tbody></table>
