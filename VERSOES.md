@@ -78,6 +78,7 @@ Ao publicar mudança num app: linha nova no topo do app aqui (com a data) e em `
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| 3.21 | 15/12/2026 | Pedido do Marco: a Beatriz (Estoque) digita as vendas das vendedoras. `lin_venda_registrar` aceita vendedora ≠ quem registra também para o Estoque (`lin_controla_estoque()`; 7 dias continua), `lin_vendas_ler` inclui `criado_por` (quem digitou vê a venda), seletor Vendedora para `controla()`, comissão de outra pessoa escondida na boleta, KPI "Sua comissão" e "Suas vendas hoje" só da própria. Migração `20261215000500_linum_estoque_vende_por.sql`. |
 | 3.20 | 15/12/2026 | Pedidos do Marco ("nome do produto pode ficar em 2 linhas" e "o preço tem que estar visível"): `etqMini` com o preço em 28 pt no alto à direita, referência em 16 pt ao lado, e o nome na maior letra (até 30 pt) em que cabe inteiro em duas linhas, centralizado embaixo. |
 | 3.19 | 15/12/2026 | Pedidos do Marco: etiqueta da Niimbot D110 sem código de barras ("tomando muito espaço e o nome muito pequeno"): `etqMini` desenha só referência + valor e o nome em até duas linhas, letra de 30 pt diminuindo até caber. Olho para ver a senha (`site/senha-olho.js`, comum) no login do celular. |
 | 3.18 | 15/12/2026 | Decisão do Marco: "não quero custo por enquanto pois não estou recebendo pelos apps, não vamos usar o recurso de vídeo dos produtos". `VIDEOS_LIGADO = false` (videos.js) esconde o botão no Estoque e no celular; `PELA_NERVIA = false` na `linum-videos` (sem url assinada, GET = 410). Pastas cadastradas ficam guardadas. |

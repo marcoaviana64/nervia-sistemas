@@ -50,7 +50,7 @@ async function telaInicio() {
     leve(carregarClientes()),
     leve(sb.from("lin_ajustes").select("*").in("situacao", ["na_costureira", "pronto"]).order("prazo")),
     leve(sb.from("lin_condicionais").select("*").eq("situacao", "aberta").lte("prazo", sem).order("prazo")),
-    leve(sb.from("lin_vendas").select("id, loja_id, valor_total, credito_usado, vendedora_nome").eq("data", h).is("cancelada_em", null)),
+    leve(sb.from("lin_vendas").select("id, loja_id, valor_total, credito_usado, vendedora_id, vendedora_nome").eq("data", h).is("cancelada_em", null)),
     leve(sb.rpc("lin_vendas_sem_cliente", { p_dias: 30 })),
     leve(sb.from("lin_vendas").select("id, data, loja_id, vendedora_nome, valor_total, credito_usado, pagamentos, cancelada_em").gte("data", somaDias(h, -29)).is("cancelada_em", null)),
     controla() ? leve(sb.from("lin_beneficiamentos").select("id, servico, beneficiador, previsto, loja_id").eq("situacao", "no_beneficiamento").lt("previsto", h)) : null,
@@ -71,7 +71,7 @@ async function telaInicio() {
   const quando = i => i === 0 ? '<span class="tag fora">hoje</span>' : i === 1 ? '<span class="tag possivel">amanhã</span>' : "";
 
   // vendas de hoje (cada um vê as próprias; a Dona, todas)
-  const vh = vendasHoje || [];
+  const vh = (vendasHoje || []).filter(v => dono() || v.vendedora_id === EU);   // 3.21: o Estoque também vê as que digitou para outra pessoa
   const porLoja = LOJAS.map(l => ({ l, vs: vh.filter(v => v.loja_id === l.id) })).filter(x => x.vs.length);
   const qVendas = quadro("invendas", dono() ? "Vendas de hoje" : "Suas vendas hoje", null,
     `<div class="inbig">${n(vh.length)} <small>venda(s)</small> · ${brl(vh.reduce((s, v) => s + Number(v.valor_total) - Number(v.credito_usado || 0), 0))}</div>

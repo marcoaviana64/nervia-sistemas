@@ -188,6 +188,12 @@ const add = async (pg, busca, k = 0) => { await pg.fill('#nvpq', busca); await p
     const e = await pagina(ctx, 'estoque');
     await vendas(e.pg);
     ok(await e.pg.locator('#vprevendas').count() === 1 && await e.pg.locator('[data-pvcont]').count() === 0, 'Estoque vê a pendência, sem continuar a de outra pessoa');
+    // 3.21: o Estoque digita vendas das vendedoras e escolhe quem vendeu
+    await e.pg.click('#vnova'); await e.pg.waitForSelector('#dlg[open] #nvvend');
+    ok(await e.pg.evaluate(() => document.getElementById('nvvend').tagName === 'SELECT' && [...document.querySelectorAll('#nvvend option')].some(o => o.value === 'u-outra')), 'Estoque escolhe a vendedora na nova venda (3.21)');
+    await e.pg.selectOption('#nvvend', 'u-outra');
+    ok(await e.pg.inputValue('#nvvend') === 'u-outra', 'Estoque: vendedora escolhida fica marcada');
+    await e.pg.evaluate(() => document.getElementById('dlg').close());
     ok(e.erros.length === 0, 'sem erro de JavaScript (Estoque) ' + e.erros.join(' | '));
 
     const cel = await b.newContext({ viewport: { width: 390, height: 844 } });

@@ -2699,9 +2699,11 @@ select pg_temp.ok((select quantidade = 4 from lin_estoque where variante_id = '2
   'linum 2.46: venda recusada não muda nada (estoque e malinha como estavam)');
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
-select pg_temp.erro2($$select lin_venda_registrar(jsonb_build_object('loja_id', (select v from lin_ids where k = 'gav'), 'vendedora_id', '00000000-0000-0000-0000-00000000000c',
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.erro2($$select lin_venda_registrar(jsonb_build_object('loja_id', (select v from lin_ids where k = 'gav'), 'vendedora_id', '00000000-0000-0000-0000-00000000000b',
   'itens', jsonb_build_array(jsonb_build_object('variante_id', '20000000-0000-0000-0000-000000000001', 'quantidade', 1, 'valor_unitario', 100)),
-  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', 100))))$$, 'próprias vendas', 'linum 2.46: fora da malinha, continua só a própria venda');
+  'pagamentos', jsonb_build_array(jsonb_build_object('forma', 'pix', 'valor', 100))))$$, 'próprias vendas', 'linum 2.46: fora da malinha, a vendedora continua só com a própria venda (3.21: o Estoque pode digitar por outra)');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
 insert into lin_cd values ('v1', lin_condicional_venda((select v from lin_cd where k = 'm1'),
   (select jsonb_agg(jsonb_build_object('item_id', id, 'quantidade', 2)) from lin_cond_itens where condicional_id = (select v from lin_cd where k = 'm1')),
   jsonb_build_object('data', (now() at time zone 'America/Sao_Paulo')::date, 'itens', jsonb_build_array(jsonb_build_object('variante_id', '20000000-0000-0000-0000-000000000001', 'quantidade', 2, 'valor_unitario', 400)),
@@ -5648,6 +5650,23 @@ select pg_temp.erro2(format($$select lin_contagem_ajuste_previa(%s, '%s')$$, (se
 select pg_temp.como('00000000-0000-0000-0000-00000000000d');
 select lin_contagem_encerrar((select v from cnt_x where k = 'c2')::bigint, 'cancelar', 'teste da 3.12');
 select pg_temp.erro2(format($$select lin_contagem_ajustar(%s, '%s', '{}')$$, (select v from cnt_x where k = 'c2'), (select v from cnt_x where k = 'p')), 'já foi encerrada', 'linum 3.12: contagem encerrada não atualiza');
+-- linum 3.21: o Estoque registra a venda em nome de outra vendedora (apoio na digitação)
+reset role;
+update lin_produtos set preco_venda = 100 where referencia = 'CO9001';
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2(format($$select lin_venda_registrar('{"loja_id": "%s", "vendedora_id": "00000000-0000-0000-0000-00000000000d",
+  "itens": [{"variante_id": "%s", "quantidade": 1}], "pagamentos": [{"forma": "dinheiro", "valor": 100}]}')$$,
+  (select v from nfc_x where k = 'ipa'), (select v from cnt_x where k = 'v')), 'só registra as próprias vendas', 'linum 3.21: vendedora continua sem registrar em nome de outra');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+create temp table est_vd as select lin_venda_registrar(format('{"loja_id": "%s", "vendedora_id": "00000000-0000-0000-0000-00000000000c",
+  "itens": [{"variante_id": "%s", "quantidade": 1}], "pagamentos": [{"forma": "dinheiro", "valor": 100}]}',
+  (select v from nfc_x where k = 'ipa'), (select v from cnt_x where k = 'v'))::jsonb) id;
+select pg_temp.ok((select vendedora_id = '00000000-0000-0000-0000-00000000000c' and criado_por = '00000000-0000-0000-0000-00000000000d'
+    from lin_vendas where id = (select id from est_vd)), 'linum 3.21: Estoque registra a venda em nome da vendedora (quem digitou fica guardado)');
+select pg_temp.ok((select count(*) = 1 from lin_venda_itens where venda_id = (select id from est_vd)), 'linum 3.21: quem digitou vê a venda e as peças');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok(exists (select 1 from lin_vendas where id = (select id from est_vd)), 'linum 3.21: a vendedora vê a venda feita em nome dela');
 reset role;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'
