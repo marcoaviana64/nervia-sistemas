@@ -148,7 +148,7 @@ const linhas = pg => pg.$$eval('#etqlista table tr', trs => trs.slice(1).map(tr 
     await pg.reload(); await pg.waitForSelector('#app:not(.oculto)'); await pg.click('#abaEtiquetas');
     ok((await linhas(pg)).length === 5, 'a lista continua depois de recarregar a página');
 
-    // Niimbot D110: prévia da 1ª etiqueta (240 × 96 pontos, só preto e branco) com o código de barras legível
+    // Niimbot D110: prévia da 1ª etiqueta (240 × 96 pontos, só preto e branco) sem código de barras
     await pg.waitForFunction(() => window.niimbluelib);
     const prev = await pg.evaluate(() => { const cv = document.getElementById('etqniim_cv'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
       let cinza = 0; for (let i = 0; i < d.length; i += 4) if (d[i] !== 0 && d[i] !== 255) cinza++;
@@ -162,7 +162,10 @@ im = Image.open(io.BytesIO(base64.b64decode(sys.argv[1].split(',')[1]))).convert
 im = ImageOps.expand(im, border=40, fill=255).resize(((240 + 80) * 4, (96 + 80) * 4), Image.NEAREST)
 d = pyzbar.decode(im, symbols=[pyzbar.ZBarSymbol.CODE128])
 print(d[0].data.decode() if d else '')`, png]).toString().trim();
-    ok(lerMini(prev.png) === '20260000101', 'Niimbot: o código de barras da etiqueta pequena é lido');
+    ok(lerMini(prev.png) === '', 'Niimbot: a etiqueta pequena sai sem código de barras (nome maior)');
+    const altNome = await pg.evaluate(() => { const cv = document.getElementById('etqniim_cv'), d = cv.getContext('2d').getImageData(0, 0, 240, 96).data;
+      let a = 96, b = 0; for (let y = 28; y < 96; y++) for (let x = 0; x < 240; x++) if (d[(y * 240 + x) * 4] === 0) { a = Math.min(a, y); b = Math.max(b, y); } return b - a; });
+    ok(altNome >= 18, 'Niimbot: o nome da peça ocupa a parte de baixo em letra grande (' + altNome + ' pontos)');
     const st0 = await pg.locator('#etqniim').innerText();
     ok(st0.includes('Imprimir na Niimbot (15)') && !st0.includes('não fala com impressora'), 'Niimbot: botão com o total da lista');
     await pg.selectOption('#etqniim_dens', '3');
@@ -179,7 +182,7 @@ print(d[0].data.decode() if d else '')`, png]).toString().trim();
     // etiqueta sem código de barras: nome em duas linhas, sem barras
     const semCod = await pg.evaluate(() => { const it = ETQ_LISTA.find(i => !i.codigo); const cv = document.createElement('canvas'); cv.width = 240; cv.height = 96;
       etqMini(cv, it); return cv.toDataURL(); });
-    ok(lerMini(semCod) === '', 'Niimbot: etiqueta sem código sai sem barras');
+    ok(lerMini(semCod) === '', 'Niimbot: etiqueta sem código também sai sem barras');
     if (SAIDA) { await pg.locator('#etqniim').screenshot({ path: path.join(SAIDA, 'etq_niimbot.png') });
       fs.writeFileSync(path.join(SAIDA, 'etq_niimbot_mini.png'), Buffer.from(prev.png.split(',')[1], 'base64'));
       fs.writeFileSync(path.join(SAIDA, 'etq_niimbot_semcod.png'), Buffer.from(semCod.split(',')[1], 'base64')); }
