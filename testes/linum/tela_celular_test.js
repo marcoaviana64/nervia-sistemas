@@ -72,6 +72,7 @@ let falhas = 0, oks = 0;
 function ok(cond, nome) { if (cond) { oks++; console.log('ok  ' + nome); } else { falhas++; console.log('FALHOU  ' + nome); } }
 async function pagina(ctx, papel, logado = true) {
   const pg = await ctx.newPage(); const erros = [];
+  await pg.addInitScript(() => { window.LINUM_VIDEOS_LIGADO = true; });   // 3.18: vídeos desligados no app; o teste liga
   pg.on('pageerror', e => erros.push(String(e.stack || e).slice(0, 300)));
   await pg.route('**/supabase-js@*/**', r => r.fulfill({ body: FALSO.replace('__PAPEL__', papel).replace('__LOGADO__', String(logado)), contentType: 'text/javascript' }));
   await pg.goto(`http://127.0.0.1:${PORTA}/apps/linum/celular/`);

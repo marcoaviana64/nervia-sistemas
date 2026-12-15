@@ -12,6 +12,8 @@ import { arquivosParaMostrar, assinarVideo, conferirVideo, repassarVideo } from 
 
 const sb = admin();
 const VALIDADE_S = 6 * 3600;
+// 3.18: vídeo pela Nervia DESLIGADO (decisão do Marco: sem custo por enquanto). Sem url na lista e GET recusado.
+const PELA_NERVIA = false;
 const base = () => (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/+$/, "") + "/functions/v1/linum-videos";
 
 servir(async (req, quem) => {
@@ -28,11 +30,12 @@ servir(async (req, quem) => {
   const itens = await listarPasta(p.pasta_id, p.chave ?? "", chaveApi);
   const exp = Math.floor(Date.now() / 1000) + VALIDADE_S, segredo = chaveSecreta();
   const arquivos = await Promise.all(arquivosParaMostrar(itens).map(async (a) =>
-    a.tipo === "video" ? { ...a, url: `${base()}?${await assinarVideo(a.id, a.chave, exp, segredo)}` } : a));
+    PELA_NERVIA && a.tipo === "video" ? { ...a, url: `${base()}?${await assinarVideo(a.id, a.chave, exp, segredo)}` } : a));
   return json({ ok: true, produto: p.descricao, arquivos });
 }, {
   permiteCliente: true,
   get: async (req) => {
+    if (!PELA_NERVIA) return new Response("Vídeos desligados.", { status: 410 });
     const ok = await conferirVideo(new URL(req.url).searchParams, chaveSecreta());
     if (!ok) return new Response("Endereço do vídeo inválido ou vencido. Abra a ficha de novo.", { status: 403 });
     return await repassarVideo(ok.id, ok.chave, req.headers.get("range"), Deno.env.get("GOOGLE_DRIVE_CHAVE") ?? "");

@@ -84,8 +84,10 @@ function servidor() {
 let falhas = 0, oks = 0;
 function ok(cond, nome) { if (cond) { oks++; console.log('ok  ' + nome); } else { falhas++; console.log('FALHOU  ' + nome); } }
 
-async function pagina(ctx, papel, valores, preset) {
+async function pagina(ctx, papel, valores, preset, desligado) {
   const pg = await ctx.newPage(); const erros = [];
+  // 3.18: vídeos desligados no app; o teste liga para conferir a ficha (e confere uma vez desligado)
+  if (!desligado) await pg.addInitScript(() => { window.LINUM_VIDEOS_LIGADO = true; });
   pg.on('pageerror', e => erros.push(String(e.stack || e).slice(0, 300)));
   const corpo = FALSO.replace('__PAPEL__', papel).replace('__ARQ__', JSON.stringify(preset === undefined ? ARQ : preset));
   await pg.route('**/supabase-js@*/**', r => r.fulfill({ body: corpo, contentType: 'text/javascript' }));
@@ -108,6 +110,8 @@ const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filte
   const b = await chromium.launch();
   try {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
+    { const d = await pagina(ctx, 'vendedora', false, undefined, true); await d.pg.waitForTimeout(300);
+      ok(await d.pg.locator('[data-vid]').count() === 0, 'desligado (3.18): sem o botão Mostrar à cliente'); await d.pg.close(); }
     await midias(ctx, true);
     const { pg, erros } = await pagina(ctx, 'vendedora', false);
     ok(await pg.locator('[data-vid]').count() === 1 && await pg.locator('[data-vid="p1"]').count() === 1, 'botão "Mostrar à cliente" só no produto com pasta de vídeos');

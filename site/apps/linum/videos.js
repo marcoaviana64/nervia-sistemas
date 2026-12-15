@@ -5,6 +5,10 @@
 // Feita para celular e computador da loja (e tablet depois): vídeo grande, lista ao lado (ou embaixo, no celular).
 // Usa as globais do index.html (sb, $, esc, brl, PRODUTOS, LOJAS, qtd, semAc, ordemTam, msg).
 
+// 3.18 (decisão do Marco em 15/12/2026: "não quero custo por enquanto, não estou recebendo pelos apps"): o
+// "Mostrar à cliente" fica DESLIGADO (o vídeo pela Nervia da 3.17 gasta a cota de saída das funções). As pastas
+// continuam cadastradas; para religar, true aqui (e a função volta a mandar a url em linum-videos/index.ts).
+const VIDEOS_LIGADO = !!window.LINUM_VIDEOS_LIGADO;   // só os testes ligam (addInitScript)
 let VIDEOS = {};   // produto → link da pasta (lin_videos_produtos)
 async function carregarVideos() {
   const r = await sb.rpc("lin_videos_produtos");

@@ -331,7 +331,7 @@ function telaPeca(pid) {
     <div class="card"><h2>${esc(p.referencia)} ${esc(p.descricao)}</h2>
       <div class="mut">${[p.categoria, p.tecido].filter(Boolean).map(esc).join(" · ")}</div>
       <div style="font-size:20px;font-weight:700;margin-top:4px">${p.preco_venda != null ? brl(p.preco_venda) : "sem preço de venda"}</div>
-      ${VIDEOS[p.id] ? '<button type="button" class="bt ac" id="pvid">▶ Mostrar à cliente (vídeos e fotos)</button>' : ""}</div>
+      ${VIDEOS_LIGADO && VIDEOS[p.id] ? '<button type="button" class="bt ac" id="pvid">▶ Mostrar à cliente (vídeos e fotos)</button>' : ""}</div>
     ${html || '<div class="dica">Esta peça ainda não tem cores e tamanhos cadastrados.</div>'}
     <div class="mut" style="font-size:12px;margin:4px">Verde = tem na loja · vermelho = zerado · azul tracejado = peça fora (malinha, reserva ou beneficiamento).</div>`;
   $("pvolta").onclick = () => history.length > 1 ? history.back() : ir("#buscar");
