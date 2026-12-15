@@ -8,6 +8,18 @@
 const path = require('path'), fs = require('fs'), http = require('http');
 const { chromium } = require('playwright');
 const RAIZ = path.resolve(__dirname, '..', '..');
+// 3.16: vídeo e foto de verdade (gerados aqui) para o <video> sem controles e a miniatura do Drive
+const { execSync } = require('child_process'), os = require('os');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'linvid-'));
+execSync(`ffmpeg -loglevel error -f lavfi -i testsrc=size=320x240:rate=10 -t 3 -c:v libvpx -b:v 200k ${TMP}/v.webm`);
+execSync(`ffmpeg -loglevel error -f lavfi -i testsrc=size=320x240 -frames:v 1 ${TMP}/f.png`);
+const VID = fs.readFileSync(path.join(TMP, 'v.webm')), FOTO = fs.readFileSync(path.join(TMP, 'f.png'));
+async function midias(ctx, falhaF2) {
+  await ctx.route('https://drive.google.com/file/**', r => r.fulfill({ body: '<html><body>player</body></html>', contentType: 'text/html' }));
+  await ctx.route('https://drive.google.com/thumbnail**', r => r.fulfill({ body: FOTO, contentType: 'image/png' }));
+  await ctx.route('https://drive.usercontent.google.com/**', r => falhaF2 && r.request().url().includes('id=f2')
+    ? r.fulfill({ status: 403, body: 'recusado', contentType: 'text/plain' }) : r.fulfill({ body: VID, contentType: 'video/webm' }));
+}
 const SAIDA = process.argv[2] || null;
 const PORTA = 8837;
 
@@ -94,22 +106,28 @@ const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filte
   const b = await chromium.launch();
   try {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
-    await ctx.route('https://drive.google.com/**', r => r.fulfill({ body: '<html><body>player</body></html>', contentType: 'text/html' }));
+    await midias(ctx, true);
     const { pg, erros } = await pagina(ctx, 'vendedora', false);
     ok(await pg.locator('[data-vid]').count() === 1 && await pg.locator('[data-vid="p1"]').count() === 1, 'botão "Mostrar à cliente" só no produto com pasta de vídeos');
-    await pg.click('[data-vid="p1"]'); await pg.waitForSelector('#dlg[open].vitrine iframe');
-    const src1 = await pg.getAttribute('#dlgf iframe', 'src');
-    ok(src1 === 'https://drive.google.com/file/d/f1/preview', 'abre o primeiro vídeo no player do Google Drive');
+    await pg.click('[data-vid="p1"]'); await pg.waitForSelector('#dlg[open].vitrine .vlista button');
+    ok(await pg.locator('#dlgf .vplayer video, #dlgf .vplayer iframe').count() === 0 && /Toque num vídeo da lista/.test(await pg.innerText('#dlgf .vplayer')), 'abre sem tocar nada: pede para tocar num vídeo da lista');
     const fn = await pg.evaluate(() => window.__S.fn[0]);
     ok(fn && fn[0] === 'linum-videos' && fn[1].produto === 'p1', 'pede a lista à função linum-videos com o produto');
     const txt = await pg.locator('#dlgf').innerText();
     ok(txt.includes('Vestido Mar') && txt.includes('489,00') && txt.includes('01 natural') && txt.includes('capa'), 'ficha com nome, preço e a lista de vídeos e fotos');
     ok(!/un\./.test(txt) && !/custo/i.test(txt) && !/Gávea|Ipanema/.test(txt), 'nada interno na ficha: sem quantidades, custo nem loja');
     ok(await pg.locator('#dlgf .vtam').allInnerTexts().then(t => t.join(',')) === 'P,M', 'tamanhos com peça na loja (sem dizer quantas)');
+    await pg.click('#dlgf [data-vd="0"]'); await pg.waitForTimeout(1200);
+    const v1 = await pg.evaluate(() => { const v = document.querySelector('#dlgf .vplayer video'); return v && { src: v.src, controls: v.controls, tocando: !v.paused && v.currentTime > 0 }; });
+    ok(v1 && v1.src === 'https://drive.usercontent.google.com/download?id=f1&export=download&confirm=t' && !v1.controls && v1.tocando, 'tocar na lista: o vídeo roda sem barra nem botões por cima ' + JSON.stringify(v1));
+    await pg.click('#dlgf .vplayer video'); await pg.waitForTimeout(150);
+    ok(await pg.evaluate(() => document.querySelector('#dlgf .vplayer video').paused), 'tocar no vídeo pausa');
     await pg.click('#dlgf [data-vcor="Azul"]'); await pg.waitForTimeout(150);
-    ok((await pg.locator('#dlgf .vlista button').first().innerText()).includes('02 azul') && (await pg.getAttribute('#dlgf iframe', 'src')).includes('/f2/'), 'escolher a cor traz o vídeo dela primeiro');
-    await pg.click('#dlgf [data-vd="2"]'); await pg.waitForTimeout(150);
-    ok((await pg.getAttribute('#dlgf iframe', 'src')) === 'https://drive.google.com/file/d/f3/preview?resourcekey=rk', 'tocar na foto mostra a foto (com a chave da pasta antiga)');
+    ok((await pg.locator('#dlgf .vlista button').first().innerText()).includes('02 azul'), 'escolher a cor traz o vídeo dela primeiro');
+    await pg.click('#dlgf [data-vd="0"]'); await pg.waitForTimeout(800);
+    ok((await pg.getAttribute('#dlgf .vplayer iframe', 'src')) === 'https://drive.google.com/file/d/f2/preview', 'vídeo que não abre direto volta para o player do Drive');
+    await pg.click('#dlgf [data-vd="2"]'); await pg.waitForTimeout(500);
+    ok((await pg.getAttribute('#dlgf .vplayer img', 'src')) === 'https://drive.google.com/thumbnail?id=f3&sz=w2000&resourcekey=rk' && await pg.evaluate(() => document.querySelector('#dlgf .vplayer img').naturalWidth > 0), 'tocar na foto mostra só a foto (com a chave da pasta antiga)');
     await print(pg, 'videos_ficha');
     await pg.click('#vdx'); await pg.waitForTimeout(150);
     ok(!(await pg.locator('#dlg').evaluate(d => d.open)) && !(await pg.locator('#dlg').evaluate(d => d.classList.contains('vitrine'))), 'Fechar fecha a ficha');
@@ -141,9 +159,9 @@ const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filte
 
     // celular
     const cel = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-    await cel.route('https://drive.google.com/**', r => r.fulfill({ body: '<html><body>player</body></html>', contentType: 'text/html' }));
+    await midias(cel, false);
     const m = await pagina(cel, 'vendedora', false);
-    await m.pg.click('[data-vid="p1"]'); await m.pg.waitForSelector('#dlg[open].vitrine iframe');
+    await m.pg.click('[data-vid="p1"]'); await m.pg.waitForSelector('#dlg[open].vitrine .vlista button'); await m.pg.click('#dlgf [data-vd="0"]'); await m.pg.waitForSelector('#dlgf .vplayer video');
     ok(await m.pg.evaluate(() => document.getElementById('dlg').scrollWidth <= document.getElementById('dlg').clientWidth + 1), 'celular: ficha sem rolagem lateral');
     await print(m.pg, 'videos_celular');
     ok(m.erros.length === 0, 'sem erro de JavaScript (celular) ' + m.erros.join(' | '));
