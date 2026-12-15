@@ -30,6 +30,7 @@
 <script src="perfil.js"></script>
 <script src="conferencia.js"></script>
 <script src="nfecompra.js"></script>
+<script src="contagem.js"></script>
 <style>
 /* Sistema Linum (app "linum", tabelas lin_): o sistema da LINUM Roupas de Linho trazido do Lovable para a Plataforma.
    Produtos, estoque das lojas, vendas (boleta) e clientes. Dono: tudo; Estoque: cadastra e movimenta sem custo;
@@ -780,7 +781,7 @@ async function telaProdutos() {
   const unicos = l => [...new Set(l.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b), "pt-BR"));
   const opc = (l, sel, rot) => `<option value="">${rot}</option>` + l.map(x => `<option value="${esc(x)}" ${x === sel ? "selected" : ""}>${esc(x)}</option>`).join("");
   $("tela").innerHTML = `
-    <div class="cabtela"><h2>Produtos <span class="mut" id="ptotal"></span></h2><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" id="pnfc" type="button" title="Dar entrada nas peças de uma nota de compra (colares, bolsas, peças compradas prontas)">Importar NF-e de compra</button><button class="bt" id="pconf" type="button" title="Folha para a Dona conferir referência, nome e preço das peças">Imprimir conferência de preços</button>${CLASSIF ? '<button class="bt" id="pclass" type="button">Classificações tributárias</button>' : ""}<button class="bt pri" id="pnovo">+ Novo produto</button></span></div>
+    <div class="cabtela"><h2>Produtos <span class="mut" id="ptotal"></span></h2><span style="display:flex;gap:8px;flex-wrap:wrap"><button class="bt" id="pcont" type="button" title="Folha da loja para contar as peças e tela para digitar a contagem (em etapas)">Contagem de estoque</button><button class="bt" id="pnfc" type="button" title="Dar entrada nas peças de uma nota de compra (colares, bolsas, peças compradas prontas)">Importar NF-e de compra</button><button class="bt" id="pconf" type="button" title="Folha para a Dona conferir referência, nome e preço das peças">Imprimir conferência de preços</button>${CLASSIF ? '<button class="bt" id="pclass" type="button">Classificações tributárias</button>' : ""}<button class="bt pri" id="pnovo">+ Novo produto</button></span></div>
     <div class="filtros">
       <input id="pq" type="search" placeholder="Buscar por nome, referência ou código de barras" value="${esc(FP.q)}">
       <select id="pcat" aria-label="Categoria">${opc(unicos(PRODS.map(p => p.categoria)), FP.cat, "Categoria")}</select>
@@ -794,6 +795,7 @@ async function telaProdutos() {
   $("pnovo").onclick = () => editarProduto(null);
   $("pconf").onclick = () => imprimirConferencia();
   $("pnfc").onclick = () => importarNfeCompra();
+  $("pcont").onclick = () => abrirContagem();
   if ($("pclass")) $("pclass").onclick = verClassificacoes;
   $("pprov").onclick = () => { FP.prov = !FP.prov; $("pprov").classList.toggle("on", FP.prov); listaProdutos(); };
   if ($("psemcl")) $("psemcl").onclick = () => { FP.semcl = !FP.semcl; $("psemcl").classList.toggle("on", FP.semcl); listaProdutos(); };

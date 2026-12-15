@@ -129,6 +129,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.10", "Produtos: contagem de estoque — folha da loja para imprimir, com cada peça em grade de cor e tamanho (peças especiais também) e o número do sistema, e tela no mesmo formato para digitar o que foi contado. Grava só o que for digitado e pode ser feita aos poucos: digite uma parte, salve e continue outro dia. Mostra o que ficou igual e o que ficou diferente do sistema; o estoque não muda."],
     ["3.9", "Produtos: importar NF-e de compra — escolha a nota que a Linum recebeu (ou envie o XML), diga se cada item é peça nova ou peça que já existe e as peças entram no estoque da loja com o custo da nota; a peça nova ganha a ficha de custo e fica sem preço de venda até a Dona definir. A mesma nota não entra duas vezes."],
     ["3.8", "Produtos: folha de conferência de produtos e preços para imprimir (referência, nome, preço e peças por cor e por tamanho, com espaço para a correção); malinha e reserva com filtro de tamanho na busca das peças."],
     ["3.7", "Etiquetas: impressão direto na impressora pequena Niimbot D110 (etiqueta de 30 × 15 mm) pelo Bluetooth, com referência, valor, nome e código de barras; funciona no Chrome do celular Android ou do computador."],

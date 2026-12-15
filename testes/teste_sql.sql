@@ -5545,4 +5545,45 @@ select pg_temp.como('00000000-0000-0000-0000-00000000000d');
 select pg_temp.ok((select e -> 'importadas' -> 0 ->> 'valor' is null and (e -> 'importadas' -> 0 -> 'itens')::text !~ '"custo"' from (select lin_nfe_compras_ler() e) x), 'linum 3.9: Estoque vê sem valores');
 reset role;
 reset request.jwt.claim.sub;
+-- ---------------------------------------------------------------- Linum 3.10: contagem de estoque
+reset role;
+reset request.jwt.claim.sub;
+create temp table cnt_x (k text primary key, v text);
+grant all on cnt_x to authenticated;
+insert into cnt_x select 'v', v.id::text from lin_variantes v join lin_produtos p on p.id = v.produto_id where p.referencia = 'CO9001';
+insert into cnt_x select 'v2', v.id::text from lin_variantes v join lin_produtos p on p.id = v.produto_id where p.descricao = 'Brinco teste' limit 1;
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2(format($$select lin_contagem_abrir(%L)$$, (select v from nfc_x where k = 'ipa')), 'Somente o Dono ou o Estoque', 'linum 3.10: vendedora não faz contagem');
+select pg_temp.ok((select count(*) = 0 from lin_contagens), 'linum 3.10: vendedora não lê as contagens');
+select pg_temp.como('00000000-0000-0000-0000-00000000000d');
+insert into cnt_x values ('c', lin_contagem_abrir((select v from nfc_x where k = 'ipa')::uuid, 'contagem de dezembro')::text);
+select pg_temp.erro2(format($$select lin_contagem_abrir(%L)$$, (select v from nfc_x where k = 'ipa')), 'continue nela', 'linum 3.10: uma contagem aberta por loja');
+select pg_temp.ok((select (r ->> 'gravados')::int = 1 and (r ->> 'total')::int = 1 from (select lin_contagem_salvar((select v from cnt_x where k = 'c')::bigint,
+  jsonb_build_array(jsonb_build_object('variante_id', (select v from cnt_x where k = 'v'), 'contado', '2'))) r) x), 'linum 3.10: grava só o que foi digitado');
+select pg_temp.ok((select contado = 2 and sistema = 3 and por_nome <> '' from lin_contagem_itens where variante_id = (select v from cnt_x where k = 'v')::uuid),
+  'linum 3.10: guarda o número do sistema no momento da digitação');
+-- dia seguinte: digita outra peça; a primeira continua
+select pg_temp.ok((select (r ->> 'total')::int = 2 from (select lin_contagem_salvar((select v from cnt_x where k = 'c')::bigint,
+  jsonb_build_array(jsonb_build_object('variante_id', (select v from cnt_x where k = 'v2'), 'contado', 0))) r) x), 'linum 3.10: continua em etapas (zero também conta)');
+select pg_temp.ok((select (r ->> 'gravados')::int = 0 from (select lin_contagem_salvar((select v from cnt_x where k = 'c')::bigint,
+  jsonb_build_array(jsonb_build_object('variante_id', (select v from cnt_x where k = 'v'), 'contado', '2'))) r) x), 'linum 3.10: mesmo número não regrava');
+select pg_temp.ok((select (r ->> 'retirados')::int = 1 and (r ->> 'total')::int = 1 from (select lin_contagem_salvar((select v from cnt_x where k = 'c')::bigint,
+  jsonb_build_array(jsonb_build_object('variante_id', (select v from cnt_x where k = 'v2'), 'contado', ''))) r) x), 'linum 3.10: apagar o número tira o digitado');
+select pg_temp.erro2(format($$select lin_contagem_salvar(%s, '[{"variante_id":"%s","contado":"-1"}]')$$, (select v from cnt_x where k = 'c'), (select v from cnt_x where k = 'v')), 'inválida', 'linum 3.10: quantidade inválida recusada');
+reset role;
+select pg_temp.ok((select quantidade = 3 from lin_estoque where variante_id = (select v from cnt_x where k = 'v')::uuid and loja_id = (select v from nfc_x where k = 'ipa')::uuid),
+  'linum 3.10: contagem não mexe no estoque');
+set role authenticated;
+select pg_temp.erro2($$insert into lin_contagem_itens (contagem_id, variante_id, contado) values (1, gen_random_uuid(), 1)$$, 'permission denied', 'linum 3.10: a tela não grava direto');
+select pg_temp.erro2(format($$select lin_contagem_encerrar(%s, 'cancelar', '')$$, (select v from cnt_x where k = 'c')), 'motivo', 'linum 3.10: cancelar exige o motivo');
+select lin_contagem_encerrar((select v from cnt_x where k = 'c')::bigint, 'concluir');
+select pg_temp.erro2(format($$select lin_contagem_salvar(%s, '[{"variante_id":"%s","contado":"5"}]')$$, (select v from cnt_x where k = 'c'), (select v from cnt_x where k = 'v')), 'já foi encerrada', 'linum 3.10: contagem concluída não muda');
+select pg_temp.ok(lin_contagem_abrir((select v from nfc_x where k = 'ipa')::uuid) > 0, 'linum 3.10: concluída, a loja pode abrir outra');
+reset role;
+select pg_temp.erro2($$delete from lin_contagens$$, 'não se apaga', 'linum 3.10: contagem não se apaga');
+select pg_temp.ok((select count(*) filter (where acao = 'linum_contagem_aberta') = 2 and count(*) filter (where acao = 'linum_contagem_digitada') = 3
+    and count(*) filter (where acao = 'linum_contagem_concluida' and (detalhes ->> 'com_diferenca')::int = 1) = 1 from auditoria where acao like 'linum_contagem_%'),
+  'linum 3.10: abrir, digitar e concluir vão para a auditoria');
+reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'
