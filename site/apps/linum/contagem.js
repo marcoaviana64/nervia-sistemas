@@ -151,7 +151,11 @@ function ctPecaHtml(x, lj, editavel) {
         return (aj ? `<span class="tag ctajok" title="O estoque desta peça foi atualizado pela contagem">estoque atualizado em ${dataBR(ctDia(aj))} às ${ctHora(aj)}</span>` : "")
           + (CT.c.situacao === "aberta" && algum ? `<button type="button" class="bt ctajbt" data-ctaj="${p.id}">Salvar e atualizar o estoque desta peça</button>` : ""); })() : ""}</div>
     <table class="ctgrade"><thead><tr><th></th>${x.tams.map(t => `<th>${esc(t)}</th>`).join("")}</tr></thead><tbody>
-    ${x.linhas.map(l => `<tr><th class="ctcor">${l.ed ? `<span class="ctesp">★ ${esc(l.ed)}</span> ` : ""}${esc(l.cor)}</th>${x.tams.map(t => cel(l.cel[t])).join("")}</tr>`).join("")}
+    ${(() => { const lin = l => `<tr><th class="ctcor">${esc(l.cor)}</th>${x.tams.map(t => cel(l.cel[t])).join("")}</tr>`;
+      // 3.15: peça especial = uma linha só com "★ edição" e embaixo as cores dela nas colunas dos tamanhos
+      const eds = [...new Set(x.linhas.filter(l => l.ed).map(l => l.ed))];
+      return x.linhas.filter(l => !l.ed).map(lin).join("")
+        + eds.map(ed => `<tr class="ctedl"><th colspan="${x.tams.length + 1}"><span class="ctesp">★ ${esc(ed)}</span></th></tr>` + x.linhas.filter(l => l.ed === ed).map(lin).join("")).join(""); })()}
     </tbody></table>${editavel ? ctDepoisHtml(x) : ""}</div>`;
 }
 function ctDepoisHtml(x) {
@@ -163,7 +167,7 @@ function ctDepoisHtml(x) {
 const CT_CSS = `.ctpeca{border:1px solid var(--border,#ccc);border-radius:10px;padding:8px 10px;margin:8px 0;break-inside:avoid}
   .cthead{display:flex;gap:6px;flex-wrap:wrap;align-items:baseline;margin-bottom:4px}.ctsoma{margin-left:auto;font-size:12px;opacity:.8}
   .ctgrade{border-collapse:collapse;width:auto}.ctgrade th,.ctgrade td{border:1px solid var(--border,#bbb);padding:2px 4px;text-align:center;font-size:12px}
-  .ctgrade th.ctcor{text-align:left;font-weight:600;white-space:nowrap;padding-right:8px}.ctesp{color:#9a7b12}
+  .ctgrade th.ctcor{text-align:left;font-weight:600;white-space:nowrap;padding-right:8px}.ctesp{color:#9a7b12}.ctgrade tr.ctedl th{text-align:left;font-weight:700;padding:6px 4px 2px;border-top:1px dashed #d8c27a;background:#fffbea}
   .ctcel{min-width:62px}.ctcel small{display:block;font-size:10px;opacity:.75}
   .ctcel input{width:52px;text-align:center;padding:3px;font-size:14px}
   .ctcel.ctok{background:var(--ok-bg,#e6f4ec)}.ctcel.ctdif{background:#fdf1d8}.ctcel.ctdes small::after{content:" · desat."}
