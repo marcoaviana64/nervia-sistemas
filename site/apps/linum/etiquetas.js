@@ -9,9 +9,11 @@
 // ---------------------------------------------------------------- molde (coordenadas do PDF de referência "Etiqueta_Tripla64_Carta.pdf", em pt)
 const ETQ_M = { COLS: 4, ROWS: 3, COL_PITCH: 136.0, ROW_PITCH: 216.3, CENTER_X: 99.5, LEFT_X: 38.0, RIGHT_X: 163.0, LARG: 86.0 };
 ETQ_M.POR_FOLHA = ETQ_M.COLS * ETQ_M.ROWS;
-// as duas partes de baixo: r = linha da referência (a mesma do gerador antigo); base = onde ficava a linha do preço,
+// as duas partes de baixo: r = linha da referência (no começo, a mesma do gerador antigo); base = onde ficava a linha do preço,
 // que continua sendo o limite de baixo de tudo (o código de barras termina nela)
-const ETQ_PARTES = [{ r: 166.3, base: 194.9 }, { r: 218.9, base: 246.7 }];
+// 3.23 (16/12/2026, Marco na loja): do telefone ao código de barras da 1ª parte, tudo 1 linha (7,5 pt ≈ 2,6 mm) acima,
+// para o telefone e as barras não caírem no picote; a 2ª parte (a de baixo) continua igual
+const ETQ_PARTES = [{ r: 158.8, base: 187.4 }, { r: 218.9, base: 246.7 }];
 const ETQ_ALT_BARRAS = 8.4;   // altura das barras (≈ 3 mm); módulo até 0,9 pt (≈ 0,32 mm) com 10 módulos de margem de cada lado
 
 // ---------------------------------------------------------------- código de barras Code 128 (B para texto, C para pares de dígitos)
@@ -57,11 +59,11 @@ function etqCabecalho(doc, logo, ox, oy) {   // igual ao gerador antigo
   doc.text("Roupas de Linho", 74.8 + ox, 89.7 + oy);
   doc.setFontSize(5.03); doc.text("Instagram: @linumipanema", 68.4 + ox, 97.4 + oy);
   doc.setFontSize(8.29);
-  doc.text("Prazo de troca: 30 dias", 58.2 + ox, 111.1 + oy);
-  doc.text("Rio de Janeiro, _____/_____/____", 41.0 + ox, 127.3 + oy);
+  doc.text("Prazo de troca: 30 dias", 58.2 + ox, 108.6 + oy);
+  doc.text("Rio de Janeiro, _____/_____/____", 41.0 + ox, 121.6 + oy);
   doc.setFontSize(6.0);
-  doc.text("Rua Visconde de Pirajá, 444, loja 111", 51.8 + ox, 137.2 + oy);
-  doc.text("Telefones: (21) 3734-1350 - (21) 97437-4263", 42.1 + ox, 144.8 + oy);
+  doc.text("Rua Visconde de Pirajá, 444, loja 111", 51.8 + ox, 129.7 + oy);
+  doc.text("Telefones: (21) 3734-1350 - (21) 97437-4263", 42.1 + ox, 137.3 + oy);
 }
 // uma parte de baixo: referência | descrição | tecido e preço | código de barras
 // Sem tamanho (decisão do Marco em 02/11/2026): a mesma etiqueta serve para qualquer tamanho da peça, então a
