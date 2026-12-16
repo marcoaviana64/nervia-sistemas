@@ -220,6 +220,27 @@ print(json.dumps(r))`]).toString();
     ok(cods.slice(esperado.length).every(c => c === ''), 'espaços vazios da última folha ficam em branco');
     if (SAIDA) fs.copyFileSync(pdf, path.join(SAIDA, 'etq.pdf'));
 
+    // ajuste da impressão neste computador (16/12/2026: na loja a 2ª e a 3ª fileira saíam abaixo do picote)
+    const prazoY = f => [...execFileSync('pdftotext', ['-bbox', '-f', '1', '-l', '1', f, '-']).toString()
+      .matchAll(/xMin="([\d.]+)" yMin="([\d.]+)"[^>]*>Prazo</g)].map(m => [+m[1], +m[2]]).filter(m => m[0] < 120).map(m => m[1]).sort((a, b) => a - b);
+    const y0 = prazoY(pdf);
+    ok(y0.length === 3 && Math.abs(y0[1] - y0[0] - 216.3) < 0.2, 'sem ajuste: fileiras a 216,3 pt (padrão)');
+    ok(!(await pg.locator('#etqaj').getAttribute('open') !== null), 'ajuste fechado quando está no padrão');
+    await pg.click('#etqaj summary');
+    await pg.fill('#etqaj_f', '-1.5'); await pg.dispatchEvent('#etqaj_f', 'change');
+    await pg.fill('#etqaj_t', '1'); await pg.dispatchEvent('#etqaj_t', 'change');
+    ok(await pg.evaluate(() => localStorage.getItem('linum-etiquetas-ajuste')) === '{"fileiras":-1.5,"tudo":1}', 'ajuste guardado no computador');
+    const [dl2] = await Promise.all([pg.waitForEvent('download', { timeout: 30000 }), pg.click('#etq_pdf')]);
+    const pdf2 = path.join(pasta, 'ajuste.pdf'); await dl2.saveAs(pdf2);
+    const y1 = prazoY(pdf2), mm = 72 / 25.4;
+    ok(Math.abs(y1[0] - y0[0] - mm) < 0.2, '"subir ou descer tudo": +1 mm desce a 1ª fileira 1 mm');
+    ok(Math.abs((y1[1] - y1[0]) - (216.3 - 1.5 * mm)) < 0.2 && Math.abs((y1[2] - y1[1]) - (216.3 - 1.5 * mm)) < 0.2, '"entre as fileiras": −1,5 mm sobe cada fileira seguinte');
+    await pg.reload(); await pg.waitForSelector('#app:not(.oculto)'); await pg.click('#abaEtiquetas'); await pg.waitForSelector('#etqaj');
+    ok(await pg.locator('#etqaj').getAttribute('open') !== null && await pg.inputValue('#etqaj_f') === '-1.5' && await pg.inputValue('#etqaj_t') === '1',
+      'depois de recarregar o ajuste continua (e o quadro vem aberto)');
+    await pg.click('#etqaj_zero');
+    ok(await pg.evaluate(() => localStorage.getItem('linum-etiquetas-ajuste')) === '{"fileiras":0,"tudo":0}', 'voltar ao padrão');
+
     await pg.click('#etq_limpar');
     ok((await pg.locator('#etqlista').innerText()).includes('Nenhuma etiqueta na lista'), 'limpar lista');
     ok(!erros.length, 'sem erro de JavaScript ' + erros.join(' | '));

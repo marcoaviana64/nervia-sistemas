@@ -87,13 +87,21 @@ function etqParte(doc, it, parte, ox, oy) {
   [...pad].forEach((w, i) => { if (i % 2 === 0) doc.rect(x, y, w * x0, ETQ_ALT_BARRAS, "F"); x += w * x0; });
 }
 // itens = [{ref, desc, tecido, tamanho, valorFmt, codigo, qtd}]; as etiquetas seguem em fluxo pelas folhas (como no gerador antigo)
-function etqDesenhar(jsPDF, logo, itens) {
+// ajuste = { fileiras, tudo } em mm (positivo = desce): cada impressora puxa o papel de um jeito, e o ajuste fica
+// guardado no computador (pedido do Marco em 16/12/2026: na loja a 2ª e a 3ª fileira saíam abaixo do picote)
+const ETQ_AJ_CHAVE = "linum-etiquetas-ajuste", ETQ_PT_MM = 72 / 25.4;
+function etqAjusteLer() {
+  try { const a = JSON.parse(localStorage.getItem(ETQ_AJ_CHAVE) || "{}"); return { fileiras: +a.fileiras || 0, tudo: +a.tudo || 0 }; }
+  catch (e) { return { fileiras: 0, tudo: 0 }; }
+}
+function etqDesenhar(jsPDF, logo, itens, ajuste) {
+  const aj = ajuste || { fileiras: 0, tudo: 0 }, passo = ETQ_M.ROW_PITCH + aj.fileiras * ETQ_PT_MM, base = aj.tudo * ETQ_PT_MM;
   const M = ETQ_M, doc = new jsPDF({ unit: "pt", format: "letter" });
   let pos = 0, comecou = false;
   itens.forEach(it => {
     for (let i = 0; i < it.qtd; i++) {
       if (pos === 0) { if (comecou) doc.addPage(); comecou = true; }
-      const ox = (pos % M.COLS) * M.COL_PITCH, oy = Math.floor(pos / M.COLS) * M.ROW_PITCH;
+      const ox = (pos % M.COLS) * M.COL_PITCH, oy = base + Math.floor(pos / M.COLS) * passo;
       etqCabecalho(doc, logo, ox, oy);
       ETQ_PARTES.forEach(p => etqParte(doc, it, p, ox, oy));
       pos = (pos + 1) % M.POR_FOLHA;
@@ -263,6 +271,14 @@ function etqListaDesenhar() {
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="bt pri" id="etq_pdf">Gerar PDF para imprimir</button><button type="button" class="bt" id="etq_limpar">Limpar lista</button></div>
     <p class="mut" style="margin:10px 0 0">Imprima em tamanho real (100%, sem "ajustar à página"), no papel Etiqueta Tripla Carta. Na primeira vez, imprima numa folha comum e confira contra a luz, por cima do papel de etiquetas.</p>
+    <details id="etqaj" style="margin-top:8px"${etqAjusteLer().fileiras || etqAjusteLer().tudo ? " open" : ""}><summary>Ajuste da impressão neste computador</summary>
+      <p class="mut" style="margin:6px 0">Se a 2ª e a 3ª fileira saem fora do picote, mude a distância entre as fileiras (número negativo = sobe; −1,5 mm ≈ meia linha). Se a folha toda sai deslocada, use "Subir ou descer tudo". Fica guardado só neste computador.</p>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end">
+        <div><label for="etqaj_f">Entre as fileiras (mm)</label><input id="etqaj_f" type="number" step="0.5" min="-10" max="10" style="width:90px"></div>
+        <div><label for="etqaj_t">Subir ou descer tudo (mm)</label><input id="etqaj_t" type="number" step="0.5" min="-10" max="10" style="width:90px"></div>
+        <button type="button" class="bt" id="etqaj_zero">Voltar ao padrão</button>
+      </div>
+    </details>
     <div id="etqniim" style="border-top:1px dashed var(--border);margin-top:14px;padding-top:12px">
       <h2>Impressora pequena Niimbot D110</h2>
       <p class="mut" style="margin:0 0 8px">A mesma lista em etiquetas pequenas de 30 × 15 mm (rolo T15*30): referência, valor e o nome da peça em letra grande (sem código de barras). Pelo Bluetooth, no Chrome do celular Android ou do computador.</p>
@@ -278,6 +294,14 @@ function etqListaDesenhar() {
   if (!ETQ_LISTA.length) return;
   $("etq_limpar").onclick = () => { ETQ_LISTA = []; etqGuardar(); etqListaDesenhar(); };
   $("etq_pdf").onclick = etqGerar;
+  const aj = etqAjusteLer();
+  $("etqaj_f").value = aj.fileiras; $("etqaj_t").value = aj.tudo;
+  const ajSalvar = () => {
+    const lim = v => Math.max(-10, Math.min(10, Math.round((parseFloat(String(v).replace(",", ".")) || 0) * 10) / 10));
+    try { localStorage.setItem(ETQ_AJ_CHAVE, JSON.stringify({ fileiras: lim($("etqaj_f").value), tudo: lim($("etqaj_t").value) })); } catch (e) {}
+  };
+  $("etqaj_f").onchange = ajSalvar; $("etqaj_t").onchange = ajSalvar;
+  $("etqaj_zero").onclick = () => { $("etqaj_f").value = 0; $("etqaj_t").value = 0; ajSalvar(); };
   etqMini($("etqniim_cv"), ETQ_LISTA[0]);
   try { $("etqniim_dens").value = localStorage.getItem("linum-niimbot-escuro") || "2"; } catch (e) { $("etqniim_dens").value = "2"; }
   $("etqniim_dens").onchange = () => { try { localStorage.setItem("linum-niimbot-escuro", $("etqniim_dens").value); } catch (e) {} };
@@ -299,7 +323,7 @@ async function etqGerar() {
       const blob = await r.blob();
       ETQ_LOGO = await new Promise(ok => { const f = new FileReader(); f.onload = () => ok(f.result); f.readAsDataURL(blob); });
     }
-    const doc = etqDesenhar(window.jspdf.jsPDF, ETQ_LOGO, ETQ_LISTA);
+    const doc = etqDesenhar(window.jspdf.jsPDF, ETQ_LOGO, ETQ_LISTA, etqAjusteLer());
     doc.save(`Etiquetas Linum ${hoje().split("-").reverse().join("-")}.pdf`);
     msg("ok", "PDF gerado. Imprima em tamanho real (100%).");
   } catch (e) { msg("err", "Não foi possível gerar o PDF: " + e.message + ". Confira a internet e tente de novo."); }
