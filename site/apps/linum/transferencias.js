@@ -76,23 +76,25 @@ async function telaTransferencias() {
 function novaTransferencia(ini) {
   const f = $("dlgf");
   const origem0 = (ini && ini.loja) || MINHA_LOJA || (LOJAS[0] || {}).id || "";
-  const T = { origem: origem0, destino: (LOJAS.find(l => l.id !== origem0) || {}).id || "", obs: "", itens: [], q: "" };
+  const T = { origem: origem0, destino: (LOJAS.find(l => l.id !== origem0) || {}).id || "", obs: "", itens: [], q: "", tam: "" };
   const vmap = new Map();
   PRODUTOS.forEach(p => (p.variantes || []).forEach(v => vmap.set(v.id, { p, v })));
   if (ini && ini.variante && vmap.has(ini.variante)) T.itens.push({ variante: ini.variante, quantidade: 1 });
   const rot = id => { const x = vmap.get(id); return x ? `${esc(x.p.descricao)} <span class="mut">(${esc(x.p.referencia || "")})</span> — ${esc(nomeVar(x.v))}` : "?"; };
+  // 3.24 (pedido do Marco): filtro de Tamanho e busca em ordem de referência, nome, tamanho e cor, como na venda e na malinha
+  const rotBusca = id => { const x = vmap.get(id); return x ? `<b>${esc(x.p.referencia || "")}</b> ${esc(x.p.descricao)} — <b>${esc([x.v.tamanho, x.v.cor || "—", x.v.edicao].filter(Boolean).join(" · "))}</b>` : "?"; };
+  const tamanhosLoja = () => { const ts = new Set(); PRODUTOS.forEach(p => (p.variantes || []).forEach(v => { if (v.tamanho && qtd(v.id, T.origem) > 0) ts.add(v.tamanho); })); return [...ts].sort(ordemTam); };
   const resultados = () => {
     const t = semAc(T.q); if (t.length < 2) return [];
     const out = [];
     for (const p of PRODUTOS) {
       const casaP = semAc([p.referencia, p.descricao, p.codigo_barras].join(" ")).includes(t);
       for (const v of p.variantes || []) {
-        if (qtd(v.id, T.origem) <= 0 || T.itens.some(i => i.variante === v.id)) continue;
-        if (casaP || semAc([p.referencia, p.descricao, v.cor, v.tamanho, v.edicao, v.codigo_barras].join(" ")).includes(t)) out.push(v.id);
-        if (out.length >= 40) return out;
+        if (qtd(v.id, T.origem) <= 0 || T.itens.some(i => i.variante === v.id) || (T.tam && v.tamanho !== T.tam)) continue;
+        if (casaP || semAc([p.referencia, p.descricao, v.cor, v.tamanho, v.edicao, v.codigo_barras].join(" ")).includes(t)) out.push([p, v]);
       }
     }
-    return out;
+    return out.sort(ordemPeca).slice(0, 40).map(([, v]) => v.id);
   };
   const guardar = () => {
     if ($("tro")) T.obs = $("tro").value;
@@ -103,8 +105,8 @@ function novaTransferencia(ini) {
     const r = resultados();
     $("trres").className = r.length ? "cres" : "";
     $("trres").innerHTML = T.q.trim().length < 2 ? '<div class="mut" style="font-size:12px">Digite pelo menos 2 letras do nome, da referência ou o código de barras.</div>'
-      : r.length ? r.map(id => `<button type="button" data-tradd="${id}">${rot(id)} · <b>${n(qtd(id, T.origem))} em ${esc(loja(T.origem).nome)}</b></button>`).join("")
-      : `<div class="mut" style="font-size:12px">Nenhuma peça com estoque em ${esc(loja(T.origem).nome)} com esse texto.</div>`;
+      : r.length ? r.map(id => `<button type="button" data-tradd="${id}">${rotBusca(id)} · <b>${n(qtd(id, T.origem))} em ${esc(loja(T.origem).nome)}</b></button>`).join("")
+      : `<div class="mut" style="font-size:12px">Nenhuma peça com estoque em ${esc(loja(T.origem).nome)} com esse texto${T.tam ? ` no tamanho ${esc(T.tam)}` : ""}.</div>`;
     $("trres").querySelectorAll("[data-tradd]").forEach(b => b.onclick = () => { guardar(); T.itens.push({ variante: b.dataset.tradd, quantidade: 1 }); T.q = ""; desenhar(); $("trq").focus(); });
   };
   const desenhar = erro => {
@@ -112,7 +114,8 @@ function novaTransferencia(ini) {
     f.innerHTML = `<h3>Nova transferência</h3>
       <div class="campo"><label>Sai de (loja de origem)</label><div class="opcoes">${LOJAS.map(l => bot("origem", l.id, l.nome, T.origem === l.id)).join("")}</div></div>
       <div class="campo"><label>Vai para (loja de destino)</label><div class="opcoes">${LOJAS.filter(l => l.id !== T.origem).map(l => bot("destino", l.id, l.nome, T.destino === l.id)).join("")}</div></div>
-      <div class="campo"><label for="trq">Acrescentar peça</label><input id="trq" type="search" autocomplete="off" placeholder="Nome, referência ou código de barras" value="${esc(T.q)}"><div id="trres"></div></div>
+      <div class="campo"><label for="trq">Acrescentar peça</label><div style="display:flex;gap:6px"><input id="trq" type="search" autocomplete="off" placeholder="Nome, referência ou código de barras" value="${esc(T.q)}" style="flex:1;min-width:0">
+        <select id="trtam" aria-label="Tamanho" style="width:auto">${(ts => { if (T.tam && !ts.includes(T.tam)) T.tam = ""; return '<option value="">Tamanho: todos</option>' + ts.map(x => `<option value="${esc(x)}" ${x === T.tam ? "selected" : ""}>Tamanho ${esc(x)}</option>`).join(""); })(tamanhosLoja())}</select></div><div id="trres"></div></div>
       <div class="campo"><label>Peças da transferência</label>${T.itens.length ? `<div class="tw"><table><thead><tr><th>Peça</th><th class="num">Em ${esc(loja(T.origem).nome)}</th><th class="num">Enviar</th><th></th></tr></thead><tbody>
         ${T.itens.map((it, k) => `<tr><td>${rot(it.variante)}</td><td class="num">${n(qtd(it.variante, T.origem))}</td>
           <td class="num"><input type="number" inputmode="numeric" min="1" max="${qtd(it.variante, T.origem)}" step="1" value="${esc(it.quantidade)}" data-trq="${k}" style="width:70px" aria-label="Quantidade"></td>
@@ -128,6 +131,7 @@ function novaTransferencia(ini) {
     });
     f.querySelectorAll("[data-trdel]").forEach(b => b.onclick = () => { guardar(); T.itens.splice(+b.dataset.trdel, 1); desenhar(); });
     $("trq").oninput = () => { T.q = $("trq").value; desenharRes(); };
+    $("trtam").onchange = () => { T.tam = $("trtam").value; desenharRes(); $("trq").focus(); };
     $("trq").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); const p = $("trres").querySelector("[data-tradd]"); if (p) p.click(); } };
     $("trx").onclick = () => $("dlg").close();
     $("trok").onclick = enviar;
