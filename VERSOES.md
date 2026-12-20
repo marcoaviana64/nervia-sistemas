@@ -78,6 +78,7 @@ Ao publicar mudança num app: linha nova no topo do app aqui (com a data) e em `
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| 3.25 | 20/12/2026 | Venda 93 (Meire): a A31 Blusa Gola estava no cadastro por R$ 669 e foi vendida pelo preço atual, R$ 799; a NFC-e era recusada antes de ir à SEFAZ ("saiu por mais que o preço de tabela"). Agora a peça acima da tabela sai na nota pelo preço cobrado (vUnCom = valor ÷ quantidade, sem desconto negativo). Só a função `linum-nfce` (`ratear` em `_shared/nfce.ts`). Teste: Deno nfce (12). |
 | 3.24 | 20/12/2026 | Pedido do Marco: a nova transferência não tinha o filtro de Tamanho da venda (3.6) e da malinha (3.8). Agora tem (tamanhos com peça na loja de origem) e a busca lista referência, nome, tamanho e cor, em ordem. Só tela. Teste: beneficiamento (59, inclui a transferência da vendedora). |
 | 3.23 | 16/12/2026 | Pedido do Marco depois de testar na loja (com −0,5 mm entre as fileiras a folha alinhou, mas o telefone e as barras da 1ª parte ainda ficavam no picote): Prazo/Rio de Janeiro/Rua/Telefones e a 1ª parte de baixo subiram ~7,5 pt (1 linha, espaçamento do cabeçalho um pouco menor); a 2ª parte não mudou. Só tela. Teste: etiquetas (45). |
 | 3.22 | 16/12/2026 | Pedido do Marco: no computador da loja (Carta, 100%) a 2ª e a 3ª fileira da Etiqueta Tripla saíam abaixo do picote. Etiquetas → "Ajuste da impressão neste computador": entre as fileiras e subir/descer tudo em mm (localStorage `linum-etiquetas-ajuste`, padrão 0 = como antes; `etqDesenhar(..., ajuste)`). Só tela. Teste: etiquetas (45). |
