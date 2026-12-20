@@ -130,6 +130,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.24", "Transferência: filtro de Tamanho ao lado da busca de peças, como na venda e na malinha."],
     ["3.23", "Etiquetas: do telefone ao código de barras da primeira parte, tudo subiu uma linha, para o texto não cair no picote."],
     ["3.22", "Etiquetas: ajuste da impressão em cada computador (subir ou descer as fileiras em milímetros), para a etiqueta sair dentro do picote em qualquer impressora."],
     ["3.21", "Venda: quem cuida do Estoque escolhe a vendedora ao digitar a venda de outra pessoa (a comissão fica com quem vendeu) e passa a ver as vendas que digitou."],

@@ -296,6 +296,16 @@ const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filte
     // vendedora no Estoque: o quadrado com peça continua sendo a transferência
     await v.pg.click('button.chip[data-v="v1"][data-l="l-gav"]'); await v.pg.waitForSelector('#dlg[open]');
     ok(await v.pg.locator('#trq').count() === 1, 'vendedora: o quadrado do Estoque continua abrindo a transferência');
+    // 3.24: filtro de Tamanho na transferência (tamanhos com peça na loja de origem), busca com referência primeiro
+    const tts = await v.pg.$$eval('#trtam option', os => os.map(o => o.value));
+    ok(tts.includes('') && tts.includes('P') && tts.includes('38'), 'transferência: filtro de Tamanho com os tamanhos da loja de origem — ' + tts.join('|'));
+    await v.pg.fill('#trq', 'cal'); await v.pg.waitForTimeout(100);
+    ok((await v.pg.innerText('#trres')).startsWith('CAL-ARE Calça Areia — 38 · Cru'), 'transferência: busca mostra referência, nome, tamanho e cor — ' + await v.pg.innerText('#trres'));
+    await v.pg.selectOption('#trtam', 'P'); await v.pg.waitForTimeout(100);
+    ok((await v.pg.innerText('#trres')).includes('no tamanho P') && await v.pg.locator('#trres [data-tradd]').count() === 0, 'transferência: com o tamanho P a Calça 38 some');
+    await v.pg.selectOption('#trtam', '38'); await v.pg.waitForTimeout(100);
+    await v.pg.click('#trres [data-tradd="v5"]'); await v.pg.waitForTimeout(100);
+    ok(await v.pg.locator('#dlgf [data-trdel]').count() === 2 && await v.pg.inputValue('#trtam') === '38', 'transferência: peça do filtro entra na lista e o filtro continua');
     ok(v.erros.length === 0, 'sem erro de JavaScript (vendedora) ' + v.erros.join(' | '));
 
     // ---------------------------------------------------------------- celular
