@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<!-- Closet digital da LINUM: modelo para aprovação (pedido do Marco em 19/12/2026, a partir de um vídeo de "closet digital"
+     com armários, espelho em arco e a peça indo para o espelho). Página autônoma, dados de exemplo só na página,
+     endereço com sufixo aleatório, fora dos buscadores. Ainda não ligada ao Sistema Linum. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Closet Digital Linum (modelo para aprovação)</title>
+<meta name="claude:search" content="Modelo de um closet digital para uma loja de roupas de linho: dois armários de madeira iluminados com peças nos cabides e um espelho em arco no meio, onde a peça tocada aparece vestida na figura. A vendedora monta looks com o que a cliente já comprou e com o que há na loja no tamanho dela, salva, manda à cliente ou põe na malinha. Parecido com um provador virtual ou personal stylist digital.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#efe7da,#17110d);--ink:light-dark(#2a1d15,#f1e8da);--soft:light-dark(#6b5848,#c3b29e);
+--card:light-dark(#fbf7f0,#221913);--line:light-dark(#dccfbd,#3a2c22);
+--madeira:#3b2418;--madeira2:#26160e;--nicho:#e7cdb0;--nicho2:#c98f63;--latao:#c9a25b;--oliva:light-dark(#5f6a3a,#a7b27a);--alerta:#b5623e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Jost,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--latao);outline-offset:2px}
+.faixa{background:var(--madeira2);color:#e9dcc6;font-size:13px;text-align:center;padding:6px 16px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px max(3vw,16px)}
+.marca{font:600 34px/1 "Cormorant Garamond",serif;letter-spacing:.18em}
+.marca small{display:block;font:500 15px/1.2 Jost,sans-serif;letter-spacing:0;color:var(--soft);margin-top:4px}
+.cli{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 14px 4px 4px}
+.ava{width:40px;height:40px;border-radius:50%;background:var(--oliva);color:#fff;display:grid;place-items:center;font-weight:600}
+.cli select{border:0;background:transparent;font:500 16px Jost,sans-serif;color:var(--ink);padding:6px 2px;min-height:44px}
+.cli span{font-size:13px;color:var(--soft)}
+.modos{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px;margin-left:auto}
+.modos button{border:0;background:transparent;border-radius:999px;padding:8px 16px;min-height:40px;font-weight:500}
+.modos button[aria-pressed=true]{background:var(--madeira);color:#f3e6d0}
+
+/* palco */
+.palco{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1fr);gap:0;margin:0 max(3vw,16px);border-radius:18px;overflow:hidden;
+background:linear-gradient(#2c1a10,#1d110a);box-shadow:0 20px 50px -20px #0008}
+.arm{display:flex;flex-direction:column;padding:14px 12px 0;background:linear-gradient(90deg,var(--madeira2),var(--madeira) 8%,var(--madeira) 92%,var(--madeira2))}
+.arm h2{margin:0 4px 8px;font:500 22px/1.1 "Cormorant Garamond",serif;color:#efdcc0}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:0 2px 10px;scrollbar-width:none}
+.chips button{flex:none;border:1px solid #6d4b35;background:transparent;color:#e7d3b6;border-radius:999px;padding:6px 12px;font-size:14px;min-height:36px}
+.chips button[aria-pressed=true]{background:var(--latao);border-color:var(--latao);color:#2a1a0f}
+.nicho{position:relative;flex:1;border-radius:10px 10px 0 0;min-height:340px;
+background:radial-gradient(120% 60% at 50% -8%,#fff3df 0,#efd2b0 30%,var(--nicho2) 75%,#8a5634 100%);
+box-shadow:inset 0 0 0 6px #4a2d1c,inset 0 14px 24px -8px #fff8,inset 0 -30px 40px -20px #5a3218}
+.nicho:before{content:"";position:absolute;left:14px;right:14px;top:24px;height:5px;border-radius:3px;background:linear-gradient(#f0d593,#9b7432);box-shadow:0 3px 4px #5a321866}
+.trilho{position:absolute;inset:26px 6px 52px;display:flex;gap:2px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;padding:0 8px;align-items:flex-start;scrollbar-width:thin}
+.trilho.base{align-items:flex-end;top:40px}
+.peca{flex:none;scroll-snap-align:start;border:0;background:transparent;padding:0 6px 6px;display:flex;flex-direction:column;align-items:center;position:relative;border-radius:10px;transition:transform .2s}
+.peca:hover{transform:translateY(2px)}
+.peca svg{display:block;filter:drop-shadow(0 6px 5px #5a321855)}
+.peca b{font-weight:500;font-size:13px;color:#3a2316;max-width:118px;text-align:center;line-height:1.2;margin-top:2px}
+.peca i{font-style:normal;font-size:13px;background:#2a1a0fcc;color:#f5e3c3;border-radius:6px;padding:0 6px;margin-top:3px}
+.peca[aria-pressed=true]:after{content:"✓";position:absolute;top:6px;right:4px;width:22px;height:22px;border-radius:50%;background:var(--madeira);color:#fff;font-size:13px;display:grid;place-items:center}
+.peca.ativa{background:#fff5;box-shadow:0 0 0 2px var(--latao)}
+.prat{position:absolute;left:0;right:0;bottom:44px;height:8px;background:linear-gradient(#f4e7d3,#cdb393);box-shadow:0 4px 6px #0004}
+.vazio{position:absolute;inset:60px 20px auto;text-align:center;color:#4a2d1c;font-size:15px}
+.gav{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px 0 12px}
+.gav button{border:0;border-radius:4px;min-height:52px;background:linear-gradient(#55341f,#3f2616);color:#e9d3b2;font-size:14px;box-shadow:inset 0 1px 0 #7a5236,inset 0 -2px 0 #24140b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.gav button:after{content:"";width:34px;height:4px;border-radius:2px;background:linear-gradient(#f0d593,#9b7432)}
+.gav button[aria-pressed=true]{background:linear-gradient(#6d4529,#55341f);color:#fff}
+
+.meio{position:relative;display:flex;flex-direction:column;align-items:center;padding:14px 10px 12px;
+background:radial-gradient(80% 50% at 50% 30%,#d79a63 0,#9c5c33 55%,#5a3218 100%)}
+.arco{position:relative;width:min(100%,330px);flex:1;min-height:420px;border-radius:999px 999px 6px 6px;padding:12px;
+background:linear-gradient(135deg,#f3d995,#a77c36 45%,#f0d48c 60%,#8e6528);box-shadow:0 0 40px #ffcf8a66,0 14px 30px #0006}
+.vidro{position:relative;height:100%;border-radius:999px 999px 2px 2px;overflow:hidden;
+background:linear-gradient(170deg,#f6f1f4 0,#e3e2ec 45%,#cfd3de 75%,#b9a690 76%,#cdb497 100%)}
+.vidro:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,#fff5 38%,transparent 46%);pointer-events:none}
+.vidro svg{position:absolute;left:50%;bottom:2%;height:92%;transform:translateX(-50%)}
+.aviso{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#1d120bd9;color:#fff;border-radius:999px;padding:6px 14px;font-size:14px;white-space:nowrap;opacity:0;transition:opacity .3s;pointer-events:none}
+.aviso.on{opacity:1}
+.entra{animation:entra .45s ease-out}
+@keyframes entra{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.nome{display:flex;align-items:center;gap:6px;margin-top:10px;color:#fbe8cc}
+.nome strong{font:italic 500 24px/1.1 "Cormorant Garamond",serif;min-width:9em;text-align:center}
+.nome button{border:0;background:#0003;color:#fbe8cc;width:44px;height:44px;border-radius:50%;font-size:20px}
+
+/* ficha + ações */
+.baixo{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;margin:16px max(3vw,16px) 0}
+.caixa{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.caixa h3{margin:0 0 10px;font:600 24px/1.1 "Cormorant Garamond",serif}
+.ficha{display:flex;gap:16px;align-items:flex-start}
+.ficha .mini{flex:none;width:96px;height:120px;border-radius:10px;background:radial-gradient(#f3dcc0,#d9b48d);display:grid;place-items:center}
+.ficha .mini svg{max-width:84px;max-height:110px}
+.ficha p{margin:2px 0;color:var(--soft)}
+.ficha .t{font:600 22px/1.15 "Cormorant Garamond",serif;color:var(--ink)}
+.preco{font-size:20px;font-weight:600;color:var(--ink)}
+.cores{display:flex;gap:8px;margin:8px 0}
+.cores button{width:32px;height:32px;border-radius:50%;border:2px solid var(--line)}
+.cores button[aria-pressed=true]{outline:3px solid var(--latao);outline-offset:1px}
+.bts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.bt{border:1px solid var(--line);background:transparent;border-radius:999px;padding:9px 16px;min-height:44px;font-weight:500}
+.bt.p{background:var(--madeira);border-color:var(--madeira);color:#f6e8d2}
+.bt:disabled{opacity:.45;cursor:default}
+.lista{list-style:none;margin:0;padding:0}
+.lista li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.lista svg{width:40px;height:48px}
+.lista small{display:block;color:var(--soft);font-size:13px}
+.tag{font-size:13px;border-radius:6px;padding:2px 8px;background:light-dark(#e6ead6,#2f3420);color:var(--oliva);white-space:nowrap}
+.tag.l{background:light-dark(#f3e1cf,#3a2618);color:var(--alerta)}
+.total{display:flex;justify-content:space-between;margin-top:10px;font-weight:600}
+
+/* explicação */
+.band{margin-top:28px;background:var(--madeira);color:#f1e3cc;padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.band h2{margin:0 0 6px;font:600 clamp(30px,4vw,44px)/1.05 "Cormorant Garamond",serif}
+.band>p{margin:0 0 22px;max-width:62ch;color:#d9c6a8}
+.passos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:28px}
+.passos div{border-top:2px solid var(--latao);padding-top:10px}
+.passos b{display:block;font:600 20px/1.2 "Cormorant Garamond",serif;color:#fff}
+.passos p{margin:4px 0 0;font-size:15px;color:#dccbb0}
+.decid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.decid div{background:#ffffff12;border-radius:12px;padding:14px 16px}
+.decid h3{margin:0 0 6px;font:600 20px/1.2 "Cormorant Garamond",serif;color:#fff}
+.decid p{margin:4px 0;font-size:15px;color:#dccbb0}
+.decid em{font-style:normal;color:var(--latao)}
+footer{background:var(--madeira2);color:#bba78c;font-size:13px;text-align:center;padding:14px 16px}
+
+.veu{position:fixed;inset:0;background:#0009;display:none;place-items:center;padding:16px;z-index:9}
+.veu.on{display:grid}
+.modal{background:var(--card);color:var(--ink);border-radius:16px;padding:20px;width:min(520px,100%)}
+.modal h3{margin:0 0 10px;font:600 26px/1.1 "Cormorant Garamond",serif}
+.modal textarea,.modal input{width:100%;font:16px/1.45 Jost,sans-serif;border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);color:var(--ink)}
+.modal textarea{min-height:170px}
+.modal small{display:block;color:var(--soft);margin-top:8px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--madeira2);color:#fff;padding:10px 18px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:10}
+.toast.on{opacity:1}
+
+@media(max-width:900px){.palco{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.meio{grid-column:1/-1;order:-1}.arco{min-height:400px;max-width:300px}.baixo{grid-template-columns:minmax(0,1fr)}.passos{grid-template-columns:repeat(2,minmax(0,1fr))}.modos{margin-left:0}}
+@media(max-width:560px){.palco{grid-template-columns:minmax(0,1fr)}.nicho{min-height:330px}.decid,.passos{grid-template-columns:minmax(0,1fr)}.marca{font-size:28px}}
+@media(prefers-reduced-motion:reduce){.entra{animation:none}.peca,.aviso,.toast{transition:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<pattern id="linho" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 .75h3M0 2.25h3" stroke="#fff" stroke-opacity=".35" stroke-width=".45"/><path d="M.75 0v3M2.25 0v3" stroke="#000" stroke-opacity=".1" stroke-width=".45"/></pattern>
+<linearGradient id="pele" x1="0" x2="1"><stop offset="0" stop-color="#c99a7c"/><stop offset=".5" stop-color="#e2bb9f"/><stop offset="1" stop-color="#c3937a"/></linearGradient>
+</defs></svg>
+
+<div class="faixa">Modelo para aprovação · clientes, peças e preços são de exemplo · feito pela Nervia</div>
+
+<header>
+  <div class="marca">LINUM<small>Closet digital</small></div>
+  <label class="cli"><span class="ava" id="ava">HP</span>
+    <select id="cliente" aria-label="Cliente"><option value="helena">Helena Prado</option><option value="clara">Clara Mendes</option></select>
+    <span id="cliInfo">tam. M · 6 compras</span></label>
+  <div class="modos" role="group" aria-label="O que mostrar nos armários">
+    <button data-m="dela">Closet dela</button><button data-m="loja">Da loja</button><button data-m="tudo">Tudo</button>
+  </div>
+</header>
+
+<main>
+<section class="palco" aria-label="Closet">
+  <div class="arm" id="armE"><h2>Partes de cima</h2><div class="chips" id="chE"></div><div class="nicho" id="niE"></div><div class="gav" id="gvE"></div></div>
+  <div class="meio">
+    <div class="arco"><div class="vidro"><svg id="fig" viewBox="0 0 200 420" role="img" aria-label="Figura com o look no espelho"></svg><div class="aviso" id="aviso">A peça foi pro espelho</div></div></div>
+    <div class="nome"><button id="antes" aria-label="Look anterior">‹</button><strong id="nomeLook">Look novo</strong><button id="depois" aria-label="Próximo look">›</button></div>
+  </div>
+  <div class="arm" id="armD"><h2>Partes de baixo e vestidos</h2><div class="chips" id="chD"></div><div class="nicho" id="niD"></div><div class="gav" id="gvD"></div></div>
+</section>
+
+<section class="baixo">
+  <div class="caixa" id="ficha"></div>
+  <div class="caixa">
+    <h3>Look no espelho</h3>
+    <ul class="lista" id="resumo"></ul>
+    <div class="total" id="total"></div>
+    <div class="bts">
+      <button class="bt p" id="enviar">Mandar à cliente</button>
+      <button class="bt" id="salvar">Salvar look</button>
+      <button class="bt" id="malLook">Pôr na malinha</button>
+      <button class="bt" id="venda">Abrir a venda</button>
+      <button class="bt" id="limpar">Limpar espelho</button>
+    </div>
+  </div>
+</section>
+</main>
+
+<section class="band">
+  <h2>Como funcionaria na Linum</h2>
+  <p>A vendedora abre o closet da cliente no celular ou tablet da loja. De um lado ficam as peças que ela já comprou; do outro, o que tem na loja no tamanho dela. Toca numa peça, a peça vai para o espelho, e o look montado vira mensagem, malinha ou venda.</p>
+  <div class="passos">
+    <div><b>Closet dela</b><p>Montado sozinho com as compras já registradas no Linum (venda, troca e malinha), sem digitar nada.</p></div>
+    <div><b>Da loja</b><p>Só aparecem as peças com estoque no tamanho dela, com o preço e a loja onde estão.</p></div>
+    <div><b>Espelho</b><p>Combina parte de cima, de baixo, vestido, kimono, bolsa e colar. Os looks ficam salvos na ficha da cliente.</p></div>
+    <div><b>Venda</b><p>O look vai por WhatsApp, entra na malinha ou abre a venda com as peças já escolhidas.</p></div>
+  </div>
+  <div class="decid">
+    <div><h3>1. Imagem das peças</h3><p><em>Opção A:</em> desenho de cada peça pela modelagem e cor, como neste modelo (sem custo; cadastro das formas uma vez).</p><p><em>Opção B:</em> foto de cada peça no cabide, com o fundo tirado, e o espelho mostrando a foto da modelo vestindo.</p><p><em>Opção C:</em> provador por inteligência artificial que veste as fotos na modelo. É um serviço pago: confiro preço e regras antes, se for o caminho.</p></div>
+    <div><h3>2. Quem usa</h3><p><em>Fase 1:</em> só a equipe, dentro do Linum (no computador e no Linum no celular).</p><p><em>Fase 2:</em> um link pessoal para a cliente ver o próprio closet e os looks sugeridos, sem preço de custo e sem os dados das outras clientes.</p></div>
+    <div><h3>3. O que a cliente vê</h3><p>Nome da peça, cor, tamanho e preço da loja. Nunca custo, estoque exato ou loja de outra cliente.</p></div>
+    <div><h3>4. Peças antigas</h3><p>Compras feitas antes do Linum não estão no sistema. A vendedora pode acrescentar à mão, com o aviso de que vieram do papel.</p></div>
+  </div>
+</section>
+<footer>Closet digital · modelo para aprovação · gerado pela Nervia · nervia.com.br</footer>
+
+<div class="veu" id="veu"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const CORES={natural:['Natural cru','#e6dac2'],branco:['Branco','#f4f1ea'],areia:['Areia','#d4bf9c'],oliva:['Verde oliva','#7b7d52'],mar:['Azul mar','#3e6483'],terracota:['Terracota','#b5623e'],preto:['Preto','#2f2b28'],rosa:['Rosa antigo','#c8968a'],caramelo:['Caramelo','#a6703f'],ceu:['Azul céu','#9fbad0'],ouro:['Dourado','#c9a25b'],palha:['Palha','#cfae6e']};
+
+// formas no espaço do corpo (0..200 x 0..420)
+const T={
+ camisa:{slot:'top',vb:[30,56,140,176],hy:80,p:[
+  ['M70 86L62 92Q52 150 50 205L64 207Q68 150 76 104Z','d'],['M130 86L138 92Q148 150 150 205L136 207Q132 150 124 104Z','d'],
+  ['M76 80L92 76L100 92L108 76L124 80L134 92Q128 150 128 228L72 228Q72 150 66 92Z','b'],
+  ['M92 76L100 92L94 90L88 80Z','l'],['M108 76L100 92L106 90L112 80Z','l']],
+  det:k=>`<path d="M100 92V226" stroke="${k}" stroke-width=".8"/>`+[104,128,152,176,200].map(y=>`<circle cx="102.5" cy="${y}" r="1.4" fill="${k}"/>`).join('')},
+ bata:{slot:'top',vb:[34,56,132,194],hy:80,p:[
+  ['M68 86L60 92Q46 140 40 170L62 176Q66 140 74 110Z','d'],['M132 86L140 92Q154 140 160 170L138 176Q134 140 126 110Z','d'],
+  ['M78 80L94 78Q100 104 106 78L122 80L136 94Q134 170 140 246L60 246Q66 170 64 94Z','b']],
+  det:k=>`<path d="M94 78Q100 104 106 78" fill="none" stroke="${k}" stroke-width="1.4" stroke-dasharray="2 2"/><path d="M62 236H138" stroke="${k}" stroke-width=".8" stroke-dasharray="3 2"/>`},
+ regata:{slot:'top',vb:[60,56,80,170],hy:80,p:[
+  ['M80 80L90 78Q100 94 110 78L120 80Q126 100 126 120Q124 170 126 222L74 222Q76 170 74 120Q74 100 80 80Z','b']],
+  det:k=>`<path d="M80 80L82 72M120 80L118 72" stroke="${k}" stroke-width="2.4" stroke-linecap="round"/>`},
+ kimono:{slot:'outer',vb:[34,56,132,210],hy:80,p:[
+  ['M70 86Q50 110 38 168L62 172Q66 130 76 104Z','d'],['M130 86Q150 110 162 168L138 172Q134 130 124 104Z','d'],
+  ['M70 84L92 78L96 262L62 264Q64 170 70 84Z','b'],['M130 84L108 78L104 262L138 264Q136 170 130 84Z','b']],
+  det:k=>`<path d="M92 78L96 262M108 78L104 262" stroke="${k}" stroke-width="2.2"/>`},
+ vestido:{slot:'dress',vb:[44,56,112,320],hy:80,p:[
+  ['M70 86L60 96L66 124L76 112Z','d'],['M130 86L140 96L134 124L124 112Z','d'],
+  ['M80 80L92 76L100 90L108 76L120 80L130 92Q124 140 120 172Q132 260 144 372L56 372Q68 260 80 172Q76 140 70 92Z','b']],
+  det:k=>`<path d="M80 172Q100 178 120 172" fill="none" stroke="${k}" stroke-width="2.2"/><path d="M100 90V170" stroke="${k}" stroke-width=".8"/>`},
+ pantalona:{slot:'bottom',vb:[56,180,88,220],hy:200,p:[
+  ['M74 200L126 200L134 396L104 396L100 250L96 396L66 396Z','b'],['M74 200H126V208H74Z','d']],
+  det:k=>`<path d="M100 208V250" stroke="${k}" stroke-width=".8"/>`},
+ saia:{slot:'bottom',vb:[54,180,92,164],hy:200,p:[
+  ['M78 200L122 200Q134 290 140 340L60 340Q66 290 78 200Z','b'],['M78 200H122V207H78Z','d']],
+  det:k=>`<path d="M92 208Q90 280 84 338M108 208Q110 280 116 338" fill="none" stroke="${k}" stroke-width=".8"/>`},
+ short:{slot:'bottom',vb:[62,180,76,94],hy:200,p:[
+  ['M76 200L124 200L130 270L102 270L100 240L98 270L70 270Z','b'],['M76 200H124V207H76Z','d']],det:()=>''},
+ bolsa:{slot:'bolsa',vb:[122,176,46,60],hy:0,p:[
+  ['M130 200H158Q162 200 162 204V228Q162 232 158 232H130Q126 232 126 228V204Q126 200 130 200Z','b']],
+  det:k=>`<path d="M134 200Q144 180 154 200" fill="none" stroke="${k}" stroke-width="2.4"/><path d="M126 210H162" stroke="${k}" stroke-width=".8"/>`},
+ colar:{slot:'colar',vb:[84,70,32,40],hy:0,p:[],
+  det:k=>`<path d="M88 80Q100 106 112 80" fill="none" stroke="${k}" stroke-width="1.6"/><circle cx="100" cy="99" r="3.2" fill="${k}"/>`}
+};
+const ESQ=['camisa','bata','regata','kimono'],DIR=['pantalona','saia','short','vestido'];
+const CAT={camisa:'Camisas',bata:'Batas',regata:'Blusas',kimono:'Kimonos',pantalona:'Calças',saia:'Saias',short:'Shorts',vestido:'Vestidos'};
+
+const tom=(h,p)=>{let n=parseInt(h.slice(1),16),r=n>>16,g=n>>8&255,b=n&255,f=v=>Math.round(Math.max(0,Math.min(255,p<0?v*(1+p):v+(255-v)*p)));return'#'+[f(r),f(g),f(b)].map(v=>v.toString(16).padStart(2,'0')).join('')};
+const forma=(tipo,cor)=>{const t=T[tipo],c=CORES[cor][1],k=tom(c,-.32);
+ return t.p.map(([d,q])=>`<path d="${d}" fill="${q==='d'?tom(c,-.12):q==='l'?tom(c,.15):c}" stroke="${k}" stroke-width=".7" stroke-linejoin="round"/><path d="${d}" fill="url(#linho)"/>`).join('')+t.det(k)};
+const cabide=(t,y)=>t.slot==='bottom'?`<path d="M100 ${y-2}V${y-12}q0-7 6-7t5 6" fill="none" stroke="#7a5a2c" stroke-width="1.8"/><path d="M70 ${y}H130" stroke="#9b7432" stroke-width="3" stroke-linecap="round"/>`
+ :t.hy?`<path d="M100 ${y-6}V${y-12}q0-7 6-7t5 6" fill="none" stroke="#7a5a2c" stroke-width="1.8"/><path d="M64 ${y+10}Q100 ${y-12} 136 ${y+10}" fill="none" stroke="#9b7432" stroke-width="3.4" stroke-linecap="round"/>`:'';
+let ESC=innerWidth<560?.6:.7;
+const svgPeca=(tipo,cor,esc=ESC)=>{const t=T[tipo],[x,y,w,h]=t.vb,top=t.hy?22:0;
+ return `<svg viewBox="${x} ${y-top} ${w} ${h+top}" width="${Math.round(w*esc)}" height="${Math.round((h+top)*esc)}" aria-hidden="true">${cabide(t,t.hy)}${forma(tipo,cor)}</svg>`};
+const svgMini=(tipo,cor)=>{const [x,y,w,h]=T[tipo].vb;return `<svg viewBox="${x} ${y} ${w} ${h}" aria-hidden="true">${forma(tipo,cor)}</svg>`};
+
+// dados de exemplo
+const LOJA=[
+ {id:'l1',ref:'A21',nome:'Camisa Mar Aberto',tipo:'camisa',cor:'ceu',cores:['ceu','branco','natural'],preco:489,est:{P:{Ipanema:1},M:{Ipanema:2,'Gávea':1}}},
+ {id:'l2',ref:'R05',nome:'Blusa Alça Larga',tipo:'regata',cor:'terracota',cores:['terracota','branco','preto'],preco:329,est:{P:{'Gávea':2},M:{Ipanema:1}}},
+ {id:'l7',ref:'B12',nome:'Bata Bordada',esp:'Bordada à mão',tipo:'bata',cor:'branco',cores:['branco'],preco:599,est:{M:{Ipanema:1}}},
+ {id:'l6',ref:'K03',nome:'Kimono Ipanema',tipo:'kimono',cor:'areia',cores:['areia','oliva'],preco:529,est:{P:{Ipanema:1},M:{Ipanema:1,'Gávea':1}}},
+ {id:'l3',ref:'P14',nome:'Calça Pantalona',tipo:'pantalona',cor:'preto',cores:['preto','branco','oliva'],preco:459,est:{P:{Ipanema:2},M:{Ipanema:3,'Gávea':1}}},
+ {id:'l8',ref:'S06',nome:'Saia Envelope',tipo:'saia',cor:'preto',cores:['preto','terracota'],preco:419,est:{M:{'Gávea':2}}},
+ {id:'l4',ref:'SH2',nome:'Bermuda de Linho',tipo:'short',cor:'caramelo',cores:['caramelo','natural'],preco:359,est:{P:{Ipanema:1},M:{Ipanema:1}}},
+ {id:'l5',ref:'V09',nome:'Vestido Longo Brisa',tipo:'vestido',cor:'terracota',cores:['terracota','mar','natural'],preco:689,est:{P:{'Gávea':1},M:{Ipanema:1}}},
+ {id:'a1',ref:'BO4',nome:'Bolsa de Palha',tipo:'bolsa',cor:'palha',cores:['palha'],preco:389,est:{U:{Ipanema:3}}},
+ {id:'a2',ref:'BO7',nome:'Bolsa de Linho',tipo:'bolsa',cor:'natural',cores:['natural','preto'],preco:269,est:{U:{Ipanema:2,'Gávea':2}}},
+ {id:'a3',ref:'CO2',nome:'Colar Concha',tipo:'colar',cor:'ouro',cores:['ouro'],preco:189,est:{U:{Ipanema:4}}}
+];
+const CLI={
+ helena:{nome:'Helena Prado',ini:'HP',tam:'M',compras:6,pecas:[
+  {id:'c1',ref:'A12',nome:'Camisa Catela',tipo:'camisa',cor:'branco',quando:'18/09/2026',onde:'Ipanema'},
+  {id:'c2',ref:'B07',nome:'Bata Cadarço',tipo:'bata',cor:'natural',quando:'02/10/2026',onde:'Gávea'},
+  {id:'c6',ref:'K01',nome:'Kimono Leve',tipo:'kimono',cor:'rosa',quando:'30/11/2026',onde:'Ipanema'},
+  {id:'c4',ref:'P11',nome:'Calça Pantalona',tipo:'pantalona',cor:'areia',quando:'25/10/2026',onde:'Ipanema'},
+  {id:'c3',ref:'S03',nome:'Saia Midi',tipo:'saia',cor:'mar',quando:'02/10/2026',onde:'Gávea'},
+  {id:'c5',ref:'V02',nome:'Vestido Chemise',tipo:'vestido',cor:'oliva',quando:'14/11/2026',onde:'Ipanema'},
+  {id:'c7',ref:'CO1',nome:'Colar Fio Dourado',tipo:'colar',cor:'ouro',quando:'14/11/2026',onde:'Ipanema'}],
+  looks:[{nome:'Fim de tarde em Ipanema',esp:{top:'c1',bottom:'c3',colar:'c7'}},{nome:'Almoço de domingo',esp:{dress:'c5',bolsa:'a1'}},{nome:'Novidade para ela',esp:{top:'l1',bottom:'c4',outer:'c6'}}]},
+ clara:{nome:'Clara Mendes',ini:'CM',tam:'P',compras:3,pecas:[
+  {id:'d1',ref:'A12',nome:'Camisa Catela',tipo:'camisa',cor:'preto',quando:'05/11/2026',onde:'Gávea'},
+  {id:'d2',ref:'SH1',nome:'Short Clássico',tipo:'short',cor:'natural',quando:'05/11/2026',onde:'Gávea'},
+  {id:'d3',ref:'V04',nome:'Vestido Alcinha',tipo:'vestido',cor:'rosa',quando:'20/11/2026',onde:'Ipanema'}],
+  looks:[{nome:'Praia de sábado',esp:{top:'d1',bottom:'d2'}}]}
+};
+
+let S={cli:'helena',modo:'tudo',esp:{top:'c1',bottom:'c3',colar:'c7'},sel:'c1',abaE:'todas',abaD:'todas',fav:[],mal:[],looks:{},li:0,corx:{}};
+try{const g=JSON.parse(localStorage.getItem('linum-closet-modelo')||'null');if(g){S.looks=g.looks||{};S.fav=g.fav||[];S.mal=g.mal||[]}}catch(e){}
+const guardar=()=>{try{localStorage.setItem('linum-closet-modelo',JSON.stringify({looks:S.looks,fav:S.fav,mal:S.mal}))}catch(e){}};
+const cli=()=>CLI[S.cli];
+const looks=()=>S.looks[S.cli]||(S.looks[S.cli]=cli().looks.map(l=>({nome:l.nome,esp:{...l.esp}})));
+const temEst=p=>{const e=p.est[T[p.tipo].slot==='bolsa'||T[p.tipo].slot==='colar'?'U':cli().tam];return e&&Object.values(e).some(n=>n>0)};
+const doLoja=()=>LOJA.filter(temEst).map(p=>({...p,de:'loja',cor:S.corx[p.id]||p.cor}));
+const todas=()=>[...cli().pecas.map(p=>({...p,de:'dela'})),...LOJA.map(p=>({...p,de:'loja',cor:S.corx[p.id]||p.cor}))];
+const peca=id=>todas().find(p=>p.id===id);
+const visiveis=()=>S.modo==='dela'?cli().pecas.map(p=>({...p,de:'dela'})):S.modo==='loja'?doLoja():[...cli().pecas.map(p=>({...p,de:'dela'})),...doLoja()];
+const brl=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const noEsp=id=>Object.values(S.esp).includes(id);
+
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
+
+function armario(lado){
+ const tipos=lado==='E'?ESQ:DIR,aba=S['aba'+lado],ch=$('ch'+lado),ni=$('ni'+lado),gv=$('gv'+lado);
+ ch.innerHTML=['todas',...tipos].map(t=>`<button data-a="${t}" aria-pressed="${aba===t}">${t==='todas'?'Todas':CAT[t]}</button>`).join('');
+ const gav=lado==='E'?[['bolsas','Bolsas'],['colares','Colares']]:[['fav','Favoritas'],['mal','Malinha ('+S.mal.length+')']];
+ gv.innerHTML=gav.map(([k,n])=>`<button data-a="${k}" aria-pressed="${aba===k}">${n}</button>`).join('');
+ let lista,base=false,msg='';
+ if(aba==='bolsas'||aba==='colares'){base=true;const tp=aba==='bolsas'?'bolsa':'colar';lista=visiveis().filter(p=>p.tipo===tp);msg='Nada aqui neste modo.'}
+ else if(aba==='fav'){lista=todas().filter(p=>S.fav.includes(p.id));msg='Toque em ♥ na ficha de uma peça para guardar aqui.'}
+ else if(aba==='mal'){lista=todas().filter(p=>S.mal.includes(p.id));msg='Peças da loja para a malinha aparecem aqui.'}
+ else{lista=visiveis().filter(p=>tipos.includes(p.tipo)&&(aba==='todas'||p.tipo===aba));msg=S.modo==='dela'?'Ela ainda não comprou nada deste tipo.':'Sem peça no tamanho dela.'}
+ ni.innerHTML=`<div class="trilho${base?' base':''}">${lista.map(p=>`<button class="peca${S.sel===p.id?' ativa':''}" data-id="${p.id}" aria-pressed="${noEsp(p.id)}" title="${p.nome} · ${CORES[p.cor][0]}">${svgPeca(p.tipo,p.cor)}<b>${p.esp?'★ ':''}${p.nome}</b>${p.de==='loja'?`<i>loja · ${brl(p.preco)}</i>`:''}</button>`).join('')}</div>${base?'<div class="prat"></div>':''}${lista.length?'':`<div class="vazio">${msg}</div>`}`;
+}
+
+function figura(novo){
+ const e=S.esp,g=(id,cls)=>{const p=id&&peca(id);return p?`<g class="${id===novo?'entra':''}">${forma(p.tipo,p.cor)}</g>`:''};
+ const pele='url(#pele)',cabelo='#3a2a22';
+ let s=`<ellipse cx="100" cy="404" rx="44" ry="6" fill="#0002"/>
+ <path d="M80 46Q80 22 100 22Q120 22 120 46L125 104Q112 100 108 72H92Q88 100 75 104Z" fill="${cabelo}"/>
+ <path d="M70 88Q60 150 58 212M130 88Q140 150 142 212" stroke="#d6ad91" stroke-width="12" stroke-linecap="round" fill="none"/>
+ <rect x="93" y="58" width="14" height="24" rx="5" fill="${pele}"/>
+ <path d="M78 80Q100 74 122 80L130 90Q124 140 120 175Q128 200 126 215H74Q72 200 80 175Q76 140 70 90Z" fill="${pele}"/>
+ <path d="M77 210H99L96 394H86ZM101 210H123L114 394H104Z" fill="${pele}"/>
+ <path d="M80 392h18q2 6-2 8H78q-2-4 2-8ZM102 392h18q4 4 2 8h-18q-4-2-2-8Z" fill="#8a6142"/>
+ <circle cx="100" cy="48" r="17" fill="#ddb59a"/>`;
+ if(e.dress)s+=g(e.dress);
+ else{s+=e.bottom?g(e.bottom):`<path d="M76 200H124L126 236H102L100 222L98 236H74Z" fill="#e2d6c4"/>`;
+  s+=e.top?g(e.top):`<path d="M82 82Q100 92 118 82Q124 120 124 210H76Q76 120 82 82Z" fill="#ece3d6"/>`}
+ s+=g(e.outer)+g(e.colar)+g(e.bolsa);
+ s+=`<path d="M82 44Q86 25 100 25Q116 25 118 44Q109 33 96 35Q88 37 82 44Z" fill="${cabelo}"/>`;
+ $('fig').innerHTML=s;
+}
+
+function ficha(){
+ const p=S.sel&&peca(S.sel),f=$('ficha');
+ if(!p){f.innerHTML='<h3>Toque numa peça</h3><p style="color:var(--soft)">A peça vai para o espelho e aparece aqui com os detalhes.</p>';return}
+ const c=cli(),slot=T[p.tipo].slot,est=p.est?(p.est[slot==='bolsa'||slot==='colar'?'U':c.tam]||{}):{};
+ const ond=Object.entries(est).filter(([,n])=>n).map(([l,n])=>`${n} na ${l==='Ipanema'?'loja de Ipanema':'Gávea'}`).join(' e ');
+ f.innerHTML=`<div class="ficha"><div class="mini">${svgMini(p.tipo,p.cor)}</div><div>
+  <div class="t">${p.esp?'★ ':''}${p.nome}</div>
+  <p>Ref. ${p.ref} · Linho · ${CORES[p.cor][0]}${p.esp?' · peça especial: '+p.esp:''}</p>
+  ${p.de==='dela'?`<p><span class="tag">do closet dela</span> comprou em ${p.quando} (${p.onde})</p>`
+  :`<p class="preco">${brl(p.preco)}</p><p>${slot==='bolsa'||slot==='colar'?'Tamanho único':'Tamanho '+c.tam}: ${ond||'sem estoque'}</p>
+   ${p.cores.length>1?`<div class="cores" aria-label="Cores">${p.cores.map(k=>`<button data-cor="${k}" aria-pressed="${k===p.cor}" style="background:${CORES[k][1]}" title="${CORES[k][0]}" aria-label="${CORES[k][0]}"></button>`).join('')}</div>`:''}`}
+  <div class="bts">
+   <button class="bt" id="tirar">${noEsp(p.id)?'Tirar do espelho':'Pôr no espelho'}</button>
+   <button class="bt" id="fav">${S.fav.includes(p.id)?'♥ Favorita':'♡ Favorita'}</button>
+   ${p.de==='loja'?`<button class="bt" id="mal">${S.mal.includes(p.id)?'Na malinha ✓':'+ Malinha'}</button>`:''}
+  </div></div></div>`;
+}
+
+function resumo(){
+ const ord=['outer','top','bottom','dress','colar','bolsa'],ids=ord.map(k=>S.esp[k]).filter(Boolean),ps=ids.map(peca);
+ $('resumo').innerHTML=ps.length?ps.map(p=>`<li>${svgMini(p.tipo,p.cor)}<div>${p.nome}<small>Ref. ${p.ref} · ${CORES[p.cor][0]}</small></div>${p.de==='dela'?'<span class="tag">já é dela</span>':`<span class="tag l">${brl(p.preco)}</span>`}</li>`).join(''):'<li style="display:block;color:var(--soft)">Espelho vazio: toque nas peças dos armários.</li>';
+ const lj=ps.filter(p=>p.de==='loja'),tot=lj.reduce((a,p)=>a+p.preco,0);
+ $('total').innerHTML=lj.length?`<span>Da loja (${lj.length} ${lj.length>1?'peças':'peça'})</span><span>${brl(tot)}</span>`:'<span>Só peças que ela já tem</span><span></span>';
+ ['malLook','venda'].forEach(i=>$(i).disabled=!lj.length);['enviar','salvar','limpar'].forEach(i=>$(i).disabled=!ps.length);
+ const L=looks(),idx=L.findIndex(l=>JSON.stringify(Object.entries(l.esp).filter(([,v])=>v).sort())===JSON.stringify(Object.entries(S.esp).filter(([,v])=>v).sort()));
+ if(idx>=0)S.li=idx;$('nomeLook').textContent=idx>=0?L[idx].nome:'Look novo';
+}
+
+function tudo(novo){
+ const c=cli();$('ava').textContent=c.ini;$('cliInfo').textContent=`tam. ${c.tam} · ${c.compras} compras`;$('cliente').value=S.cli;
+ document.querySelectorAll('.modos button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.modo));
+ armario('E');armario('D');figura(novo);ficha();resumo();
+}
+
+function vestir(id){
+ const p=peca(id),slot=T[p.tipo].slot;
+ if(S.esp[slot]===id){delete S.esp[slot];S.sel=id;tudo();return}
+ S.esp[slot]=id;if(slot==='dress'){delete S.esp.top;delete S.esp.bottom}if(slot==='top'||slot==='bottom')delete S.esp.dress;
+ S.sel=id;tudo(id);const a=$('aviso');a.classList.add('on');clearTimeout(vestir.t);vestir.t=setTimeout(()=>a.classList.remove('on'),1400);
+}
+
+function abrir(html){$('modal').innerHTML=html;$('veu').classList.add('on');const f=$('modal').querySelector('input,textarea,button');f&&f.focus()}
+const fechar=()=>$('veu').classList.remove('on');
+
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.id){vestir(b.dataset.id);return}
+ if(b.dataset.a){const lado=b.closest('#armE')?'E':'D';S['aba'+lado]=S['aba'+lado]===b.dataset.a&&!['todas'].includes(b.dataset.a)?'todas':b.dataset.a;tudo();return}
+ if(b.dataset.m){S.modo=b.dataset.m;tudo();return}
+ if(b.dataset.cor){S.corx[S.sel]=b.dataset.cor;tudo(noEsp(S.sel)?S.sel:null);return}
+ const id=b.id,p=S.sel&&peca(S.sel);
+ if(id==='tirar'&&p){vestir(p.id)}
+ else if(id==='fav'&&p){S.fav=S.fav.includes(p.id)?S.fav.filter(x=>x!==p.id):[...S.fav,p.id];guardar();tudo()}
+ else if(id==='mal'&&p){S.mal=S.mal.includes(p.id)?S.mal.filter(x=>x!==p.id):[...S.mal,p.id];guardar();tudo();toast(S.mal.includes(p.id)?'Na malinha da '+cli().nome.split(' ')[0]:'Saiu da malinha')}
+ else if(id==='limpar'){S.esp={};tudo()}
+ else if(id==='antes'||id==='depois'){const L=looks();if(!L.length)return;S.li=(S.li+(id==='depois'?1:-1)+L.length)%L.length;S.esp={...L[S.li].esp};S.sel=Object.values(S.esp)[0]||null;tudo(S.esp.top||S.esp.dress)}
+ else if(id==='malLook'){const ids=Object.values(S.esp).filter(x=>peca(x).de==='loja');S.mal=[...new Set([...S.mal,...ids])];guardar();tudo();toast(ids.length+(ids.length>1?' peças foram':' peça foi')+' para a malinha')}
+ else if(id==='venda'){toast('No app de verdade, abre a venda já com as peças da loja deste look')}
+ else if(id==='salvar'){abrir(`<h3>Salvar look</h3><form id="fSalvar"><input id="nomeNovo" aria-label="Nome do look" placeholder="Ex.: Jantar de sexta" maxlength="40" required><div class="bts"><button class="bt p">Salvar na ficha da cliente</button><button type="button" class="bt" id="cancelar">Cancelar</button></div></form>`)}
+ else if(id==='enviar'){const ps=Object.values(S.esp).map(peca),n=cli().nome.split(' ')[0],dela=ps.filter(p=>p.de==='dela'),lj=ps.filter(p=>p.de==='loja');
+  const txt=`Oi, ${n}! Montei um look pra você 💛\n\n${dela.length?'Do seu closet: '+dela.map(p=>p.nome+' '+CORES[p.cor][0].toLowerCase()).join(', ')+'\n':''}${lj.length?'Da loja: '+lj.map(p=>`${p.nome} ${CORES[p.cor][0].toLowerCase()} (${brl(p.preco)})`).join(', ')+`\nTem o seu tamanho ${cli().tam}. Quer que eu separe ou mande na malinha?\n`:''}\nEquipe LINUM`;
+  abrir(`<h3>Mandar à cliente</h3><textarea id="msg" aria-label="Mensagem">${txt}</textarea><small>No app de verdade, o botão abre o WhatsApp da cliente com a imagem do look e esta mensagem.</small><div class="bts"><button class="bt p" id="copiar">Copiar mensagem</button><button class="bt" id="cancelar">Fechar</button></div>`)}
+ else if(id==='copiar'){navigator.clipboard.writeText($('msg').value).then(()=>toast('Mensagem copiada'),()=>toast('Não deu para copiar: selecione o texto'))}
+ else if(id==='cancelar')fechar();
+});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='fSalvar'){const n=$('nomeNovo').value.trim();if(!n)return;looks().push({nome:n,esp:{...S.esp}});guardar();fechar();tudo();toast('Look salvo na ficha da '+cli().nome.split(' ')[0])}});
+$('veu').addEventListener('click',e=>{if(e.target.id==='veu')fechar()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')fechar()});
+$('cliente').addEventListener('change',e=>{S.cli=e.target.value;S.mal=[];const L=looks();S.esp={...L[0].esp};S.li=0;S.sel=Object.values(S.esp)[0];S.abaE=S.abaD='todas';tudo()});
+
+const h=window.claude?.hot;
+h?.snapshot?.(()=>({cli:S.cli,modo:S.modo,esp:S.esp,sel:S.sel,abaE:S.abaE,abaD:S.abaD,corx:S.corx}));
+const start=d=>{if(d&&d.cli&&CLI[d.cli])Object.assign(S,d);tudo()};
+h?.ready?h.ready(start):start(h?.data);
+}
+</script>
+<script src="/marca-dagua.js" data-tipo="modelo"></script>
+</body>
+</html>
