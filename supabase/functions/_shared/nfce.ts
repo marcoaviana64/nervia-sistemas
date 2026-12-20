@@ -130,8 +130,10 @@ export function dhBrasilia(agora = Date.now()): string {
 }
 
 /** Rateia o desconto geral nos itens (proporcional ao valor de cada um; o último fica com a diferença dos centavos).
- *  Devolve, por item, vProd (preço de tabela × quantidade) e vDesc (desconto do item + parte do geral). */
-export function ratear(itens: ItemVenda[], descontoGeral: number): { vProd: number; vDesc: number }[] {
+ *  Devolve, por item, vProd (preço de tabela × quantidade), vDesc (desconto do item + parte do geral) e vUn (preço unitário da nota).
+ *  Peça vendida ACIMA do preço de tabela (Linum 3.25: o cadastro estava com o preço antigo e a vendedora cobrou o atual) sai na
+ *  nota pelo preço cobrado, sem desconto negativo: vUn = valor da peça ÷ quantidade. */
+export function ratear(itens: ItemVenda[], descontoGeral: number): { vProd: number; vDesc: number; vUn: number }[] {
   const base = itens.map((i) => cent(i.valor_total));
   const totalBase = base.reduce((a, b) => a + b, 0);
   const geral = cent(descontoGeral);
@@ -140,10 +142,11 @@ export function ratear(itens: ItemVenda[], descontoGeral: number): { vProd: numb
   return itens.map((it, k) => {
     const parte = k === itens.length - 1 ? geral - usado : Math.floor((geral * base[k]) / (totalBase || 1));
     usado += parte;
-    const vProd = cent(it.preco_tabela) * it.quantidade;
+    const tabela = cent(it.preco_tabela) * it.quantidade, acima = base[k] > tabela;
+    const vProd = acima ? base[k] : tabela;
     const vDesc = vProd - base[k] + parte;
     if (vDesc < 0) throw new Error(`A peça ${it.codigo} saiu por mais que o preço de tabela; confira a venda`);
-    return { vProd: vProd / 100, vDesc: vDesc / 100 };
+    return { vProd: vProd / 100, vDesc: vDesc / 100, vUn: acima ? vProd / 100 / it.quantidade : it.preco_tabela };
   });
 }
 
@@ -202,9 +205,9 @@ export function montarInfNFe(d: DadosNFCe): NFCeMontada {
     const prod =
       `<cProd>${txt(it.codigo || "SEM CODIGO", 60)}</cProd><cEAN>SEM GTIN</cEAN><xProd>${xProd}</xProd><NCM>${ncm}</NCM>` +
       (so(it.cest).length === 7 ? `<CEST>${so(it.cest)}</CEST>` : "") +
-      `<CFOP>${so(it.revenda ? (d.fiscal.cfop_revenda || "5102") : d.fiscal.cfop)}</CFOP><uCom>UN</uCom><qCom>${q.toFixed(4)}</qCom><vUnCom>${it.preco_tabela.toFixed(10)}</vUnCom>` +
+      `<CFOP>${so(it.revenda ? (d.fiscal.cfop_revenda || "5102") : d.fiscal.cfop)}</CFOP><uCom>UN</uCom><qCom>${q.toFixed(4)}</qCom><vUnCom>${rat[k].vUn.toFixed(10)}</vUnCom>` +
       `<vProd>${v2(rat[k].vProd)}</vProd><cEANTrib>SEM GTIN</cEANTrib><uTrib>UN</uTrib><qTrib>${q.toFixed(4)}</qTrib>` +
-      `<vUnTrib>${it.preco_tabela.toFixed(10)}</vUnTrib>` + (rat[k].vDesc > 0 ? `<vDesc>${v2(rat[k].vDesc)}</vDesc>` : "") + `<indTot>1</indTot>`;
+      `<vUnTrib>${rat[k].vUn.toFixed(10)}</vUnTrib>` + (rat[k].vDesc > 0 ? `<vDesc>${v2(rat[k].vDesc)}</vDesc>` : "") + `<indTot>1</indTot>`;
     const csosn = so(d.fiscal.csosn);
     if (!["102", "103", "300", "400"].includes(csosn)) throw new Error(`CSOSN ${csosn} ainda não tratado pelo Linum (use 102)`);
     const imposto = `<ICMS><ICMSSN102><orig>${so(d.fiscal.origem) || "0"}</orig><CSOSN>${csosn}</CSOSN></ICMSSN102></ICMS>`;

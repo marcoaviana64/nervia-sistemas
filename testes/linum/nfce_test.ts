@@ -44,6 +44,19 @@ Deno.test("rateio do desconto fecha no centavo", () => {
   assertThrows(() => N.ratear(base().itens, 5000), Error, "Desconto geral maior");
 });
 
+Deno.test("peça vendida acima do preço de tabela sai pelo preço cobrado (Linum 3.25, venda 93)", () => {
+  const d = base();
+  d.itens[0] = { ...d.itens[0], preco_tabela: 669, valor_total: 799, quantidade: 1 };
+  const r = N.ratear(d.itens, 0);
+  assertEquals(r[0].vProd, 799); assertEquals(r[0].vDesc, 0); assertEquals(r[0].vUn, 799);
+  const m = N.montarInfNFe(d);
+  const doc = X.parseXml(m.infNFe);
+  assertEquals(X.txt(doc, "det/prod/vUnCom"), "799.0000000000");
+  assertEquals(X.txt(doc, "det/prod/vProd"), "799.00");
+  const r2 = N.ratear([{ ...d.itens[0], quantidade: 2, preco_tabela: 669, valor_total: 1598 }], 0);
+  assertEquals(r2[0].vUn, 799); assertEquals(r2[0].vProd, 1598);
+});
+
 Deno.test("XML da NFC-e: totais, pagamentos com troco, homologação e QR Code v3", () => {
   const m = N.montarInfNFe(base());
   const doc = X.parseXml(m.infNFe);
