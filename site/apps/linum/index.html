@@ -108,6 +108,8 @@ button.chip{cursor:pointer}button.chip:hover{filter:brightness(.96)}
 .centro{padding:60px 16px;text-align:center;color:var(--ink-soft)}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:14px}
 .card h2{font-size:16px;margin:0 0 6px}
+details.qfecha>summary{cursor:pointer;font-size:16px;padding:2px 0}
+details.qfecha[open]>summary{margin-bottom:6px}
 .mut{color:var(--ink-soft);font-size:12.5px}
 .tw{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
@@ -1040,6 +1042,8 @@ const r2 = x => Math.round(x * 100) / 100;
 const cliente = id => CLIENTES.find(c => c.id === id);
 const eCartao = p => p.forma === "credito" || p.forma === "debito";
 // 2.54: vendas no cartão sem o CV do comprovante (para ligar à exportação da Rede)
+// 3.26 (pedido do Marco): os quadros de pendências da aba Vendas ficam fechados (só o título); abre ao clicar e continua aberto ao redesenhar
+const QABERTO = new Set();
 const semCv = v => !v.cancelada_em && (v.pagamentos || []).some(p => eCartao(p) && !p.cv);
 // 2.83: o que entrou na venda = total − crédito da cliente (o crédito veio de uma venda que já foi contada)
 const vPago = v => Number(v.valor_total) - Number(v.credito_usado || 0);
@@ -1112,17 +1116,17 @@ async function telaVendas() {
     ${dono() && ok.length ? `<div class="grade2" style="margin-bottom:12px">
       <div class="card"><h2>Por loja</h2>${grupo(v => v.loja_id, v => loja(v.loja_id).nome).map(g => `<div class="vlin"><span>${esc(g.nome)} · ${n(g.n)} venda(s)</span><b>${brl(g.t)}</b></div>`).join("")}</div>
       <div class="card"><h2>Por vendedora</h2>${grupo(v => v.vendedora_id, v => v.vendedora_nome).map(g => `<div class="vlin"><span>${esc(g.nome)} · ${n(g.n)} venda(s)${g.c ? ` · comissão ${brl(g.c)}` : ""}</span><b>${brl(g.t)}</b></div>`).join("")}</div></div>` : ""}
-    ${VENDAS.some(semCv) ? `<div class="card" id="vsemcv"><h2>Vendas no cartão sem comprovante <span class="mut">(no período${dono() ? "" : ", suas"})</span></h2>
+    ${VENDAS.some(semCv) ? `<details class="card qfecha" id="vsemcv"${QABERTO.has("vsemcv") ? " open" : ""}><summary><b>Vendas no cartão sem comprovante</b> <span class="mut">(${n(VENDAS.filter(semCv).length)} no período${dono() ? "" : ", suas"})</span></summary>
       <div class="mut" style="margin-bottom:6px">Informe o CV do comprovante da maquininha: é o que liga a venda à exportação da Rede.</div>
-      ${VENDAS.filter(semCv).map(v => `<div class="vlin"><span>Nº ${v.id} · ${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(v.vendedora_nome)} · ${brl(vPago(v))}</span><button type="button" class="lnk" data-semcv="${v.id}">Informar comprovante</button></div>`).join("")}</div>` : ""}
-    ${pres.length ? `<div class="card" id="vprevendas"><h2>Pré-vendas em aberto <span class="mut">(${n(pres.length)})</span></h2>
+      ${VENDAS.filter(semCv).map(v => `<div class="vlin"><span>Nº ${v.id} · ${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(v.vendedora_nome)} · ${brl(vPago(v))}</span><button type="button" class="lnk" data-semcv="${v.id}">Informar comprovante</button></div>`).join("")}</details>` : ""}
+    ${pres.length ? `<details class="card qfecha" id="vprevendas"${QABERTO.has("vprevendas") ? " open" : ""}><summary><b>Pré-vendas em aberto</b> <span class="mut">(${n(pres.length)})</span></summary>
       <div class="mut" style="margin-bottom:6px">Vendas guardadas para conferir preço, estoque ou transferência. Não mexeram no estoque. Depois de acertar, clique em Continuar.</div>
       ${pres.map(x => { const c = x.cliente_id ? cliente(x.cliente_id) : null, meu = dono() || x.criado_por === EU;
         return `<div class="vlin"><span>Nº ${x.id} · ${dataHoraBR(x.atualizado_em || x.criado_em)} · ${esc(loja(x.loja_id).nome)} · ${esc(x.criado_nome || "")}${c ? " · " + esc(c.nome) : ""} · ${n(x.pecas)} peça${x.pecas === 1 ? "" : "s"} · ${brl(x.total)}<br><span class="tag lento">pendência</span> ${esc(x.pendencia)}</span>
-          <span class="acs">${meu ? `<button type="button" class="lnk" data-pvcont="${x.id}">Continuar</button><button type="button" class="lnk perigo" data-pvdesc="${x.id}">Descartar</button>` : ""}</span></div>`; }).join("")}</div>` : ""}
-    ${semCli.length ? `<div class="card" id="vsemcli"><h2>Vendas sem cliente <span class="mut">(últimos 60 dias${controla() ? "" : ", suas"})</span></h2>
+          <span class="acs">${meu ? `<button type="button" class="lnk" data-pvcont="${x.id}">Continuar</button><button type="button" class="lnk perigo" data-pvdesc="${x.id}">Descartar</button>` : ""}</span></div>`; }).join("")}</details>` : ""}
+    ${semCli.length ? `<details class="card qfecha" id="vsemcli"${QABERTO.has("vsemcli") ? " open" : ""}><summary><b>Vendas sem cliente</b> <span class="mut">(${n(semCli.length)} nos últimos 60 dias${controla() ? "" : ", suas"})</span></summary>
       <div class="mut" style="margin-bottom:6px">Esqueceu de colocar a cliente? Coloque aqui: a venda entra no histórico dela.</div>
-      ${semCli.map(x => `<div class="vlin"><span>Nº ${x.id} · ${dataBR(x.data)} · ${esc(loja(x.loja_id).nome)} · ${esc(x.vendedora_nome)} · <span class="mut">${esc(x.pecas)}</span></span><button type="button" class="lnk" data-semcli="${x.id}">Colocar cliente</button></div>`).join("")}</div>` : ""}
+      ${semCli.map(x => `<div class="vlin"><span>Nº ${x.id} · ${dataBR(x.data)} · ${esc(loja(x.loja_id).nome)} · ${esc(x.vendedora_nome)} · <span class="mut">${esc(x.pecas)}</span></span><button type="button" class="lnk" data-semcli="${x.id}">Colocar cliente</button></div>`).join("")}</details>` : ""}
     <div class="card"><div class="tw"><table><thead><tr><th>Nº</th><th>Data</th><th>Loja</th><th>Vendedora</th><th>Cliente</th><th>Peças</th><th>Pagamento</th><th class="num">Total</th></tr></thead><tbody>
       ${VENDAS.length ? VENDAS.map(v => { const its = ITENS.filter(i => i.venda_id === v.id), c = cliente(v.cliente_id);
         return `<tr class="vrow ${v.cancelada_em ? "cancelada" : ""}" data-v="${v.id}" style="cursor:pointer"><td>${v.id}${nfTag(v)}${devTag(v)}</td><td>${dataBR(v.data)}</td><td>${esc(loja(v.loja_id).nome)}</td>
@@ -1142,6 +1146,7 @@ async function telaVendas() {
   $("fvate").onchange = e => { FV.ate = e.target.value || FV.ate; telaVendas(); };
   if ($("fvloja")) { $("fvloja").onchange = e => { FV.loja = e.target.value; telaVendas(); }; $("fvvend").onchange = e => { FV.vend = e.target.value; telaVendas(); }; }
   document.querySelectorAll(".vrow").forEach(r => r.onclick = () => verVenda(Number(r.dataset.v)));
+  document.querySelectorAll("details.qfecha").forEach(d => d.ontoggle = () => d.open ? QABERTO.add(d.id) : QABERTO.delete(d.id));
   document.querySelectorAll("[data-semcli]").forEach(b => b.onclick = () => clienteDaVenda(semCli.find(x => x.id === +b.dataset.semcli)));
   document.querySelectorAll("[data-semcv]").forEach(b => b.onclick = () => verVenda(+b.dataset.semcv, true));
   document.querySelectorAll("[data-pvcont]").forEach(b => b.onclick = () => novaVenda({ prevenda: pres.find(x => x.id === +b.dataset.pvcont) }));

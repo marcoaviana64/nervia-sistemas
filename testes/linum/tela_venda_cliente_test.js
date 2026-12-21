@@ -83,9 +83,10 @@ async function pagina(ctx, papel) {
   await pg.waitForSelector('#app:not(.oculto)');
   return { pg, erros };
 }
-async function vendas(pg) {
+async function vendas(pg, abrir = true) {
   await pg.click('.barra .grupo[data-g="vendas"]'); await pg.waitForTimeout(150);
   await pg.click('#abaVendas'); await pg.waitForSelector('#vnova'); await pg.waitForTimeout(200);
+  if (abrir) for (const s of await pg.locator('details.qfecha:not([open]) > summary').all()) { await s.click(); await pg.waitForTimeout(50); }
 }
 const print = async (pg, nome) => { if (SAIDA) await pg.screenshot({ path: path.join(SAIDA, nome + '.png'), fullPage: true }); };
 const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filter(x => x[0] === fn); return l.length ? l[l.length - 1][1] : null; }, fn);

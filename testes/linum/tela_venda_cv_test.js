@@ -98,10 +98,11 @@ async function vendas(pg) {
 }
 const print = async (pg, nome) => { if (SAIDA) await pg.screenshot({ path: path.join(SAIDA, nome + '.png'), fullPage: true }); };
 const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filter(x => x[0] === fn); return l.length ? l[l.length - 1][1] : null; }, fn);
-async function vendas(pg) {
+async function vendas(pg, abrir = true) {
   await pg.evaluate(() => { const d = document.getElementById('dlg2'); if (d.open) d.close(); });
   await pg.click('.barra .grupo[data-g="vendas"]'); await pg.waitForTimeout(150);
   await pg.click('#abaVendas'); await pg.waitForSelector('#vnova'); await pg.waitForTimeout(200);
+  if (abrir) for (const s of await pg.locator('details.qfecha:not([open]) > summary').all()) { await s.click(); await pg.waitForTimeout(50); }
 }
 async function nova(pg) {
   await pg.evaluate(() => { const d = document.getElementById('dlg2'); if (d.open) d.close(); });   // extrato da venda anterior (2.56)
@@ -115,7 +116,10 @@ async function nova(pg) {
   try {
     const ctx = await b.newContext({ viewport: { width: 1280, height: 900 } });
     const { pg, erros } = await pagina(ctx, 'vendedora');
-    await vendas(pg);
+    await vendas(pg, false);
+    ok(await pg.locator('#vsemcv').evaluate(d => !d.open) && (await pg.locator('#vsemcv > summary').innerText()).includes('(1 no período'), 'quadro começa fechado, só o título com o número (3.26)');
+    await pg.click('#vsemcv > summary');
+    ok(await pg.locator('#vsemcv').evaluate(d => d.open), 'clicar no título abre o quadro');
     const q = await pg.locator('#vsemcv').innerText();
     ok(q.includes('Nº 5') && !q.includes('Nº 6'), 'quadro "Vendas no cartão sem comprovante" só com a venda sem CV');
     await print(pg, 'cv_quadro');
