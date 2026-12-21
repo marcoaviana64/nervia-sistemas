@@ -97,10 +97,11 @@ async function vendas(pg) {
 }
 const print = async (pg, nome) => { if (SAIDA) await pg.screenshot({ path: path.join(SAIDA, nome + '.png'), fullPage: true }); };
 const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filter(x => x[0] === fn); return l.length ? l[l.length - 1][1] : null; }, fn);
-async function vendas(pg) {
+async function vendas(pg, abrir = true) {
   await pg.evaluate(() => { ['dlg', 'dlg2'].forEach(i => { const d = document.getElementById(i); if (d.open) d.close(); }); });
   await pg.click('.barra .grupo[data-g="vendas"]'); await pg.waitForTimeout(150);
   await pg.click('#abaVendas'); await pg.waitForSelector('#vnova'); await pg.waitForTimeout(250);
+  if (abrir) for (const s of await pg.locator('details.qfecha:not([open]) > summary').all()) { await s.click(); await pg.waitForTimeout(50); }
 }
 const add = async (pg, busca, k = 0) => { await pg.fill('#nvpq', busca); await pg.waitForTimeout(200); await pg.locator('#nvres [data-add]').nth(k).click(); await pg.waitForTimeout(150); };
 
@@ -130,6 +131,7 @@ const add = async (pg, busca, k = 0) => { await pg.fill('#nvpq', busca); await p
       && s1.p.dados.obs === 'cliente volta às 16h' && s1.p.total === 3600, 'pré-venda guarda peças, quantidades, valor digitado, observação e total');
     ok(await pg.evaluate(() => !window.__S.rpc.some(x => x[0] === 'lin_venda_registrar')), 'salvar a pré-venda não registra venda');
     ok(!(await pg.locator('#dlg').evaluate(x => x.open)), 'a janela da venda fecha');
+    if (!(await pg.locator('#vprevendas').evaluate(d => d.open))) await pg.click('#vprevendas > summary');
     const card = await pg.locator('#vprevendas').innerText();
     ok(card.includes('Nº 21') && card.includes('falta transferir') && card.includes('3 peças'), 'quadro "Pré-vendas em aberto" com a pendência');
     await print(pg, 'prevenda_quadro');
