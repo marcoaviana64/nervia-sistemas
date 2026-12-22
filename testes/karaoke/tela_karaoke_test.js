@@ -1,0 +1,65 @@
+// Tela do karaokê (site/karaoke/): uma TV e dois celulares no mesmo navegador. Imitados: Realtime (BroadcastChannel),
+// player do YouTube e a função de busca. Uso: QRLIB=<qrcode.js 1.4.4> node testes/karaoke/tela_karaoke_test.js [pasta_prints]
+const path = require("path"), fs = require("fs"), http = require("http"), os = require("os");
+const { chromium } = require("playwright");
+const SITE = path.resolve(__dirname, "../../site"), SAIDA = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "karaoke-"));
+let falhas = 0; const ok = (c, n) => { console.log((c ? "ok  " : "FALHOU  ") + n); if (!c) falhas++; };
+const SB = `window.supabase={createClient:()=>({removeChannel(c){c.bc.close()},channel(n){const bc=new BroadcastChannel(n);const c={bc,on(a,b,f){bc.onmessage=e=>f({payload:e.data});return c},subscribe(f){setTimeout(()=>f("SUBSCRIBED"),20);return c},send(m){bc.postMessage(m.payload)}};return c}})};`;
+const YT = `window.YT={Player:class{constructor(id,o){this.o=o;window.__p=this;this.f=document.createElement("iframe");document.getElementById(id).replaceWith(this.f);setTimeout(()=>{o.events.onReady({target:this});this.loadVideoById(o.videoId)},10)}
+loadVideoById(v){this.v=v;(window.__v=window.__v||[]).push(v);this.f.srcdoc="<body style='margin:0;background:#123;color:#fff;font:7vw sans-serif;display:grid;place-content:center;height:100vh'>vídeo "+v+"</body>";setTimeout(()=>{if((window.__ruins||[]).includes(v))this.o.events.onError({data:150});else this.s(1)},30)}
+s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2)this.s(1)} pauseVideo(){if(this.st===1)this.s(2)} getPlayerState(){return this.st} getDuration(){return 200} getCurrentTime(){return window.__t||10}}};setTimeout(()=>window.onYouTubeIframeAPIReady&&onYouTubeIframeAPIReady(),5);`;
+(async () => {
+  const srv = http.createServer((q, r) => { let p = decodeURI(q.url.split("?")[0]); if (p.endsWith("/")) p += "index.html"; fs.readFile(path.join(SITE, p), (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": { ".html": "text/html", ".js": "text/javascript" }[path.extname(p)] || "application/octet-stream" }); r.end(b); }); }).listen(8861);
+  const nav = await chromium.launch();
+  const erros = []; let modo = "ok", buscas = 0; const URL0 = "http://127.0.0.1:8861/karaoke/";
+  const ctx = await nav.newContext({ deviceScaleFactor: 2, viewport: { width: 1280, height: 720 } });
+  await ctx.route(/jsdelivr/, (r) => r.fulfill({ contentType: "text/javascript", body: SB }));
+  await ctx.route(/cdnjs/, (r) => process.env.QRLIB ? r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(process.env.QRLIB) }) : r.abort());
+  await ctx.route(/youtube\.com\/iframe_api/, (r) => r.fulfill({ contentType: "text/javascript", body: YT }));
+  await ctx.route(/karaoke-busca/, (r) => { buscas++; r.fulfill({ status: modo === "ok" ? 200 : 429, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, contentType: "application/json",
+    body: JSON.stringify(modo === "ok" ? { ok: true, videos: [{ id: "AAAAAAAAAAA", titulo: "Trem Bala karaokê", canal: "Canal A" }, { id: "BBBBBBBBBBB", titulo: "Trem Bala <img src=x onerror=window.__xss=1>", canal: "Canal B" }] } : { ok: false, mensagem: "Acabaram as 100 buscas grátis de hoje no YouTube." }) }); });
+  const pagina = async (w, h) => { const p = await ctx.newPage(); p.on("pageerror", (e) => erros.push(e.message)); p.on("dialog", (d) => d.accept()); await p.setViewportSize({ width: w, height: h }); return p; };
+  const tv = await pagina(1280, 720); await tv.goto(URL0); await tv.screenshot({ path: SAIDA + "/0-entrada.png" });
+  await tv.click("#abrirTv"); await tv.waitForTimeout(300);
+  const sala = await tv.textContent("[data-sala]"); ok(/^[A-HJ-NP-Z2-9]{6}$/.test(sala), "TV abre com código da festa");
+  if (process.env.QRLIB) ok(await tv.locator("#aEspera .qr svg").isVisible(), "QR code na tela");
+  await tv.screenshot({ path: SAIDA + "/1-tv-espera.png" });
+  const celular = async (nome) => { const p = await pagina(390, 844); await p.goto(URL0 + "#" + sala); await p.evaluate(() => localStorage.removeItem("karaoke-pid")); await p.evaluate(() => localStorage.removeItem("karaoke-nome")); await p.reload(); await p.fill("#nome", nome); await p.click("#fNome button"); return p; };
+  const c1 = await celular("Marco"), c2 = await celular("Gorette");
+  await c1.waitForSelector("text=Ligado na TV"); ok(true, "celular liga na TV");
+  await c1.waitForTimeout(300); await c1.screenshot({ path: SAIDA + "/2-celular.png" });
+  await c1.locator("li", { hasText: "Caça e Caçador" }).getByText("Cantar", { exact: true }).click();
+  await tv.waitForSelector("#aChama:not([hidden])"); ok((await tv.textContent("#cNome")) === "Marco", "TV chama o cantor pelo nome");
+  await tv.screenshot({ path: SAIDA + "/3-tv-chamada.png" });
+  await c2.fill("input[type=search]", "trem bala"); await c2.keyboard.press("Enter"); await c2.waitForSelector("text=No YouTube");
+  ok(!(await c2.evaluate(() => window.__xss)), "título estranho do YouTube não vira código"); await c2.screenshot({ path: SAIDA + "/4-celular-busca.png" });
+  await tv.evaluate(() => { window.__ruins = ["AAAAAAAAAAA"]; });
+  await c2.locator("li", { hasText: "Canal A" }).getByText("Cantar", { exact: true }).click(); await c2.waitForSelector("text=Você é o 1º");
+  await c2.fill("input[type=search]", ""); await c2.fill("input[type=search]", "evidencias"); await c2.keyboard.press("Enter"); await c2.waitForSelector("text=Prontas para cantar"); ok(true, "busca acha no catálogo sem acento");
+  await c2.locator("li", { hasText: "Evidências" }).first().getByText("Cantar", { exact: true }).click(); await tv.waitForSelector("#corpoTv li:nth-child(2)");
+  await tv.click("#cJa"); await tv.waitForSelector("#video:not([hidden])"); await tv.waitForTimeout(300);
+  ok((await tv.evaluate(() => __v[0])) === "ITDUnWCbFug", "toca o vídeo certo"); await tv.screenshot({ path: SAIDA + "/5-tv-cantando.png" });
+  await c2.waitForSelector("#palma"); for (let i = 0; i < 12; i++) await c2.click("#palma"); await tv.waitForFunction(() => /12 palmas/.test(document.getElementById("bMusica").textContent)); ok(true, "palmas chegam na TV");
+  ok(await c1.locator("#palma").count() === 0, "quem canta não aplaude a si mesmo");
+  await c1.click("#agora >> text=Pausar"); await tv.waitForFunction(() => __p.st === 2); await c1.click("#agora >> text=Continuar"); await tv.waitForFunction(() => __p.st === 1); ok(true, "pausar e continuar pelo celular");
+  await c2.click("#abasCel button:nth-child(2)"); await c1.click("#abasCel button:nth-child(2)");
+  ok(await c1.getByText("Tirar", { exact: true }).count() === 0 && await c2.getByText("Tirar", { exact: true }).count() === 2, "cada um só tira as próprias músicas");
+  await c2.screenshot({ path: SAIDA + "/6-celular-fila.png" });
+  await tv.evaluate(() => __p.s(0)); await tv.waitForSelector("#aNota:not([hidden])"); await tv.waitForTimeout(2000);
+  const nota = +(await tv.textContent("#nNum")); ok(nota >= 75 && nota <= 100, "nota no final: " + nota); await tv.screenshot({ path: SAIDA + "/7-tv-nota.png" });
+  await tv.waitForSelector("#aChama:not([hidden])", { timeout: 12000 }); ok((await tv.textContent("#cNome")) === "Gorette", "passa sozinho para o próximo");
+  await tv.waitForFunction(() => __v.at(-1) === "BBBBBBBBBBB", null, { timeout: 15000 }); ok(true, "começa sozinho e troca de versão quando o vídeo não toca fora do YouTube");
+  await tv.click("#abasTv button:nth-child(3)"); ok(/Marco/.test(await tv.textContent("#corpoTv")), "placar das notas");
+  await tv.reload(); ok((await tv.textContent("#abrirTv")) === "Continuar a festa", "recarregar não perde a festa"); await tv.click("#abrirTv"); await tv.waitForSelector("#aChama:not([hidden])");
+  ok((await tv.textContent("[data-sala]")) === sala && /Trem Bala/.test(await tv.textContent("#cMusica")), "mesma sala e a música volta");
+  await c2.waitForSelector("text=Subindo ao palco"); await c2.locator("li", { hasText: "Evidências" }).getByText("Tirar", { exact: true }).click(); await tv.waitForFunction(() => !document.querySelector("#corpoTv li")); ok(true, "tirar da fila pelo celular");
+  await tv.click("#abasTv button:nth-child(2)"); await tv.fill("[aria-label='Quem vai cantar']", "Vovó"); await tv.locator("#corpoTv").getByText("Natal", { exact: true }).click(); await tv.locator("#corpoTv").getByText("Cantar", { exact: true }).first().click();
+  ok(/Vovó/.test(await tv.textContent("#corpoTv")), "pedir pela própria TV");
+  modo = "cota"; await c1.click("#abasCel button:nth-child(1)"); await c1.fill("input[type=search]", "xyz qualquer"); await c1.keyboard.press("Enter"); await c1.waitForSelector("text=Acabaram as 100"); ok(true, "cota do YouTube acabada é explicada");
+  const n = buscas; await c1.fill("input[type=search]", "https://youtu.be/CCCCCCCCCCC?si=x"); await c1.keyboard.press("Enter"); await c1.fill("[aria-label='Nome da música']", "Parabéns"); await c1.locator(".msg").getByText("Cantar", { exact: true }).click(); await c1.waitForSelector("text=/Você é o \\dº/"); ok(buscas === n, "link colado entra na fila sem gastar busca");
+  await c1.click("[aria-label^='Guardar']").catch(() => {});
+  for (const [p, w] of [[c1, 390], [c2, 390], [tv, 1280]]) ok(await p.evaluate(() => document.documentElement.scrollWidth) <= w, "sem rolagem lateral em " + w);
+  await tv.setViewportSize({ width: 390, height: 844 }); ok(await tv.evaluate(() => document.documentElement.scrollWidth) <= 390, "TV aberta num celular não quebra"); await tv.screenshot({ path: SAIDA + "/8-tv-estreita.png" });
+  ok(!erros.length, "sem erro na página " + erros.join(" | "));
+  await nav.close(); srv.close(); console.log(falhas ? falhas + " FALHA(S)" : "TUDO OK", SAIDA); process.exit(falhas ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

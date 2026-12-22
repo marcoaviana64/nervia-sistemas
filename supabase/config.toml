@@ -58,3 +58,7 @@ verify_jwt = false
 # Ponte do conector do Pierre (finanças pessoais do Marco; sem login, endereço com código secreto; só leitura)
 [functions.pierre-mcp]
 verify_jwt = false
+
+# Karaokê (site/karaoke/, uso pessoal): busca no YouTube sem login, com limite por IP
+[functions.karaoke-busca]
+verify_jwt = false
