@@ -38,7 +38,7 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   await c2.fill("input[type=search]", ""); await c2.fill("input[type=search]", "evidencias"); await c2.keyboard.press("Enter"); await c2.waitForSelector("text=Prontas para cantar"); ok(true, "busca acha no catálogo sem acento");
   await c2.locator("li", { hasText: "Evidências" }).first().getByText("Cantar", { exact: true }).click(); await tv.waitForSelector("#corpoTv li:nth-child(2)");
   await tv.click("#cJa"); await tv.waitForSelector("#video:not([hidden])"); await tv.waitForTimeout(300);
-  ok((await tv.evaluate(() => __v[0])) === "ITDUnWCbFug", "toca o vídeo certo"); await tv.screenshot({ path: SAIDA + "/5-tv-cantando.png" });
+  ok((await tv.evaluate(() => __v[0])) === "hr2KKaY5cbE", "toca o vídeo certo"); await tv.screenshot({ path: SAIDA + "/5-tv-cantando.png" });
   await c2.waitForSelector("#palma"); for (let i = 0; i < 12; i++) await c2.click("#palma"); await tv.waitForFunction(() => /12 palmas/.test(document.getElementById("bMusica").textContent)); ok(true, "palmas chegam na TV");
   ok(await c1.locator("#palma").count() === 0, "quem canta não aplaude a si mesmo");
   await c1.click("#agora >> text=Pausar"); await tv.waitForFunction(() => __p.st === 2); await c1.click("#agora >> text=Continuar"); await tv.waitForFunction(() => __p.st === 1); ok(true, "pausar e continuar pelo celular");

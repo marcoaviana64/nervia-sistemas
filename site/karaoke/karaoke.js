@@ -23,7 +23,7 @@ const txt = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().sl
 let tAviso;
 function avisar(t, ruim) {
   const a = $("nota-rapida"); a.textContent = t; a.className = ruim ? "ruim" : ""; a.hidden = false;
-  clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, 4500);
+  clearTimeout(tAviso); tAviso = setTimeout(() => { a.hidden = true; }, ruim ? 9000 : 4500);
 }
 const CORES = ["--ouro", "--rosa", "--verde", "--azul"];
 for (let i = 0; i < 28; i++) $("luzes").append(el("i", { style: `--c:var(${CORES[i % 4]});animation-delay:${(i % 7) * -0.4}s` }));
@@ -203,16 +203,17 @@ async function cantar() {
   clearInterval(relogio); T.fase = "cantando"; T.pausado = false; mostrar("video");
   tentativas = [T.atual.id, ...(T.atual.alt || [])]; mudou(); tocar();
 }
-async function tocar() {
+const MOTIVO = { 100: "foi apagado do YouTube", 101: "só toca dentro do YouTube", 150: "só toca dentro do YouTube" };
+async function tocar(cod) {
   const k = T.atual?.k, id = tentativas.shift();
-  if (!id) { avisar(`"${T.atual.titulo}" não pode tocar fora do YouTube. Peça outra versão.`, true); return proximo(); }
+  if (!id) { avisar(`O vídeo de "${T.atual.titulo}" ${MOTIVO[cod] || `deu erro no YouTube (código ${cod})`}. Peça outra versão.`, true); return proximo(); }
   try { await apiPronta; } catch { return; }
   if (T.fase !== "cantando" || T.atual?.k !== k) return;
   if (player?.loadVideoById) player.loadVideoById(id);
   else player = new YT.Player("player", { width: "100%", height: "100%", videoId: id, playerVars: { autoplay: 1, playsinline: 1, rel: 0, hl: "pt", origin: location.origin },
     events: {
       onReady: (e) => { if (T.fase === "cantando") e.target.playVideo(); },
-      onError: () => { if (T.fase === "cantando") tocar(); },
+      onError: (e) => { if (T.fase === "cantando") tocar(e.data); },
       onStateChange: (e) => {
         if (T.fase !== "cantando") return;
         if (e.data === 0) return darNota();
