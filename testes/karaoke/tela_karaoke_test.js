@@ -17,7 +17,7 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   await ctx.route(/cdnjs/, (r) => process.env.QRLIB ? r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(process.env.QRLIB) }) : r.abort());
   await ctx.route(/youtube\.com\/iframe_api/, (r) => r.fulfill({ contentType: "text/javascript", body: YT }));
   await ctx.route(/karaoke-busca/, (r) => { buscas++; r.fulfill({ status: modo === "ok" ? 200 : 429, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, contentType: "application/json",
-    body: JSON.stringify(modo === "ok" ? { ok: true, videos: [{ id: "AAAAAAAAAAA", titulo: "Trem Bala karaokê", canal: "Canal A" }, { id: "BBBBBBBBBBB", titulo: "Trem Bala <img src=x onerror=window.__xss=1>", canal: "Canal B" }] } : { ok: false, mensagem: "Acabaram as 100 buscas grátis de hoje no YouTube." }) }); });
+    body: JSON.stringify(modo === "ok" ? { ok: true, videos: [{ id: "AAAAAAAAAAA", titulo: "Trem Bala karaokê", canal: "Canal A" }, { id: "BBBBBBBBBBB", titulo: "Trem Bala <img src=x onerror=window.__xss=1>", canal: "Canal B" }, { id: "DDDDDDDDDDD", titulo: "Ana Vilela _ Trem Bala _ Karaokê (música original)", canal: "Canal C" }] } : { ok: false, mensagem: "Acabaram as 100 buscas grátis de hoje no YouTube." }) }); });
   const pagina = async (w, h) => { const p = await ctx.newPage(); p.on("pageerror", (e) => erros.push(e.message)); p.on("dialog", (d) => d.accept()); await p.setViewportSize({ width: w, height: h }); return p; };
   const tv = await pagina(1280, 720); await tv.goto(URL0); await tv.screenshot({ path: SAIDA + "/0-entrada.png" });
   await tv.click("#abrirTv"); await tv.waitForTimeout(300);
@@ -28,11 +28,11 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   const c1 = await celular("Marco"), c2 = await celular("Gorette");
   await c1.waitForSelector("text=Ligado na TV"); ok(true, "celular liga na TV");
   await c1.waitForTimeout(300); await c1.screenshot({ path: SAIDA + "/2-celular.png" });
-  await c1.locator("li", { hasText: "Caça e Caçador" }).getByText("Cantar", { exact: true }).click();
+  ok(await c1.locator("#corpoCel li").count() === await c1.locator("#corpoCel .orig").count(), "abre nas gravações originais"); await c1.click("text=/^Fábio Jr\\.$/ >> nth=0"); await c1.locator("li", { hasText: "Caça e Caçador" }).getByText("Cantar", { exact: true }).click();
   await tv.waitForSelector("#aChama:not([hidden])"); ok((await tv.textContent("#cNome")) === "Marco", "TV chama o cantor pelo nome");
   await tv.screenshot({ path: SAIDA + "/3-tv-chamada.png" });
   await c2.fill("input[type=search]", "trem bala"); await c2.keyboard.press("Enter"); await c2.waitForSelector("text=No YouTube");
-  ok(!(await c2.evaluate(() => window.__xss)), "título estranho do YouTube não vira código"); await c2.screenshot({ path: SAIDA + "/4-celular-busca.png" });
+  ok(/Canal C/.test(await c2.textContent("#corpoCel ul:last-of-type li:first-child")), "busca mostra a gravação original primeiro"); ok(!(await c2.evaluate(() => window.__xss)), "título estranho do YouTube não vira código"); await c2.screenshot({ path: SAIDA + "/4-celular-busca.png" });
   await tv.evaluate(() => { window.__ruins = ["AAAAAAAAAAA"]; });
   await c2.locator("li", { hasText: "Canal A" }).getByText("Cantar", { exact: true }).click(); await c2.waitForSelector("text=Você é o 1º");
   await c2.fill("input[type=search]", ""); await c2.fill("input[type=search]", "evidencias"); await c2.keyboard.press("Enter"); await c2.waitForSelector("text=Prontas para cantar"); ok(true, "busca acha no catálogo sem acento");

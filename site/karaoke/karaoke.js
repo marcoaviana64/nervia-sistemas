@@ -42,7 +42,10 @@ function mandar(m) { if (canal && ligado) canal.send({ type: "broadcast", event:
 
 /* ---------- músicas: catálogo, busca, link ---------- */
 const CATALOGO = window.KARAOKE_CATALOGO.map(([grupo, titulo, canalV, id, ...alt]) => ({ grupo, titulo, canal: canalV, id, alt }));
-const GRUPOS = [...new Set(CATALOGO.map((c) => c.grupo))];
+const GRUPOS = [...new Set(CATALOGO.map((c) => c.grupo))], ORIGINAIS = new Set(window.KARAOKE_ORIGINAIS), G_ORIG = "Gravação original";
+/** Gravação original com a voz reduzida: pela lista ou pelo que o canal escreve no título. */
+const ehOriginal = (v) => ORIGINAIS.has(v.id) || /musica original|(playback|gravacao|versao) original|vocal reduzido|reducao de voz/.test(semAc(v.titulo));
+const originaisAntes = (vs) => [...vs.filter(ehOriginal), ...vs.filter((v) => !ehOriginal(v))];
 let favoritas = guarda.ler("favoritas", []);
 const ehFav = (id) => favoritas.some((f) => f.id === id);
 function favoritar(v) {
@@ -63,7 +66,7 @@ async function buscarYoutube(q) {
 }
 /** Painel de escolha de músicas (o mesmo no celular e na TV). pedir(musica) coloca na fila. */
 function painelMusicas(pedir) {
-  const st = { q: "", grupo: GRUPOS[0], achados: null, erro: "", buscando: false };
+  const st = { q: "", grupo: G_ORIG, achados: null, erro: "", buscando: false };
   const campo = el("input", { type: "search", enterkeyhint: "search", "aria-label": "Música ou cantor", placeholder: "Música ou cantor" });
   const form = el("form", { class: "busca", onsubmit: (e) => { e.preventDefault(); campo.blur(); buscar(); } }, campo);
   const Fala = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -86,12 +89,12 @@ function painelMusicas(pedir) {
     const minha = ++vez; st.buscando = true; desenhar();
     const r = await buscarYoutube(st.q);
     if (minha !== vez) return;
-    st.buscando = false; if (r.ok) st.achados = r.videos; else st.erro = r.mensagem;
+    st.buscando = false; if (r.ok) st.achados = originaisAntes(r.videos); else st.erro = r.mensagem;
     desenhar();
   }
   campo.addEventListener("input", () => { if (!campo.value) { vez++; st.q = ""; st.achados = null; st.erro = ""; st.link = null; st.buscando = false; desenhar(); } });
   const lista = (vs) => el("ul", {}, ...vs.map((v, i) => el("li", {},
-    el("div", { class: "t" }, el("b", {}, v.titulo), el("span", { class: "fraco pq" }, v.canal || "")),
+    el("div", { class: "t" }, el("b", {}, v.titulo), el("span", { class: "fraco pq" }, v.canal || "", ehOriginal(v) ? el("span", { class: "orig" }, " · gravação original") : null)),
     el("button", { "aria-label": (ehFav(v.id) ? "Tirar das favoritas: " : "Guardar nas favoritas: ") + v.titulo, "aria-pressed": String(ehFav(v.id)), onclick: () => { favoritar(v); desenhar(); } }, ehFav(v.id) ? "♥" : "♡"),
     // as outras versões da mesma busca ficam de reserva, para o caso de esta não tocar fora do YouTube
     el("button", { class: "forte", onclick: () => pedir({ ...v, alt: v.alt || vs.slice(i + 1, i + 4).map((x) => x.id) }) }, "Cantar"))));
@@ -113,10 +116,10 @@ function painelMusicas(pedir) {
       if (st.achados) saida.append(...(st.achados.length ? [el("h3", {}, "No YouTube"), lista(st.achados)] : [el("div", { class: "vazio" }, "Nenhum karaokê com esse nome. Tente só a música ou só o cantor.")]));
       return;
     }
-    const gs = ["Favoritas", ...GRUPOS];
+    const gs = ["Favoritas", G_ORIG, ...GRUPOS];
     saida.append(el("div", { class: "grupos" }, ...gs.map((g) => el("button", { "aria-pressed": String(g === st.grupo), onclick: () => { st.grupo = g; desenhar(); } }, g))));
-    const vs = st.grupo === "Favoritas" ? favoritas : CATALOGO.filter((c) => c.grupo === st.grupo);
-    saida.append(vs.length ? lista(vs) : el("div", { class: "vazio" }, "Toque no ♡ de uma música para guardar aqui."));
+    const vs = st.grupo === "Favoritas" ? favoritas : st.grupo === G_ORIG ? CATALOGO.filter(ehOriginal) : CATALOGO.filter((c) => c.grupo === st.grupo);
+    saida.append(vs.length ? lista(originaisAntes(vs)) : el("div", { class: "vazio" }, "Toque no ♡ de uma música para guardar aqui."));
   }
   desenhar();
   return raiz;
