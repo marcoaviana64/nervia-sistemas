@@ -12,6 +12,8 @@ const k=ks.find(x=>x.id===p.p_id);if(p.p_acao==="bloquear"){k.bloqueada_em="x";k
   await p.goto("http://nervia.teste/karaoke/chaves.html"); await p.waitForSelector("#entrar:not([hidden])"); ok(await p.locator("#painel").isHidden(), "sem login não mostra chaves");
   await p.fill("#em", "a@b.com"); await p.fill("#se", "x"); await p.click("#entrar button.p"); await p.waitForSelector("#painel:not([hidden])"); ok(/Fire TV/.test(await p.textContent("li .sit")), "mostra o aparelho em uso");
   await p.fill("#nome", "Casa da <b>avó</b>"); await p.fill("#ate", "2027-01-31"); await p.click("#nova button"); await p.waitForSelector("text=NVK-XW3R-9HJC"); ok(/<b>avó/.test(await p.textContent("#lista")) && /31\/01\/2027/.test(await p.textContent("#lista")), "cria chave com validade");
+  await p.evaluate(() => { window.open = (u) => { window.__zap = decodeURIComponent(u); }; }); await p.locator("li", { hasText: "avó" }).getByText("Enviar no WhatsApp").click();
+  const zap = await p.evaluate(() => __zap); ok(/NVK-XW3R-9HJC/.test(zap) && /nvkaraoke\.apk/.test(zap) && /\/karaoke,/.test(zap), "mensagem explica o app e o navegador");
   await p.screenshot({ path: (process.argv[2] || "/tmp") + "/chaves.png", fullPage: true });
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "cabe no celular");
   await p.click("text=Liberar para outro aparelho"); await p.waitForSelector("text=Feito."); ok(await p.locator("text=Ainda não usada").count() === 2, "libera para outro aparelho");

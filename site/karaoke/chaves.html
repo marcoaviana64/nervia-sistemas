@@ -41,7 +41,7 @@ ul{list-style:none;margin:0;padding:0}li{background:#fff;border-radius:14px;padd
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = txt ?? ""; return e; };
   const dia = (t) => t.slice(0, 10).split("-").reverse().join("/");
   const hora = (t) => new Date(t).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
-  const convite = (k) => `NVKaraoke\n1. No aparelho da TV, instale o app pelo endereço ${location.host}/nvkaraoke.apk\n2. Abra o NVKaraoke e digite a chave: ${k.codigo}\nA chave vale para um aparelho só.${k.valida_ate ? ` Vale até ${dia(k.valida_ate)}.` : ""}`;
+  const convite = (k) => `NVKaraoke\nChave: ${k.codigo}\n\nCom Fire TV ou Google TV: instale o app pelo endereço ${location.host}/nvkaraoke.apk, abra e digite a chave.\n\nSem esses aparelhos: num computador ligado à TV, abra ${location.host}/karaoke, clique em "Abrir a tela do karaokê" e digite a chave.\n\nA chave vale para um aparelho só.${k.valida_ate ? ` Vale até ${dia(k.valida_ate)}.` : ""}`;
   const modelo = (u) => !u ? "" : /AFT/.test(u) ? "Fire TV" : /Android/.test(u) ? "Android" + (u.match(/Android [\d.]+; ([^;)]+)/)?.[1] ? " · " + u.match(/Android [\d.]+; ([^;)]+)/)[1].replace(/ Build.*/, "") : "") : /iPad|Macintosh/.test(u) ? "iPad ou Mac" : /iPhone/.test(u) ? "iPhone" : /Windows/.test(u) ? "Windows" : "outro";
   async function acao(k, a, pergunta) {
     if (pergunta && !confirm(pergunta)) return;
