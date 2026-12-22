@@ -6,7 +6,7 @@ const SITE = path.resolve(__dirname, "../../site"), SAIDA = process.argv[2] || f
 let falhas = 0; const ok = (c, n) => { console.log((c ? "ok  " : "FALHOU  ") + n); if (!c) falhas++; };
 const SB = `window.supabase={createClient:()=>({removeChannel(c){c.bc.close()},channel(n){const bc=new BroadcastChannel(n);const c={bc,on(a,b,f){bc.onmessage=e=>f({payload:e.data});return c},subscribe(f){setTimeout(()=>f("SUBSCRIBED"),20);return c},send(m){bc.postMessage(m.payload)}};return c}})};`;
 const YT = `window.YT={Player:class{constructor(id,o){this.o=o;window.__p=this;this.f=document.createElement("iframe");document.getElementById(id).replaceWith(this.f);setTimeout(()=>{o.events.onReady({target:this});this.loadVideoById(o.videoId)},10)}
-loadVideoById(v){this.v=v;(window.__v=window.__v||[]).push(v);this.f.srcdoc="<body style='margin:0;background:#123;color:#fff;font:7vw sans-serif;display:grid;place-content:center;height:100vh'>vídeo "+v+"</body>";setTimeout(()=>{if((window.__ruins||[]).includes(v))this.o.events.onError({data:150});else this.s(1)},30)}
+loadVideoById(v){this.v=v;(window.__v=window.__v||[]).push(v);this.f.srcdoc="<body style='margin:0;background:#123;color:#fff;font:7vw sans-serif;display:grid;place-content:center;text-align:center;height:100vh'>A letra da música<br>aparece aqui<small style='font-size:1vw'>"+v+"</small></body>";setTimeout(()=>{if((window.__ruins||[]).includes(v))this.o.events.onError({data:150});else this.s(1)},30)}
 s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2)this.s(1)} pauseVideo(){if(this.st===1)this.s(2)} getPlayerState(){return this.st} getDuration(){return 200} getCurrentTime(){return window.__t||10}}};setTimeout(()=>window.onYouTubeIframeAPIReady&&onYouTubeIframeAPIReady(),5);`;
 (async () => {
   const srv = http.createServer((q, r) => { let p = decodeURI(q.url.split("?")[0]); if (p.endsWith("/")) p += "index.html"; fs.readFile(path.join(SITE, p), (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": { ".html": "text/html", ".js": "text/javascript" }[path.extname(p)] || "application/octet-stream" }); r.end(b); }); }).listen(8861);
@@ -18,9 +18,17 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   await ctx.route(/youtube\.com\/iframe_api/, (r) => r.fulfill({ contentType: "text/javascript", body: YT }));
   await ctx.route(/karaoke-busca/, (r) => { buscas++; r.fulfill({ status: modo === "ok" ? 200 : 429, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, contentType: "application/json",
     body: JSON.stringify(modo === "ok" ? { ok: true, videos: [{ id: "AAAAAAAAAAA", titulo: "Trem Bala karaokê", canal: "Canal A" }, { id: "BBBBBBBBBBB", titulo: "Trem Bala <img src=x onerror=window.__xss=1>", canal: "Canal B" }, { id: "DDDDDDDDDDD", titulo: "Ana Vilela _ Trem Bala _ Karaokê (música original)", canal: "Canal C" }] } : { ok: false, mensagem: "Acabaram as 100 buscas grátis de hoje no YouTube." }) }); });
+  // chave de liberação: o banco é imitado (as regras de verdade estão em testes/teste_sql.sql, "karaoke:")
+  const donos = new Set(); let semRede = false;
+  await ctx.route(/rpc\/kar_/, (q) => { if (semRede) return q.abort(); const b = q.request().postDataJSON(), conf = /conferir/.test(q.request().url());
+    const certo = conf ? donos.has(b.p_token) : /BOAB.?OA22/i.test(b.p_codigo); if (certo) donos.add(b.p_token);
+    q.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, contentType: "application/json", body: JSON.stringify(certo ? { ok: true } : { ok: false, mensagem: conf ? "" : "Esta chave já está em uso em outro aparelho. Peça outra à Nervia." }) }); });
   const pagina = async (w, h) => { const p = await ctx.newPage(); p.on("pageerror", (e) => erros.push(e.message)); p.on("dialog", (d) => d.accept()); await p.setViewportSize({ width: w, height: h }); return p; };
   const tv = await pagina(1280, 720); await tv.goto(URL0); await tv.screenshot({ path: SAIDA + "/0-entrada.png" });
-  await tv.click("#abrirTv"); await tv.waitForTimeout(300);
+  await tv.click("#abrirTv"); await tv.waitForSelector("#fChave:not([hidden])"); ok(await tv.locator("#tv").isHidden(), "sem chave a tela da TV não abre");
+  await tv.screenshot({ path: SAIDA + "/0-chave.png" });
+  await tv.fill("#chave", "NVK-RUIM-RUIM"); await tv.click("#bChave"); await tv.waitForSelector("text=em outro aparelho"); ok(await tv.locator("#tv").isHidden(), "chave de outro aparelho é recusada com o motivo");
+  await tv.fill("#chave", "nvk-boab-oa22"); await tv.click("#bChave"); await tv.waitForSelector("#tv:not([hidden])"); ok(true, "chave certa libera o aparelho"); await tv.waitForTimeout(300);
   const sala = await tv.textContent("[data-sala]"); ok(/^[A-HJ-NP-Z2-9]{6}$/.test(sala), "TV abre com código da festa");
   if (process.env.QRLIB) ok(await tv.locator("#aEspera .qr svg").isVisible(), "QR code na tela");
   await tv.screenshot({ path: SAIDA + "/1-tv-espera.png" });
@@ -61,5 +69,27 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   for (const [p, w] of [[c1, 390], [c2, 390], [tv, 1280]]) ok(await p.evaluate(() => document.documentElement.scrollWidth) <= w, "sem rolagem lateral em " + w);
   await tv.setViewportSize({ width: 390, height: 844 }); ok(await tv.evaluate(() => document.documentElement.scrollWidth) <= 390, "TV aberta num celular não quebra"); await tv.screenshot({ path: SAIDA + "/8-tv-estreita.png" });
   ok(!erros.length, "sem erro na página " + erros.join(" | "));
+  // app da TV: só o controle remoto (setas e OK), tela de 960x540 como numa TV 1080p
+  const app = await pagina(960, 540); await app.route(/karaoke-nada/, (q) => q.abort());
+  semRede = true; await app.goto(URL0 + "?app=1"); await app.waitForSelector("#tv:not([hidden])"); ok(true, "app abre direto na TV e aguenta a conferência sem rede"); semRede = false;
+  await app.evaluate(() => { localStorage.removeItem("karaoke-tv"); }); await app.goto("about:blank"); await app.goto(URL0 + "?app=1"); await app.waitForSelector("#tv:not([hidden])"); await app.waitForTimeout(300);
+  const tecla = (...ts) => app.evaluate((l) => l.map((t) => karaokeTecla(t)).at(-1), ts), foco = () => app.evaluate(() => document.activeElement.getAttribute("aria-label") || document.activeElement.textContent);
+  const larg = () => app.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight + 1);
+  ok(await larg(), "app cabe na tela sem rolagem"); await app.screenshot({ path: SAIDA + "/8-app-espera.png" });
+  const ir = async (alvo, max = 30) => { // chega ao botão só com as setas, como uma pessoa faria
+    for (let i = 0; i < max; i++) { const d = await app.evaluate((t) => { const e = [...document.querySelectorAll("#tv button,#tv input")].find((x) => x.getClientRects().length && ((x.getAttribute("aria-label") || x.textContent) === t || x.id === t)); if (!e) return "sumiu"; if (e === document.activeElement) return "ok"; const a = document.activeElement.getBoundingClientRect(), b = e.getBoundingClientRect(); const dx = b.left - a.left, dy = b.top - a.top; const ops = [[Math.abs(dy), dy > 0 ? "baixo" : "cima"], [Math.abs(dx) / 1.5, dx > 0 ? "direita" : "esquerda"]].sort((x, y) => y[0] - x[0]).map((x) => x[1]); return ops; }, alvo);
+      if (d === "ok") return true; if (d === "sumiu") return false; const antes = await foco(); await tecla(d[0]); if (await foco() === antes) await tecla(d[1]); } return false; };
+  ok(await ir("Escolher"), "setas chegam em Escolher"); await tecla("ok"); ok(await foco() === "Escolher", "o foco não se perde quando a tela é redesenhada");
+  ok(await ir("Quem vai cantar") && (await tecla("ok")) === "campo", "OK no campo pede o teclado"); await app.keyboard.type("Vovó");
+  await tecla("baixo", "baixo", "baixo"); await app.screenshot({ path: SAIDA + "/9-app-escolher.png" });
+  ok(await ir("Cantar"), "setas chegam em Cantar"); await tecla("ok"); await app.waitForSelector("#aChama:not([hidden])"); ok((await app.textContent("#cNome")) === "Vovó", "pedido feito só com o controle");
+  await app.screenshot({ path: SAIDA + "/10-app-chamada.png" });
+  ok(await ir("cJa"), "setas chegam em Começar agora"); await tecla("ok"); await app.waitForSelector("#video:not([hidden])"); await app.waitForTimeout(300);
+  const v = await app.locator("#video").boundingBox(); ok(v.width > 880 && v.height > 420, `cantando, o vídeo ocupa quase tudo (${Math.round(v.width)}x${Math.round(v.height)})`); ok(await larg(), "cantando cabe na tela"); await app.screenshot({ path: SAIDA + "/11-app-cantando.png" });
+  await tecla("pausa"); ok(await app.evaluate(() => __p.st === 2), "tecla de pausa do controle"); await tecla("pausa");
+  ok(await ir("Ponteiro") && (await tecla("ok")) === "ponteiro", "botão Ponteiro avisa o app"); ok(await ir("Fila e músicas"), "chega em Fila e músicas"); await tecla("ok"); ok(await app.locator("#abasTv").isVisible(), "fila abre durante a música"); await tecla("ok");
+  await tecla("fundo"); ok(await app.evaluate(() => __p.st === 2), "sair do app pausa a música");
+  donos.clear(); await app.reload(); await app.waitForSelector("#fChave:not([hidden])"); ok(true, "chave retirada trava o aparelho"); await app.screenshot({ path: SAIDA + "/12-app-chave.png" });
+
   await nav.close(); srv.close(); console.log(falhas ? falhas + " FALHA(S)" : "TUDO OK", SAIDA); process.exit(falhas ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

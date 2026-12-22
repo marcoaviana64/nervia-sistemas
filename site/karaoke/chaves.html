@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>NVKaraoke · Chaves</title>
+<!-- Chaves de liberação do NVKaraoke (kar_*): só a equipe Nervia, com o login da Área do Cliente. -->
+<script src="/config.js"></script>
+<script src="/senha-olho.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+<style>
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:#f7f4fb;color:#26153f;font:16px/1.5 "Trebuchet MS",Verdana,sans-serif}
+header{background:#26153f;color:#fff6e6;padding:18px}#sair{background:none;color:inherit}header div{max-width:900px;margin:auto;display:flex;justify-content:space-between;align-items:center;gap:12px}
+main{max-width:900px;margin:auto;padding:20px 18px 60px}h1{margin:0;font-size:26px;color:#ffc93c}h2{font-size:20px;margin:28px 0 10px}
+button,input{font:inherit;min-height:44px;border-radius:10px;padding:8px 14px;border:1px solid #bfb0d6;background:#fff;color:inherit}
+button{cursor:pointer}button.p{background:#ffc93c;border-color:#ffc93c;font-weight:800}
+label{display:grid;gap:4px;font-size:14px}form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}form label{flex:1 1 200px}
+#entrar form{display:grid;max-width:360px;background:#fff;padding:20px;border-radius:14px}
+ul{list-style:none;margin:0;padding:0}li{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;display:grid;gap:6px}
+.cod{font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em}.sit{font-weight:700}.sit.ok{color:#0c6a36}.sit.ruim{color:#a3123f}.sit.livre{color:#7a4d00}
+.fr{color:#6a5a80;font-size:14px}.bts{display:flex;flex-wrap:wrap;gap:8px}#msg{min-height:1.5em;font-weight:700}
+</style>
+</head>
+<body>
+<header><div><h1>NVKaraoke · Chaves</h1><button id="sair" hidden>Sair</button></div></header>
+<main>
+  <section id="entrar" hidden><form><label>E-mail<input id="em" type="email" autocomplete="username" required></label><label>Senha<input id="se" type="password" autocomplete="current-password" required></label><button class="p">Entrar</button></form></section>
+  <section id="painel" hidden>
+    <h2>Nova chave</h2>
+    <form id="nova"><label>Para quem ou qual aparelho<input id="nome" maxlength="80" required placeholder="Fire TV da sala"></label><label>Vale até (vazio = sem vencimento)<input id="ate" type="date"></label><button class="p">Criar chave</button></form>
+    <h2>Chaves criadas</h2><ul id="lista"></ul>
+  </section>
+  <p id="msg" role="status"></p>
+</main>
+<script>
+{
+  const $ = (id) => document.getElementById(id), C = window.NERVIA_CONFIG, sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
+  const dizer = (t) => { $("msg").textContent = t; };
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = txt ?? ""; return e; };
+  const dia = (t) => t.slice(0, 10).split("-").reverse().join("/");
+  const hora = (t) => new Date(t).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+  const convite = (k) => `NVKaraoke\n1. No aparelho da TV, instale o app pelo endereço ${location.host}/nvkaraoke.apk\n2. Abra o NVKaraoke e digite a chave: ${k.codigo}\nA chave vale para um aparelho só.${k.valida_ate ? ` Vale até ${dia(k.valida_ate)}.` : ""}`;
+  const modelo = (u) => !u ? "" : /AFT/.test(u) ? "Fire TV" : /Android/.test(u) ? "Android" + (u.match(/Android [\d.]+; ([^;)]+)/)?.[1] ? " · " + u.match(/Android [\d.]+; ([^;)]+)/)[1].replace(/ Build.*/, "") : "") : /iPad|Macintosh/.test(u) ? "iPad ou Mac" : /iPhone/.test(u) ? "iPhone" : /Windows/.test(u) ? "Windows" : "outro";
+  async function acao(k, a, pergunta) {
+    if (pergunta && !confirm(pergunta)) return;
+    const { error } = await sb.rpc("kar_chave_acao", { p_id: k.id, p_acao: a }); dizer(error ? error.message : "Feito."); if (!error) ler();
+  }
+  function linha(k) {
+    const li = el("li"), bts = el("div", "bts");
+    const [cls, sit] = k.motivo ? ["ruim", k.bloqueada_em ? "Bloqueada" : "Vencida"] : k.em_uso ? ["ok", "Em uso · " + modelo(k.aparelho)] : ["livre", "Ainda não usada"];
+    li.append(el("b", "", k.nome), el("span", "cod", k.codigo), el("span", "sit " + cls, sit),
+      el("span", "fr", [`criada ${hora(k.criada_em)}`, k.valida_ate ? `vale até ${dia(k.valida_ate)}` : "sem vencimento", k.ultimo_uso && `último uso ${hora(k.ultimo_uso)}`].filter(Boolean).join(" · ")));
+    const b = (t, f) => { const x = el("button", "", t); x.onclick = f; bts.append(x); };
+    if (!k.motivo && !k.em_uso) {
+      b("Copiar mensagem", async () => { try { await navigator.clipboard.writeText(convite(k)); dizer("Mensagem copiada."); } catch { dizer("Não consegui copiar."); } });
+      b("Enviar no WhatsApp", () => window.open("https://wa.me/?text=" + encodeURIComponent(convite(k)), "_blank", "noopener"));
+    }
+    if (k.em_uso) b("Liberar para outro aparelho", () => acao(k, "liberar", `O aparelho atual de "${k.nome}" deixa de funcionar e a chave pode ser usada em outro. Continuar?`));
+    b(k.bloqueada_em ? "Desbloquear" : "Bloquear", () => k.bloqueada_em ? acao(k, "desbloquear") : acao(k, "bloquear", `Bloquear a chave de "${k.nome}"?`));
+    li.append(bts); return li;
+  }
+  async function ler() {
+    const { data: { session } } = await sb.auth.getSession();
+    $("sair").hidden = !session; $("entrar").hidden = !!session; $("painel").hidden = true;
+    if (!session) return;
+    const { data, error } = await sb.rpc("kar_chaves_ler");
+    if (error) return dizer(error.message);
+    $("painel").hidden = false; $("lista").replaceChildren(...(data.length ? data.map(linha) : [el("li", "", "Nenhuma chave ainda. Crie a primeira acima.")]));
+  }
+  $("nova").onsubmit = async (e) => {
+    e.preventDefault(); const { data, error } = await sb.rpc("kar_chave_criar", { p_nome: $("nome").value, p_valida_ate: $("ate").value || null });
+    if (error) return dizer(error.message); $("nova").reset(); await ler(); dizer("Chave criada: " + data.codigo);
+  };
+  document.querySelector("#entrar form").onsubmit = async (e) => {
+    e.preventDefault(); const { error } = await sb.auth.signInWithPassword({ email: $("em").value.trim(), password: $("se").value });
+    dizer(error ? (/invalid/i.test(error.message) ? "E-mail ou senha errados." : error.message) : ""); if (!error) ler();
+  };
+  $("sair").onclick = async () => { await sb.auth.signOut(); ler(); };
+  ler();
+}
+</script>
+</body>
+</html>

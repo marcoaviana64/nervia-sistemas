@@ -1,7 +1,9 @@
 "use strict";
-// Karaokê da família. Ver o comentário do index.html.
+// NVKaraoke. Ver o comentário do index.html.
 const $ = (id) => document.getElementById(id);
 const CFG = window.NERVIA_CONFIG;
+/** Aberta pelo app da TV (karaoke-tv/): controle remoto no lugar do mouse. */
+const APP = new URLSearchParams(location.search).has("app");
 /** Cria elemento; texto sempre por textContent (nomes e títulos vêm de fora). */
 function el(tag, props = {}, ...filhos) {
   const e = document.createElement(tag);
@@ -70,7 +72,7 @@ function painelMusicas(pedir) {
   const campo = el("input", { type: "search", enterkeyhint: "search", "aria-label": "Música ou cantor", placeholder: "Música ou cantor" });
   const form = el("form", { class: "busca", onsubmit: (e) => { e.preventDefault(); campo.blur(); buscar(); } }, campo);
   const Fala = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (Fala) form.append(el("button", { type: "button", "aria-label": "Falar o nome da música", onclick: () => {
+  if (Fala && !APP) form.append(el("button", { type: "button", "aria-label": "Falar o nome da música", onclick: () => {
     const f = new Fala(); f.lang = "pt-BR"; f.maxAlternatives = 1; campo.placeholder = "Pode falar…";
     f.onresult = (e) => { campo.value = e.results[0][0].transcript; buscar(); };
     f.onerror = () => avisar("Não ouvi. Tente de novo ou digite.", true);
@@ -111,8 +113,8 @@ function painelMusicas(pedir) {
       const daqui = CATALOGO.filter((c) => { const t = semAc(c.titulo + " " + c.canal); return ps.every((p) => t.includes(p)); });
       if (daqui.length) saida.append(el("h3", {}, "Prontas para cantar"), lista(daqui));
       if (st.buscando) saida.append(el("div", { class: "vazio" }, "Procurando no YouTube…"));
-      if (st.erro) saida.append(el("div", { class: "msg" }, el("b", {}, st.erro), el("span", {}, "Também dá para abrir no YouTube, copiar o link do vídeo e colar aqui na busca."),
-        el("a", { target: "_blank", rel: "noopener", href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(st.q + " karaokê") }, "Procurar no YouTube")));
+      if (st.erro) saida.append(el("div", { class: "msg" }, el("b", {}, st.erro), APP ? null : el("span", {}, "Também dá para abrir no YouTube, copiar o link do vídeo e colar aqui na busca."),
+        APP ? null : el("a", { target: "_blank", rel: "noopener", href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(st.q + " karaokê") }, "Procurar no YouTube")));
       if (st.achados) saida.append(...(st.achados.length ? [el("h3", {}, "No YouTube"), lista(st.achados)] : [el("div", { class: "vazio" }, "Nenhum karaokê com esse nome. Tente só a música ou só o cantor.")]));
       return;
     }
@@ -133,6 +135,39 @@ function listaCantadas(hist) {
     el("div", { class: "t" }, el("b", {}, h.nome), el("span", { class: "fraco pq" }, h.titulo)), el("b", { style: "font-size:22px;color:var(--ouro)" }, String(h.nota)))));
 }
 
+/* ---------- chave de liberação: a tela da TV só abre no aparelho liberado (uma chave = um aparelho) ---------- */
+async function chamar(fn, corpo) {
+  const r = await fetch(`${CFG.SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: "POST", headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY }, body: JSON.stringify(corpo) });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+function aparelho() {
+  let t = guarda.ler("aparelho", null);
+  if (!t) { t = uid() + uid() + uid() + uid(); guarda.gravar("aparelho", t); }
+  return t;
+}
+/** Chave certa = resposta do servidor. Sem resposta, vale a última conferência por 3 dias (internet falhando no meio da festa). */
+async function conferirChave() {
+  try { const r = await chamar("kar_conferir", { p_token: aparelho() }); guarda.gravar("liberado", r.ok ? Date.now() : 0); return r; }
+  catch { return guarda.ler("liberado", 0) > Date.now() - 3 * 864e5 ? { ok: true } : { ok: false, rede: true, mensagem: "Não consegui conferir a liberação. Veja a internet deste aparelho." }; }
+}
+async function comChave(abrir) {
+  $("entrada").hidden = true; $("trava").hidden = false; $("fChave").hidden = true; $("tMsg").textContent = "Conferindo a liberação deste aparelho…";
+  const entrar = () => { $("trava").hidden = true; abrir(); setInterval(async () => { const r = await conferirChave(); if (!r.ok && !r.rede && T?.fase !== "cantando") location.reload(); }, 36e5); };
+  const c = await conferirChave();
+  if (c.ok) return entrar();
+  $("tMsg").textContent = c.mensagem || "Este aparelho ainda não está liberado."; $("fChave").hidden = false;
+  if (c.rede) { $("bChave").textContent = "Tentar de novo"; $("chave").hidden = true; } else { $("bChave").textContent = "Liberar este aparelho"; $("chave").hidden = false; $("chave").focus(); }
+  $("fChave").onsubmit = async (e) => {
+    e.preventDefault(); if (c.rede) return comChave(abrir);
+    $("bChave").disabled = true; let r;
+    try { r = await chamar("kar_ativar", { p_codigo: $("chave").value, p_token: aparelho() }); } catch { r = { mensagem: "Sem conexão. Confira a internet e tente de novo." }; }
+    $("bChave").disabled = false;
+    if (!r.ok) { $("tMsg").textContent = r.mensagem; return; }
+    guarda.gravar("liberado", Date.now()); avisar("Aparelho liberado. Boa festa!"); entrar();
+  };
+}
+
 /* ---------- TV ---------- */
 const CHAMADA_S = 10, NOTA_S = 9;
 let T, player, tentativas, relogio, abaTv = "Fila", painelTv, vigia, palmasVistas = new Set();
@@ -140,7 +175,7 @@ function abrirTv(nova) {
   const g = nova ? null : guarda.ler("tv", null);
   T = { sala: g?.sala || Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETRAS[b % 32]).join(""), fila: g?.fila || [], hist: g?.hist || [], atual: null, fase: "espera", pausado: false, palmas: 0, resta: 0, nota: 0 };
   if (g?.atual) T.fila.unshift(g.atual);   // a página foi recarregada no meio da música
-  $("entrada").hidden = true; $("tv").hidden = false; document.title = "Karaokê · TV";
+  $("entrada").hidden = true; $("tv").hidden = false; document.title = "NVKaraoke · TV";
   const link = `${location.origin}${location.pathname}#${T.sala}`;
   document.querySelectorAll("[data-sala]").forEach((e) => { e.textContent = T.sala; });
   if (window.qrcode) document.querySelectorAll("[data-qr]").forEach((e) => { const q = qrcode(0, "M"); q.addData(link); q.make(); e.innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); });
@@ -213,7 +248,7 @@ async function tocar(cod) {
   try { await apiPronta; } catch { return; }
   if (T.fase !== "cantando" || T.atual?.k !== k) return;
   if (player?.loadVideoById) player.loadVideoById(id);
-  else player = new YT.Player("player", { width: "100%", height: "100%", videoId: id, playerVars: { autoplay: 1, playsinline: 1, rel: 0, hl: "pt", origin: location.origin },
+  else player = new YT.Player("player", { width: "100%", height: "100%", videoId: id, playerVars: { autoplay: 1, playsinline: 1, rel: 0, hl: "pt", origin: location.origin, ...(APP ? { widget_referrer: "https://br.com.nervia.karaoke" } : {}) },
     events: {
       onReady: (e) => { if (T.fase === "cantando") e.target.playVideo(); },
       onError: (e) => { if (T.fase === "cantando") tocar(e.data); },
@@ -223,7 +258,7 @@ async function tocar(cod) {
         if (e.data === 1) clearTimeout(vigia);
         const p = e.data === 2; if ((p || e.data === 1) && p !== T.pausado) { T.pausado = p; mudou(); }
       } } });
-  clearTimeout(vigia); vigia = setTimeout(() => { if (T.fase === "cantando") avisar("Se o vídeo não começou, clique no play dele.", true); }, 12000);
+  clearTimeout(vigia); vigia = setTimeout(() => { if (T.fase === "cantando") avisar(APP ? "Se o vídeo não começou, abra o Ponteiro e clique no play dele." : "Se o vídeo não começou, clique no play dele.", true); }, 12000);
 }
 function pausar() {
   if (T.fase !== "cantando" || !player?.getPlayerState) return;
@@ -247,13 +282,15 @@ function darNota() {
 function barraTv() {
   $("tv").classList.toggle("cantando", T.fase === "cantando");   // letra maior enquanto canta
   const a = T.atual;
-  $("bNome").textContent = a ? a.nome : "Karaokê da família";
+  $("bNome").textContent = a ? a.nome : "NVKaraoke";
   $("bMusica").textContent = a ? a.titulo + (T.palmas ? ` · ${T.palmas} palmas` : "") : "Escolha uma música para começar";
   $("bPausa").hidden = T.fase !== "cantando"; $("bPausa").textContent = T.pausado ? "Continuar" : "Pausar"; $("bPula").hidden = !a;
+  $("bPonteiro").hidden = $("bPainel").hidden = !APP || T.fase !== "cantando";
 }
 function desenharTv() {
   barraTv();
   abas($("abasTv"), ["Fila", "Escolher", "Notas"], abaTv, (n) => { abaTv = n; desenharTv(); });
+  $("tv").classList.toggle("escolhendo", abaTv === "Escolher");
   const c = $("corpoTv");
   if (abaTv === "Escolher") {
     if (!painelTv) {
@@ -265,7 +302,7 @@ function desenharTv() {
       }));
     }
     if (c.firstChild !== painelTv) c.replaceChildren(painelTv);
-  } else if (abaTv === "Notas") c.replaceChildren(listaCantadas(T.hist));
+  } else if (abaTv === "Notas") c.replaceChildren(listaCantadas(T.hist), ...(APP ? [el("button", { onclick: festaNova }, "Começar festa nova")] : []));
   else c.replaceChildren(T.fila.length ? el("ul", {}, ...T.fila.map((f, i) => el("li", {}, el("span", { class: "n" }, String(i + 1)),
     el("div", { class: "t" }, el("b", {}, f.nome), el("span", { class: "fraco pq" }, f.titulo)),
     i ? el("button", { "aria-label": `Subir ${f.nome}`, onclick: () => { T.fila.splice(i - 1, 0, T.fila.splice(i, 1)[0]); mudou(); } }, "↑") : null,
@@ -329,12 +366,69 @@ function desenharCel() {
     f.pid === pid ? el("button", { onclick: () => mandar({ t: "tirar", k: f.k, pid }) }, "Tirar") : null))) : el("div", { class: "vazio" }, "A fila está vazia. A próxima música pode ser a sua."));
 }
 
+/* ---------- controle remoto (app da TV) ---------- */
+/** O app chama karaokeTecla(nome). Volta "campo" (abrir o teclado) ou "ponteiro" (clicar dentro do vídeo). */
+function controleRemoto() {
+  let ultimo = null;   // onde estava o foco: a tela é redesenhada a cada pedido dos celulares
+  const alvos = () => [...document.querySelectorAll("#tv button, #tv input, #trava button, #trava input")].filter((e) => !e.disabled && e.getClientRects().length);
+  const chave = (e) => e.id || e.getAttribute("aria-label") || e.textContent;
+  const focar = (e) => { if (!e) return; e.focus({ preventScroll: true }); e.scrollIntoView({ block: "nearest", inline: "nearest" }); ultimo = { r: e.getBoundingClientRect(), c: chave(e) }; };
+  const vao = (a1, a2, b1, b2) => Math.max(0, b1 - a2, a1 - b2);
+  function repor() {
+    const a = document.activeElement;
+    if (a && a.closest("#tv,#trava") && a.matches("button,input") && a.getClientRects().length) return;
+    const vs = alvos(), r = ultimo?.r, ja = vs.find((e) => e.id === "cJa");
+    if (ja) return focar(ja);   // é a vez de alguém: OK começa a música
+    const dist = (e) => { const q = e.getBoundingClientRect(); return r ? vao(r.left, r.right, q.left, q.right) + vao(r.top, r.bottom, q.top, q.bottom) + Math.abs(q.left - r.left) / 10 + Math.abs(q.top - r.top) / 10 + (chave(e) === ultimo.c ? 0 : 600) : 0; };
+    if (vs.length) focar(r ? vs.sort((x, y) => dist(x) - dist(y))[0] : vs[0]);
+  }
+  function andar(d) {
+    if (!document.activeElement.matches("button,input")) return;
+    const r = document.activeElement.getBoundingClientRect(), v = d === "cima" || d === "baixo";
+    let melhor = null, menor = Infinity;
+    for (const e of alvos()) {
+      if (e === document.activeElement) continue;
+      const q = e.getBoundingClientRect();
+      const longe = d === "cima" ? r.top - q.bottom : d === "baixo" ? q.top - r.bottom : d === "esquerda" ? r.left - q.right : q.left - r.right;
+      if (longe < -4) continue;
+      const lado = v ? vao(r.left, r.right, q.left, q.right) : vao(r.top, r.bottom, q.top, q.bottom);
+      const p = longe + lado * 3 + (v ? Math.abs(q.left - r.left) : Math.abs(q.top - r.top)) / 20;
+      if (p < menor) { menor = p; melhor = e; }
+    }
+    const li = melhor?.closest("li");   // entrando na lista: vai direto no Cantar, não no coração
+    if (li && !document.activeElement.closest("li")) melhor = li.querySelector(".forte") || melhor;
+    focar(melhor);
+  }
+  window.karaokeTecla = (t) => {
+    if (t === "fundo") { if (T?.fase === "cantando") player?.pauseVideo?.(); return ""; }
+    if (t === "pausa") { if (T) pausar(); return ""; }
+    if (t === "pular") { if (T?.atual) pular(); return ""; }
+    repor();
+    const a = document.activeElement;
+    if (t !== "ok") { andar(t); return ""; }
+    if (a.id === "bPonteiro") return "ponteiro";
+    if (a.matches("input")) return "campo";
+    a.click(); repor(); return "";
+  };
+  new MutationObserver(repor).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
+  repor();
+}
+
 /* ---------- entrada ---------- */
 const codigoOk = (c) => /^[A-HJ-NP-Z2-9]{6}$/.test(c);
-$("abrirTv").onclick = () => abrirTv(false);
-$("novaFesta").onclick = () => { if (confirm("Começar uma festa nova? A fila, as notas e o código atuais deixam de valer.")) abrirTv(true); };
+$("abrirTv").onclick = () => comChave(() => abrirTv(false));
+function festaNova() {
+  if (!confirm("Começar uma festa nova? A fila, as notas e o código atuais deixam de valer.")) return;
+  if (T) { T = null; try { localStorage.removeItem("karaoke-tv"); } catch { /* sem armazenamento */ } return location.reload(); }
+  comChave(() => abrirTv(true));
+}
+$("novaFesta").onclick = festaNova;
 if (guarda.ler("tv", null)) { $("abrirTv").textContent = "Continuar a festa"; $("novaFesta").hidden = false; }
 $("fEntrar").onsubmit = (e) => { e.preventDefault(); const c = $("codigo").value.trim().toUpperCase(); if (!codigoOk(c)) return avisar("O código tem 6 letras e números, como aparece na TV.", true); history.replaceState(null, "", "#" + c); abrirCelular(c); };
 const doLink = location.hash.slice(1).toUpperCase();
-if (codigoOk(doLink)) abrirCelular(doLink);
+if (APP) {
+  document.body.classList.add("app"); $("bCheia").hidden = true;
+  $("bPainel").onclick = () => { $("tv").classList.toggle("painel"); };
+  comChave(() => abrirTv(false)); controleRemoto();
+} else if (codigoOk(doLink)) abrirCelular(doLink);
 window.addEventListener("hashchange", () => { if (codigoOk(location.hash.slice(1).toUpperCase())) location.reload(); });

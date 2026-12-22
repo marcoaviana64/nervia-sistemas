@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#190d2b">
-<title>Karaokê da família</title>
+<title>NVKaraoke</title>
 <!-- Karaokê (uso pessoal do Marco, 22/12/2026). A mesma página é a TV e o celular:
      TV = dona da fila (guardada no navegador dela); celulares = pedem músicas pelo Realtime Broadcast do Supabase, canal
      "karaoke:<sala>". Nada vai para o banco. Regras do YouTube: nada por cima do player, então fila e palmas ficam fora dele. -->
@@ -35,6 +35,9 @@ a{color:var(--azul)}
 #entrada h1{font-size:clamp(42px,10vw,86px);color:var(--ouro)}
 .escolha{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:28px}
 .escolha>div{display:grid;gap:10px;align-content:start}
+#trava{max-width:620px;min-height:calc(100% - 26px);margin:auto;padding:24px;display:grid;align-content:center;gap:14px}
+#trava h1{font-size:clamp(40px,8vw,72px);color:var(--ouro)}#trava p{margin:0;font-size:19px}#fChave{display:grid;gap:14px}
+#chave{font-size:26px;letter-spacing:.08em;text-transform:uppercase}
 /* TV */
 #tv{height:calc(100% - 26px);display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,25vw,420px);gap:16px;padding:12px 16px 16px}
 #tv.cantando{grid-template-columns:minmax(0,1fr) clamp(220px,18vw,340px)}
@@ -76,6 +79,15 @@ li button{padding:8px 12px;flex:none}
 .busca{display:flex;gap:8px;margin-top:12px}.busca input{flex:1;min-width:0}
 .msg{background:#3b2210;border:1px solid var(--ouro);border-radius:12px;padding:12px;margin:12px 0;display:grid;gap:8px}
 h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
+/* aberta pelo app da TV: margem para as TVs que cortam a borda, foco bem visível e, cantando, o vídeo quase na tela toda */
+.app #tv{padding:10px 26px 18px}
+.app button:focus,.app input:focus{outline:4px solid var(--azul);outline-offset:2px}
+.app #tv.cantando:not(.painel){grid-template-columns:minmax(0,1fr)}.app #tv.cantando:not(.painel) .lado{display:none}
+.app:has(#tv.cantando) .luzes{display:none}.app #tv.cantando{height:100%}
+.app #tv.escolhendo:not(.cantando),.app #tv.escolhendo.painel{grid-template-columns:minmax(0,1fr) 58%}
+.app #tv.escolhendo .conv{display:none}.app #tv.escolhendo .busca,.app #tv.escolhendo .grupos{margin-top:8px;padding-top:4px}
+.app #nota-rapida{left:26px;right:auto;bottom:18px;max-width:44%;padding:8px 14px}
+.app a{pointer-events:none;color:inherit;text-decoration:none}
 /* celular */
 #cel{max-width:640px;margin:auto;padding:12px 16px calc(24px + env(safe-area-inset-bottom))}
 .topo{display:flex;align-items:center;gap:10px}.topo .t{flex:1;min-width:0}
@@ -94,7 +106,7 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
 <div class="luzes" aria-hidden="true" id="luzes"></div>
 
 <main id="entrada">
-  <div><h1>Karaokê da família</h1><p>Escolha a música, entre na fila e cante com a letra na TV.</p></div>
+  <div><h1>NVKaraoke</h1><p>Escolha a música, entre na fila e cante com a letra na TV.</p></div>
   <div class="escolha">
     <div><h2>Na TV ou no computador</h2><p class="fraco">Aqui passa a letra. Aparece um QR code para cada um pedir músicas pelo celular.</p>
       <button class="forte" id="abrirTv">Abrir a tela do karaokê</button>
@@ -103,6 +115,13 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
       <p style="display:grid;gap:10px;margin:10px 0 0"><input id="codigo" maxlength="6" autocapitalize="characters" autocomplete="off" aria-label="Código da festa" placeholder="Código da festa">
       <button>Entrar na festa</button></p></form>
   </div>
+</main>
+
+<main id="trava" hidden>
+  <h1>NVKaraoke</h1><p id="tMsg">Conferindo a liberação deste aparelho…</p>
+  <form id="fChave" hidden><p class="fraco">Digite a chave de liberação que você recebeu da Nervia. Cada chave vale para um aparelho só.</p>
+    <input id="chave" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Chave de liberação" placeholder="NVK-XXXX-XXXX">
+    <button class="forte" id="bChave">Liberar este aparelho</button></form>
 </main>
 
 <main id="tv" hidden>
@@ -114,8 +133,8 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
       <div id="aChama" class="aviso" hidden><p>Agora é a vez de</p><div class="gde" id="cNome"></div><p id="cMusica"></p><button class="forte" id="cJa"></button></div>
       <div id="aNota" class="aviso" hidden><p id="nQuem"></p><div class="gde" id="nNum">0</div><p id="nFrase"></p></div>
     </div>
-    <div class="barra"><div class="quem"><b class="corta" id="bNome">Karaokê da família</b><span class="corta" id="bMusica" style="display:block"></span></div>
-      <button id="bPausa" hidden>Pausar</button><button id="bPula" hidden>Pular</button><button id="bCheia">Tela cheia</button></div>
+    <div class="barra"><div class="quem"><b class="corta" id="bNome">NVKaraoke</b><span class="corta" id="bMusica" style="display:block"></span></div>
+      <button id="bPausa" hidden>Pausar</button><button id="bPula" hidden>Pular</button><button id="bPonteiro" hidden>Ponteiro</button><button id="bPainel" hidden>Fila e músicas</button><button id="bCheia">Tela cheia</button></div>
   </section>
   <aside class="lado">
     <div class="conv"><span class="qr" data-qr></span><div>Peça a sua música pelo celular<br><span class="sala" data-sala></span><br><span class="fraco pq" id="ligacao">Conectando…</span></div></div>
