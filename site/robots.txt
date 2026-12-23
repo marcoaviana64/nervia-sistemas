@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://nervia.com.br/sitemap.xml
