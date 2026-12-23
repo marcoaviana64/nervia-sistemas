@@ -53,7 +53,10 @@ a{color:var(--azul)}
 .qr svg{display:block;width:100%;height:auto}
 .aviso .qr{width:min(34vh,300px)}
 .sala{font-weight:900;letter-spacing:.14em;color:var(--verde)}
-#nNum{font-size:clamp(110px,24vw,340px);font-variant-numeric:tabular-nums}
+.notas{display:grid;grid-template-columns:1fr 1fr;gap:4vw;font-size:clamp(16px,1.8vw,30px)}
+.notas>div{display:grid;justify-items:center;align-content:start;gap:8px}
+.notas .gde{font-size:clamp(84px,14vw,240px);font-variant-numeric:tabular-nums}#nMedia{color:var(--rosa)}
+#nEstrelas,.est{color:var(--rosa);white-space:nowrap;font-weight:800}#nEstrelas{font-size:clamp(26px,3.6vw,64px);line-height:1}
 .barra{display:flex;gap:10px;align-items:center;min-height:56px}
 .barra .quem{flex:1;min-width:0}
 .barra .quem b{display:block;font-size:clamp(20px,2vw,32px);color:var(--ouro)}
@@ -89,6 +92,8 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
 .app #nota-rapida{left:26px;right:auto;bottom:18px;max-width:44%;padding:8px 14px}
 .app a{pointer-events:none;color:inherit;text-decoration:none}
 /* celular */
+.mic{display:grid;gap:8px}.mic meter{width:100%;height:18px}.estrelas{display:flex;gap:6px;margin-top:6px}
+.estrelas button{flex:1;padding:4px;font-size:30px;line-height:1;min-height:54px;color:var(--fraco)}.estrelas button.on{color:#2a0212;background:var(--rosa);border-color:var(--rosa)}
 #cel{max-width:640px;margin:auto;padding:12px 16px calc(24px + env(safe-area-inset-bottom))}
 .topo{display:flex;align-items:center;gap:10px}.topo .t{flex:1;min-width:0}
 .agora{background:var(--painel);border-radius:16px;padding:14px;margin:12px 0;display:grid;gap:10px}
@@ -130,8 +135,9 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
       <div id="video" hidden><div id="player"></div></div>
       <div id="aEspera" class="aviso"><div class="gde" style="font-size:clamp(34px,5vw,84px)">Quem canta primeiro?</div><span class="qr" data-qr></span>
         <p>Aponte a câmera do celular e escolha a sua música.<br>Código da festa: <span class="sala" data-sala></span></p></div>
-      <div id="aChama" class="aviso" hidden><p>Agora é a vez de</p><div class="gde" id="cNome"></div><p id="cMusica"></p><button class="forte" id="cJa"></button></div>
-      <div id="aNota" class="aviso" hidden><p id="nQuem"></p><div class="gde" id="nNum">0</div><p id="nFrase"></p></div>
+      <div id="aChama" class="aviso" hidden><p>Agora é a vez de</p><div class="gde" id="cNome"></div><p id="cMusica"></p><p class="fraco" id="cMic"></p><button class="forte" id="cJa"></button></div>
+      <div id="aNota" class="aviso" hidden><p id="nQuem"></p><div class="notas"><div><span id="nTipo">Nota da voz</span><div class="gde" id="nNum">0</div><span id="nFrase"></span></div>
+        <div><span>Nota da plateia</span><div class="gde" id="nMedia">–</div><div id="nEstrelas" aria-hidden="true"></div><span id="nVotos"></span></div></div></div>
     </div>
     <div class="barra"><div class="quem"><b class="corta" id="bNome">NVKaraoke</b><span class="corta" id="bMusica" style="display:block"></span></div>
       <button id="bPausa" hidden>Pausar</button><button id="bPula" hidden>Pular</button><button id="bPonteiro" hidden>Ponteiro</button><button id="bPainel" hidden>Fila e músicas</button><button id="bCheia">Tela cheia</button></div>
@@ -161,6 +167,7 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
 <script src="catalogo.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="voz.js"></script>
 <script src="karaoke.js"></script>
 </body>
 </html>
