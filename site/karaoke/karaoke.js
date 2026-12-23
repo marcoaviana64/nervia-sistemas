@@ -70,7 +70,7 @@ async function buscarYoutube(q) {
 function painelMusicas(pedir) {
   const st = { q: "", grupo: G_ORIG, achados: null, erro: "", buscando: false };
   const campo = el("input", { type: "search", enterkeyhint: "search", "aria-label": "Música ou cantor", placeholder: "Música ou cantor" });
-  const form = el("form", { class: "busca", onsubmit: (e) => { e.preventDefault(); campo.blur(); buscar(); } }, campo);
+  const form = el("form", { class: "busca", onsubmit: (e) => { e.preventDefault(); campo.blur(); buscar(); if (APP) (saida.querySelector("li .forte") || form.querySelector(".forte")).focus(); } }, campo);
   const Fala = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (Fala && !APP) form.append(el("button", { type: "button", "aria-label": "Falar o nome da música", onclick: () => {
     const f = new Fala(); f.lang = "pt-BR"; f.maxAlternatives = 1; campo.placeholder = "Pode falar…";
@@ -294,12 +294,21 @@ function desenharTv() {
   const c = $("corpoTv");
   if (abaTv === "Escolher") {
     if (!painelTv) {
-      const nome = el("input", { "aria-label": "Quem vai cantar", placeholder: "Quem vai cantar?", maxlength: "30" });
-      painelTv = el("div", { style: "padding-top:12px" }, nome, painelMusicas((v) => {
-        if (!nome.value.trim()) { avisar("Escreva quem vai cantar.", true); return nome.focus(); }
-        abaTv = "Fila"; avisar(`${nome.value.trim()} entrou na fila.`);
+      const nome = el("input", { "aria-label": "Quem vai cantar", placeholder: "Quem vai cantar?", maxlength: "30", enterkeyhint: "done" });
+      let espera = null;   // música escolhida antes do nome: entra na fila assim que o nome for confirmado
+      const pedir = (v) => {
+        if (!nome.value.trim()) { espera = v; avisar(`Escreva quem vai cantar ${v.titulo}.`); return nome.focus(); }
+        espera = null; abaTv = "Fila"; avisar(`${nome.value.trim()} entrou na fila.`);
         entrarNaFila({ ...v, k: uid(), nome: nome.value, pid: "tv" });
-      }));
+      };
+      const lista = painelMusicas(pedir);
+      const pronto = (e) => {
+        e.preventDefault();
+        if (!nome.value.trim()) { avisar("Escreva quem vai cantar.", true); return nome.focus(); }
+        if (espera) return pedir(espera);
+        avisar("Agora escolha a música."); (lista.querySelector("li .forte") || lista.querySelector("input")).focus();
+      };
+      painelTv = el("div", { style: "padding-top:12px" }, el("form", { class: "busca", onsubmit: pronto }, nome, el("button", {}, "Pronto")), lista);
     }
     if (c.firstChild !== painelTv) c.replaceChildren(painelTv);
   } else if (abaTv === "Notas") c.replaceChildren(listaCantadas(T.hist), ...(APP ? [el("button", { onclick: festaNova }, "Começar festa nova")] : []));
@@ -369,6 +378,9 @@ function desenharCel() {
 /* ---------- controle remoto (app da TV) ---------- */
 /** O app chama karaokeTecla(nome). Volta "campo" (abrir o teclado) ou "ponteiro" (clicar dentro do vídeo). */
 function controleRemoto() {
+  let aberto = null, enviado = -1e4;   // campo com o teclado aberto; hora da última confirmação
+  document.addEventListener("submit", () => { aberto = null; enviado = performance.now(); }, true);
+  document.addEventListener("focusin", (e) => { if (e.target !== aberto) aberto = null; if (e.target.matches("button,input")) ultimo = { r: e.target.getBoundingClientRect(), c: chave(e.target) }; });
   let ultimo = null;   // onde estava o foco: a tela é redesenhada a cada pedido dos celulares
   const alvos = () => [...document.querySelectorAll("#tv button, #tv input, #trava button, #trava input")].filter((e) => !e.disabled && e.getClientRects().length);
   const chave = (e) => e.id || e.getAttribute("aria-label") || e.textContent;
@@ -407,8 +419,16 @@ function controleRemoto() {
     const a = document.activeElement;
     if (t !== "ok") { andar(t); return ""; }
     if (a.id === "bPonteiro") return "ponteiro";
-    if (a.matches("input")) return "campo";
-    a.click(); repor(); return "";
+    if (performance.now() - enviado < 500) return "";   // o mesmo toque do teclado não pode valer duas vezes
+    if (a.matches("input")) {
+      // o "Pronto" do teclado da TV chega aqui como OK: com o campo preenchido, confirma em vez de abrir o teclado de novo
+      if (aberto === a && a.value.trim() && a.form) { a.form.querySelector("button:not([type=button])").click(); repor(); return ""; }
+      aberto = a; return "campo";
+    }
+    a.click(); repor();
+    const d = document.activeElement;   // escolheu a música sem dizer quem canta: já abre o teclado no nome
+    if (d !== a && d.matches("input")) { aberto = d; return "campo"; }
+    return "";
   };
   new MutationObserver(repor).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
   repor();

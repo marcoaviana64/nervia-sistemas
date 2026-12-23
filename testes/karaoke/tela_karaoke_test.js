@@ -89,6 +89,15 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   await tecla("pausa"); ok(await app.evaluate(() => __p.st === 2), "tecla de pausa do controle"); await tecla("pausa");
   ok(await ir("Ponteiro") && (await tecla("ok")) === "ponteiro", "botão Ponteiro avisa o app"); ok(await ir("Fila e músicas"), "chega em Fila e músicas"); await tecla("ok"); ok(await app.locator("#abasTv").isVisible(), "fila abre durante a música"); await tecla("ok");
   await tecla("fundo"); ok(await app.evaluate(() => __p.st === 2), "sair do app pausa a música");
+  // o "Pronto" do teclado da TV chega como OK: não pode abrir o teclado de novo (23/12/2026, na TV do Marco)
+  const zerar = async () => { await app.evaluate(() => localStorage.removeItem("karaoke-tv")); await app.goto("about:blank"); await app.goto(URL0 + "?app=1"); await app.waitForSelector("#tv:not([hidden])"); await app.waitForTimeout(300); await ir("Escolher"); await tecla("ok"); };
+  await zerar(); await ir("Quem vai cantar"); ok((await tecla("ok")) === "campo", "abre o teclado no nome"); ok((await tecla("ok")) === "campo", "nome vazio: OK abre o teclado de novo");
+  await app.keyboard.type("Tia Ana"); ok((await tecla("ok")) === "" && (await foco()) === "Cantar", "Pronto no teclado (como OK) sai do nome e vai para as músicas"); await app.screenshot({ path: SAIDA + "/13-app-nome.png" });
+  ok((await tecla("ok")) === "" && (await foco()) === "Cantar", "o mesmo toque não vale duas vezes"); await app.waitForTimeout(600); await tecla("ok"); await app.waitForSelector("#aChama:not([hidden])"); ok((await app.textContent("#cNome")) === "Tia Ana", "nome antes da música");
+  await zerar(); await ir("Cantar"); ok((await tecla("ok")) === "campo" && (await foco()) === "Quem vai cantar", "música sem nome: pede o nome já com o teclado");
+  await app.keyboard.type("Tio Zé"); ok((await tecla("ok")) === "", "confirma o nome"); await app.waitForSelector("#aChama:not([hidden])"); ok((await app.textContent("#cNome")) === "Tio Zé", "a música escolhida entra sozinha depois do nome");
+  await zerar(); await ir("Quem vai cantar"); await tecla("ok"); await app.keyboard.type("Bia"); await app.keyboard.press("Enter"); ok((await foco()) === "Cantar", "Enter direto na página também sai do nome"); await app.waitForTimeout(600);
+  await ir("Música ou cantor"); ok((await tecla("ok")) === "campo", "abre o teclado na busca"); await app.keyboard.type("evidencias"); await tecla("ok"); await app.waitForTimeout(700); ok((await foco()) === "Cantar" && /Evidências/.test(await app.textContent("#corpoTv li")), "busca confirma e vai para o resultado");
   donos.clear(); await app.reload(); await app.waitForSelector("#fChave:not([hidden])"); ok(true, "chave retirada trava o aparelho"); await app.screenshot({ path: SAIDA + "/12-app-chave.png" });
 
   await nav.close(); srv.close(); console.log(falhas ? falhas + " FALHA(S)" : "TUDO OK", SAIDA); process.exit(falhas ? 1 : 0);
