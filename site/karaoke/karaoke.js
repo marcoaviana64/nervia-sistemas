@@ -239,9 +239,9 @@ function abrirTv(nova) {
   if (APP) { $("versaoApp").textContent = `Versão ${VERSAO_APP} · `; avisarApp10(); renovarSozinha(); }
 }
 /** O botão Início da TV só esconde o app: a página de antes de uma correção continuava aberta (23/12/2026). Ao voltar, e de
- *  meia em meia hora, compara o arquivo do site e recarrega se mudou, nunca no meio de uma música ou digitação. */
+ *  meia em meia hora, compara os arquivos do site e recarrega se mudou, nunca no meio de uma música ou digitação. */
 async function renovarSozinha() {
-  const marca = async () => { try { return (await fetch("/karaoke/karaoke.js", { method: "HEAD", cache: "no-store" })).headers.get("etag"); } catch { return null; } };
+  const marca = async () => { try { const e = await Promise.all(["/karaoke/", "/karaoke/karaoke.js"].map(async (u) => (await fetch(u, { method: "HEAD", cache: "no-store" })).headers.get("etag"))); return e.every(Boolean) ? e.join() : null; } catch { return null; } };
   const minha = await marca(); if (!minha) return;
   const conferir = async (voltou) => {
     if (document.hidden) return;
