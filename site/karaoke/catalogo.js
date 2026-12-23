@@ -1,9 +1,10 @@
 // Catálogo inicial do karaokê: [grupo, música, artista, vídeo, reservas…]. Não gasta a busca do YouTube (100 por dia).
 // Vídeos de karaokê achados por busca na web em 22/12/2026; se um deles não tocar fora do YouTube, a TV tenta as reservas.
-// Ao mexer aqui, conferir todos com: node ferramentas/karaoke_conferir.cjs (404 = apagado, 401 = o dono não deixa).
+// Ao mexer aqui, conferir todos com: node ferramentas/karaoke_conferir.cjs (404 = apagado, 401 = o dono não deixa)
+// e olhar se a LETRA aparece no vídeo (pedido do Marco, 23/12/2026): quadros em https://i.ytimg.com/vi/<vídeo>/hq1.jpg, hq2.jpg e hq3.jpg.
 window.KARAOKE_CATALOGO = [
   ["Fábio Jr.", "Caça e Caçador", "Fábio Jr.", "hr2KKaY5cbE", "9QIVYlYblbo", "o_8VFfy6fXg"],
-  ["Fábio Jr.", "Alma Gêmea", "Fábio Jr.", "coqFdFLj_gU"],
+  ["Fábio Jr.", "Alma Gêmea", "Fábio Jr.", "Sn_uXRpK4MI", "yH64vV2apnA"],
   ["Fábio Jr.", "Pai", "Fábio Jr.", "d5Sz81TsNiY", "SsH4Zc2PwQc"],
   ["Fábio Jr.", "Só Você", "Fábio Jr.", "F-0yCBU0F0E", "VSWcPB9dEsM"],
   ["Fábio Jr.", "20 e Poucos Anos", "Fábio Jr.", "G4Pr4-7J66M"],
@@ -11,9 +12,9 @@ window.KARAOKE_CATALOGO = [
   ["Fábio Jr.", "Felicidade", "Fábio Jr.", "-0bSqR55LAE"],
   ["Fábio Jr.", "Mil e Uma Noites", "Fábio Jr.", "yWuqGdSIDnQ"],
   ["Natal", "Então é Natal", "Simone", "SJShbbgAHG4", "S_DcXsPs3dc"],
-  ["Natal", "Noite Feliz", "Natal", "CMDaSg6D7Pk", "MvwQSn3c2nY", "SGfX1wceXfM"],
+  ["Natal", "Noite Feliz", "Natal", "CMDaSg6D7Pk", "MvwQSn3c2nY"],
   ["Natal", "Last Christmas", "Wham!", "h0eUW73q0DQ", "1tLggocEjcA", "gSfCPt-o1Pc"],
-  ["Natal", "Bate o Sino (com voz)", "Coral Bevilacqua", "7h1D6ZEi-Xo", "ijVMBSIy3LY"],
+  ["Natal", "Bate o Sino (com voz)", "Letras Brasil", "XJJ8aC_4c2g", "7h1D6ZEi-Xo"],
   ["Sertanejo", "Evidências", "Chitãozinho e Xororó", "oksR0_qyh2g", "tfhwXKd1W_o", "hVknqGXluoo", "JsbHBNyjfQc"],
   ["Sertanejo", "É o Amor", "Zezé Di Camargo e Luciano", "9M8cr3nhYrg"],
   ["Sertanejo", "Pense em Mim (violão)", "Leandro e Leonardo", "TdU9NdyJ5BM"],
@@ -26,7 +27,7 @@ window.KARAOKE_CATALOGO = [
   ["Clássicos", "Não Quero Dinheiro", "Tim Maia", "GmoMeilgWlQ", "_F-PHlCjWJY", "5eJwf_k68r8"],
   ["Clássicos", "Azul da Cor do Mar", "Tim Maia", "wzk6lNNpxYc"],
   ["Clássicos", "Primavera", "Tim Maia", "JQsiNtjhJdE"],
-  ["Clássicos", "Me Dê Motivo", "Tim Maia", "53ulS_EcTJo", "axp9WqCLKsQ"],
+  ["Clássicos", "Me Dê Motivo", "Tim Maia", "53ulS_EcTJo"],
   ["Clássicos", "Emoções / Detalhes", "Roberto Carlos", "hI-1PrAOnZc"],
   ["Clássicos", "Trem-Bala", "Ana Vilela", "FA8wFrfncEo", "381Ikn82llg", "PtDd0af1Aio"],
   ["Clássicos", "Gostava Tanto de Você (violão)", "Tim Maia", "ARD9zvIdR44"],
@@ -43,16 +44,15 @@ window.KARAOKE_CATALOGO = [
   ["Animadas", "Whisky a Go Go", "Roupa Nova", "D0rNKAEgh28", "2H_-fPDD_4c", "LHLMZrhRVos", "_s6fhK22AbM"],
   ["Animadas", "Cheia de Manias", "Raça Negra", "qbCUViw6-5I", "8Qqof-Re98s", "wUUKK_5peyY"],
   ["Animadas", "Sorte Grande (Poeira)", "Ivete Sangalo", "5GjxD9-t_0I"],
-  ["Animadas", "Quando a Chuva Passar", "Ivete Sangalo", "_c4kdBpCW6I"],
+  ["Animadas", "Quando a Chuva Passar (violão)", "Ivete Sangalo", "C7Ifcy53LpQ", "xRGvIYdrBeQ"],
   ["Animadas", "Pelados em Santos", "Mamonas Assassinas", "PP7ak8gV-To"],
   ["Animadas", "Robocop Gay", "Mamonas Assassinas", "mpXWrNswA6Y", "n51GQJYZHEI"],
   ["Rock", "Tempo Perdido", "Legião Urbana", "oPEsF8Rj0w8"],
   ["Rock", "Pais e Filhos", "Legião Urbana", "ePvkFpinyvQ"],
   ["Rock", "Eduardo e Mônica", "Legião Urbana", "8WsDtx_oEEA", "S7GRhvEGYsM"],
   ["Rock", "Bohemian Rhapsody", "Queen", "yvEcMrstp80", "-SbIGE3CWjQ"],
-  ["Rock", "I Will Survive", "Gloria Gaynor", "DbstULVUZTc"],
+  ["Rock", "I Will Survive", "Gloria Gaynor", "tClP0J3fpWA", "HwzIjdiNlhM", "19nSfv0JIEY"],
   ["Crianças", "Pintinho Amarelinho", "Galinha Pintadinha", "CxhnnKbrnv4"],
-  ["Crianças", "Dona Aranha (com voz)", "Pintadinhos", "z_CuqW5n9gw", "xkeiQkG5WGk"],
 ];
 
 // Vídeos que, pelo título do canal, usam a gravação original com a voz reduzida (preferência do Marco, 22/12/2026): vêm primeiro.

@@ -44,10 +44,17 @@ function mandar(m) { if (canal && ligado) canal.send({ type: "broadcast", event:
 
 /* ---------- músicas: catálogo, busca, link ---------- */
 const CATALOGO = window.KARAOKE_CATALOGO.map(([grupo, titulo, canalV, id, ...alt]) => ({ grupo, titulo, canal: canalV, id, alt }));
-const GRUPOS = [...new Set(CATALOGO.map((c) => c.grupo))], ORIGINAIS = new Set(window.KARAOKE_ORIGINAIS), G_ORIG = "Gravação original";
+const GRUPOS = [...new Set(CATALOGO.map((c) => c.grupo))], ORIGINAIS = new Set(window.KARAOKE_ORIGINAIS), G_ORIG = "Gravação original", G_LISTAS = "Listas do YouTube";
 /** Gravação original com a voz reduzida: pela lista ou pelo que o canal escreve no título. */
 const ehOriginal = (v) => ORIGINAIS.has(v.id) || /musica original|(playback|gravacao|versao) original|vocal reduzido|reducao de voz/.test(semAc(v.titulo));
 const originaisAntes = (vs) => [...vs.filter(ehOriginal), ...vs.filter((v) => !ehOriginal(v))];
+/* Vídeo que alguém marcou como "Sem letra" some das listas; a lista fica na TV e vai aos celulares no estado. */
+const semLetraIds = () => T ? T.semLetra : E?.semLetra || [];
+/** A música com a primeira versão que não foi marcada; null = todas foram. */
+function comLetra(v) {
+  const fora = semLetraIds(), ids = [v.id, ...(v.alt || [])].filter((id) => !fora.includes(id));
+  return ids[0] === v.id ? v : ids.length ? { ...v, id: ids[0], alt: ids.slice(1) } : null;
+}
 let favoritas = guarda.ler("favoritas", []);
 const ehFav = (id) => favoritas.some((f) => f.id === id);
 function favoritar(v) {
@@ -58,10 +65,13 @@ function idDoLink(t) {
   const m = String(t).match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})(?![\w-])/);
   return m ? m[1] : null;
 }
-async function buscarYoutube(q) {
+/** Link de lista ou canal (a função karaoke-busca confere e lê). */
+const ehLista = (t) => /[?&]list=(?:PL|UU|OL|FL)|youtube\.com\/(?:@|c\/|channel\/|user\/)/.test(t);
+async function buscarYoutube(q) { return pedirYoutube({ q }); }
+async function pedirYoutube(corpo) {
   let r, d;
   try {
-    r = await fetch(CFG.SUPABASE_URL + "/functions/v1/karaoke-busca", { method: "POST", headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY }, body: JSON.stringify({ q }) });
+    r = await fetch(CFG.SUPABASE_URL + "/functions/v1/karaoke-busca", { method: "POST", headers: { "Content-Type": "application/json", apikey: CFG.SUPABASE_ANON_KEY }, body: JSON.stringify(corpo) });
     d = await r.json();
   } catch { return { ok: false, mensagem: "Sem conexão com a busca. Confira a internet." }; }
   return d.ok ? d : { ok: false, mensagem: d.mensagem || "A busca não funcionou agora." };
@@ -84,7 +94,8 @@ function painelMusicas(pedir) {
   let vez = 0;
   async function buscar() {
     st.q = campo.value.trim(); st.achados = null; st.erro = "";
-    const id = idDoLink(st.q);
+    const id = idDoLink(st.q); st.linkLista = ehLista(st.q) ? st.q : null;
+    if (!id && st.linkLista) { campo.value = ""; return abrirLista({ ref: st.linkLista, nome: "Lista do YouTube" }); }
     if (id) { st.link = id; return desenhar(); }
     st.link = null;
     if (st.q.length < 2) return desenhar();
@@ -95,17 +106,49 @@ function painelMusicas(pedir) {
     desenhar();
   }
   campo.addEventListener("input", () => { if (!campo.value) { vez++; st.q = ""; st.achados = null; st.erro = ""; st.link = null; st.buscando = false; desenhar(); } });
-  const lista = (vs) => el("ul", {}, ...vs.map((v, i) => el("li", {},
+  /* listas e canais do YouTube: os guardados pela equipe Nervia (kar_listas) ou um link colado na busca */
+  async function verListas() {
+    if (st.listas) return;
+    try { st.listas = await chamar("kar_listas_ler", {}); } catch { st.erroListas = "Não consegui abrir as listas. Confira a internet."; }
+    if (st.grupo === G_LISTAS && !st.q && !st.aberta) desenhar();
+  }
+  async function abrirLista(l) {
+    const a = st.aberta = { ...l, videos: [], proxima: null, mostra: 40, filtro: "", lendo: true, erro: "" };
+    st.q = ""; st.link = null; st.grupo = G_LISTAS; desenhar(); await lerMais(a); if (APP) saida.querySelector("li .forte")?.focus();
+  }
+  async function lerMais(a) {
+    a.lendo = true; const r = await pedirYoutube({ lista: a.ref, pagina: a.proxima || "" }); a.lendo = false;
+    if (r.ok) { a.videos.push(...r.videos); a.proxima = r.proxima; if (r.nome) a.nome = r.nome; a.erro = ""; } else a.erro = r.mensagem;
+    if (st.aberta === a) desenhar(); return r.ok;
+  }
+  function telaLista(a) {
+    const ps = semAc(a.filtro).split(/\s+/).filter(Boolean), vs = a.videos.filter((v) => { const t = semAc(v.titulo); return ps.every((p) => t.includes(p)); });
+    const f = el("input", { type: "search", "aria-label": "Procurar nesta lista", placeholder: "Procurar nesta lista", value: a.filtro });
+    const procurar = async (e) => { e.preventDefault(); a.filtro = f.value.trim(); a.mostra = 40; desenhar();
+      while (a.filtro && a.proxima && !a.lendo && a.videos.length < 2000 && st.aberta === a) if (!await lerMais(a)) break;   // procura na lista inteira
+      if (APP && st.aberta === a) (saida.querySelector("li .forte") || saida.querySelector("button")).focus(); };
+    const mais = async () => { a.mostra += 40; if (a.mostra > vs.length && a.proxima && !a.lendo) await lerMais(a); else desenhar(); };
+    saida.append(el("h3", {}, a.nome), el("form", { class: "busca", onsubmit: procurar, style: "margin-top:6px;padding-top:4px" },
+      el("button", { type: "button", "aria-label": "Voltar às listas", onclick: () => { st.aberta = null; desenhar(); } }, "Voltar"), f, el("button", {}, "Procurar")));
+    if (vs.length) saida.append(lista(vs.slice(0, a.mostra)));
+    if (a.lendo) saida.append(el("div", { class: "vazio" }, "Lendo a lista no YouTube…"));
+    else if (a.erro) saida.append(el("div", { class: "msg" }, el("b", {}, a.erro)));
+    else if (!vs.length) saida.append(el("div", { class: "vazio" }, a.filtro ? "Nada com esse nome nesta lista." : "Esta lista não tem vídeos que toquem fora do YouTube."));
+    if (!a.lendo && (vs.length > a.mostra || a.proxima)) saida.append(el("button", { onclick: mais }, "Mostrar mais"));
+  }
+  const lista = (todas) => { const vs = todas.map(comLetra).filter(Boolean); return el("ul", {}, ...vs.map((v, i) => el("li", {},
+    // quadro do meio do vídeo: mostra, antes de escolher, se a letra aparece
+    el("img", { class: "quadro", loading: "lazy", alt: "", src: `https://i.ytimg.com/vi/${v.id}/mq2.jpg`, onerror: (e) => e.target.remove() }),
     el("div", { class: "t" }, el("b", {}, v.titulo), el("span", { class: "fraco pq" }, v.canal || "", ehOriginal(v) ? el("span", { class: "orig" }, " · gravação original") : null)),
     el("button", { "aria-label": (ehFav(v.id) ? "Tirar das favoritas: " : "Guardar nas favoritas: ") + v.titulo, "aria-pressed": String(ehFav(v.id)), onclick: () => { favoritar(v); desenhar(); } }, ehFav(v.id) ? "♥" : "♡"),
     // as outras versões da mesma busca ficam de reserva, para o caso de esta não tocar fora do YouTube
-    el("button", { class: "forte", onclick: () => pedir({ ...v, alt: v.alt || vs.slice(i + 1, i + 4).map((x) => x.id) }) }, "Cantar"))));
+    el("button", { class: "forte", onclick: () => pedir({ ...v, alt: v.alt || vs.slice(i + 1, i + 4).map((x) => x.id) }) }, "Cantar")))); };
   function desenhar() {
     saida.replaceChildren();
     if (st.link) {
       const nome = el("input", { "aria-label": "Nome da música", placeholder: "Nome da música", maxlength: "100" });
       saida.append(el("form", { class: "msg", onsubmit: (e) => { e.preventDefault(); pedir({ id: st.link, titulo: nome.value.trim() || "Música do YouTube", canal: "Link do YouTube", alt: [] }); campo.value = ""; st.link = null; st.q = ""; desenhar(); } },
-        el("b", {}, "Link do YouTube reconhecido"), nome, el("button", { class: "forte" }, "Cantar")));
+        el("b", {}, "Link do YouTube reconhecido"), nome, el("button", { class: "forte" }, "Cantar"), st.linkLista ? el("button", { type: "button", onclick: () => { campo.value = ""; abrirLista({ ref: st.linkLista, nome: "Lista do YouTube" }); } }, "Abrir a lista inteira") : null));
       return;
     }
     if (st.q) {
@@ -118,8 +161,14 @@ function painelMusicas(pedir) {
       if (st.achados) saida.append(...(st.achados.length ? [el("h3", {}, "No YouTube"), lista(st.achados)] : [el("div", { class: "vazio" }, "Nenhum karaokê com esse nome. Tente só a música ou só o cantor.")]));
       return;
     }
-    const gs = ["Favoritas", G_ORIG, ...GRUPOS];
-    saida.append(el("div", { class: "grupos" }, ...gs.map((g) => el("button", { "aria-pressed": String(g === st.grupo), onclick: () => { st.grupo = g; desenhar(); } }, g))));
+    if (st.aberta && st.grupo === G_LISTAS) return telaLista(st.aberta);
+    const gs = ["Favoritas", G_LISTAS, G_ORIG, ...GRUPOS];
+    saida.append(el("div", { class: "grupos" }, ...gs.map((g) => el("button", { "aria-pressed": String(g === st.grupo), onclick: () => { st.grupo = g; st.aberta = null; desenhar(); } }, g))));
+    if (st.grupo === G_LISTAS) {
+      if (!st.listas) { saida.append(el("div", { class: "vazio" }, st.erroListas || "Abrindo as listas…")); st.erroListas = ""; return void verListas(); }
+      return void saida.append(el("ul", {}, ...st.listas.map((l) => el("li", {}, el("div", { class: "t" }, el("b", {}, l.nome)), el("button", { class: "forte", "aria-label": "Abrir a lista " + l.nome, onclick: () => abrirLista(l) }, "Abrir")))),
+        APP ? null : el("p", { class: "fraco pq" }, "Para abrir outra, cole na busca o link de uma lista ou de um canal do YouTube."));
+    }
     const vs = st.grupo === "Favoritas" ? favoritas : st.grupo === G_ORIG ? CATALOGO.filter(ehOriginal) : CATALOGO.filter((c) => c.grupo === st.grupo);
     saida.append(vs.length ? lista(originaisAntes(vs)) : el("div", { class: "vazio" }, "Toque no ♡ de uma música para guardar aqui."));
   }
@@ -169,11 +218,11 @@ async function comChave(abrir) {
 }
 
 /* ---------- TV ---------- */
-const CHAMADA_S = 15, NOTA_S = 18;   // tempo de ligar o microfone e de a plateia dar as estrelas
-let T, player, tentativas, relogio, abaTv = "Fila", painelTv, vigia, palmasVistas = new Set();
+const CHAMADA_S = 25, NOTA_S = 18;   // tempo de ouvir o começo da música, ligar o microfone e de a plateia dar as estrelas
+let T, player, tentativas, tocando = null, relogio, abaTv = "Fila", painelTv, vigia, palmasVistas = new Set();
 function abrirTv(nova) {
   const g = nova ? null : guarda.ler("tv", null);
-  T = { sala: g?.sala || Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETRAS[b % 32]).join(""), fila: g?.fila || [], hist: g?.hist || [], atual: null, fase: "espera", pausado: false, palmas: 0, resta: 0, nota: 0, voz: null, votos: new Map() };
+  T = { sala: g?.sala || Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETRAS[b % 32]).join(""), fila: g?.fila || [], hist: g?.hist || [], atual: null, fase: "espera", pausado: false, palmas: 0, resta: 0, nota: 0, voz: null, votos: new Map(), semLetra: guarda.ler("semletra", []) };
   if (g?.atual) T.fila.unshift(g.atual);   // a página foi recarregada no meio da música
   $("entrada").hidden = true; $("tv").hidden = false; document.title = "NVKaraoke · TV";
   const link = `${location.origin}${location.pathname}#${T.sala}`;
@@ -203,7 +252,7 @@ const estrelas = (p) => "★ " + p.m.toFixed(1).replace(".", ",").replace(",0", 
 const cantor = () => T.voz?.pid || T.atual?.pid;
 function publicar() {
   if (!T) return;
-  mandar({ t: "estado", fila: T.fila.map(resumo), atual: resumo(T.atual), fase: T.fase, pausado: T.pausado, nota: T.nota, sorte: T.sorte, vozPid: T.voz?.pid || null, plateia: T.fase === "nota" ? plateia() : null, hist: T.hist.slice(-60).map(({ nome, titulo, nota, plateia }) => ({ nome, titulo, nota, plateia })) });
+  mandar({ t: "estado", fila: T.fila.map(resumo), atual: T.atual && { ...resumo(T.atual), video: tocando }, semLetra: T.semLetra, fase: T.fase, pausado: T.pausado, nota: T.nota, sorte: T.sorte, vozPid: T.voz?.pid || null, plateia: T.fase === "nota" ? plateia() : null, hist: T.hist.slice(-60).map(({ nome, titulo, nota, plateia }) => ({ nome, titulo, nota, plateia })) });
 }
 function mudou() {
   guarda.gravar("tv", { sala: T.sala, fila: T.fila, hist: T.hist, atual: T.atual });
@@ -215,6 +264,7 @@ function ouvirTv(m) {
   else if (m.t === "tirar") { const i = T.fila.findIndex((f) => f.k === m.k && f.pid === m.pid); if (i >= 0) { T.fila.splice(i, 1); mudou(); } }
   else if (m.t === "pausa") pausar();
   else if (m.t === "pular" && T.atual?.k === m.k) pular();
+  else if (m.t === "semletra" && T.atual?.k === m.k && tocando === m.id) semLetra();
   else if (m.t === "voz" && T.atual?.k === m.k && (T.fase === "chamando" || T.fase === "cantando")) {
     const pid = txt(m.pid, 32); if (!pid || (T.atual.pid !== "tv" && T.atual.pid !== pid) || (T.voz && T.voz.pid !== pid)) return;
     const novo = !T.voz; T.voz = { pid, nota: Math.max(60, Math.min(100, Math.round(Number(m.nota)) || 60)), seg: Math.max(0, Number(m.seg) || 0) };
@@ -234,8 +284,11 @@ function entrarNaFila(m) {
   if (T.fase === "espera") proximo(); else mudou();
 }
 function mostrar(q) {
-  for (const id of ["video", "aEspera", "aChama", "aNota"]) $(id).hidden = id !== q;
-  if (q !== "video" && player?.pauseVideo) player.pauseVideo();
+  // na chamada o vídeo já toca, em tamanho menor, para o cantor ouvir o começo (pedido do Marco, 23/12/2026); nada fica por cima dele
+  const previa = q === "aChama";
+  for (const id of ["video", "aEspera", "aChama", "aNota"]) $(id).hidden = id !== q && !(previa && id === "video");
+  $("video").parentElement.classList.toggle("previa", previa);
+  if (q !== "video" && !previa && player?.pauseVideo) player.pauseVideo();
 }
 function contar(seg, passo, fim) {
   clearInterval(relogio); T.resta = seg; passo(seg);
@@ -243,37 +296,48 @@ function contar(seg, passo, fim) {
 }
 function proximo() {
   clearInterval(relogio); clearTimeout(vigia);
-  T.atual = T.fila.shift() || null; T.pausado = false; T.palmas = 0; T.voz = null; T.votos.clear(); palmasVistas.clear();
+  tocando = null; T.atual = T.fila.shift() || null; T.pausado = false; T.palmas = 0; T.voz = null; T.votos.clear(); palmasVistas.clear();
   if (!T.atual) { T.fase = "espera"; mostrar("aEspera"); return mudou(); }
   T.fase = "chamando"; mostrar("aChama");
   $("cNome").textContent = T.atual.nome; $("cMusica").textContent = T.atual.titulo;
   $("cMic").textContent = T.atual.pid === "tv" ? "Quer nota para a voz? Ligue o microfone no seu celular." : "Ligue o microfone no seu celular e segure perto da boca.";
-  contar(CHAMADA_S, (s) => { $("cJa").textContent = `Começar agora (${s})`; }, cantar);
-  mudou();
+  contar(CHAMADA_S, (s) => { $("cJa").textContent = `Cantar agora (${s})`; }, cantar);
+  const v = comLetra(T.atual) || T.atual;   // todas marcadas e pediram assim mesmo: toca
+  tentativas = [v.id, ...(v.alt || [])]; mudou(); tocar();
 }
-async function cantar() {
+const noVideo = () => T.fase === "chamando" || T.fase === "cantando";
+function cantar() {
   if (T.fase !== "chamando") return;
-  clearInterval(relogio); T.fase = "cantando"; T.pausado = false; mostrar("video");
-  tentativas = [T.atual.id, ...(T.atual.alt || [])]; mudou(); tocar();
+  clearInterval(relogio); T.fase = "cantando"; T.pausado = false; mostrar("video"); mudou();
+  if (player?.seekTo) { player.seekTo(0, true); player.playVideo(); }   // do começo, agora valendo
 }
 const MOTIVO = { 100: "foi apagado do YouTube", 101: "só toca dentro do YouTube", 150: "só toca dentro do YouTube" };
 async function tocar(cod) {
   const k = T.atual?.k, id = tentativas.shift();
   if (!id) { avisar(`O vídeo de "${T.atual.titulo}" ${MOTIVO[cod] || `deu erro no YouTube (código ${cod})`}. Peça outra versão.`, true); return proximo(); }
+  tocando = id; publicar();
   try { await apiPronta; } catch { return; }
-  if (T.fase !== "cantando" || T.atual?.k !== k) return;
+  if (!noVideo() || T.atual?.k !== k) return;
   if (player?.loadVideoById) player.loadVideoById(id);
   else player = new YT.Player("player", { width: "100%", height: "100%", videoId: id, playerVars: { autoplay: 1, playsinline: 1, rel: 0, hl: "pt", origin: location.origin, ...(APP ? { widget_referrer: "https://br.com.nervia.karaoke" } : {}) },
     events: {
-      onReady: (e) => { if (T.fase === "cantando") e.target.playVideo(); },
-      onError: (e) => { if (T.fase === "cantando") tocar(e.data); },
+      onReady: (e) => { if (noVideo()) e.target.playVideo(); },
+      onError: (e) => { if (noVideo()) tocar(e.data); },
       onStateChange: (e) => {
+        if (e.data === 1) clearTimeout(vigia);
         if (T.fase !== "cantando") return;
         if (e.data === 0) return darNota();
-        if (e.data === 1) clearTimeout(vigia);
         const p = e.data === 2; if ((p || e.data === 1) && p !== T.pausado) { T.pausado = p; mudou(); }
       } } });
-  clearTimeout(vigia); vigia = setTimeout(() => { if (T.fase === "cantando") avisar(APP ? "Se o vídeo não começou, abra o Ponteiro e clique no play dele." : "Se o vídeo não começou, clique no play dele.", true); }, 12000);
+  clearTimeout(vigia); vigia = setTimeout(() => { if (noVideo()) avisar(APP ? "Se o vídeo não começou, abra o Ponteiro e clique no play dele." : "Se o vídeo não começou, clique no play dele.", true); }, 12000);
+}
+/** O vídeo não mostra a letra: guarda para não oferecer de novo e troca pela próxima versão. */
+function semLetra() {
+  if (!noVideo() || !tocando) return;
+  if (!T.semLetra.includes(tocando)) { T.semLetra = [...T.semLetra, tocando].slice(-100); guarda.gravar("semletra", T.semLetra); }
+  tentativas = tentativas.filter((id) => !T.semLetra.includes(id)); painelTv = null;
+  if (tentativas.length) { avisar("Trocando por outra versão."); T.pausado = false; mudou(); return tocar(); }
+  avisar(`Não tenho outra versão de "${T.atual.titulo}" com letra. Peça outra música.`, true); proximo();
 }
 function pausar() {
   if (T.fase !== "cantando" || !player?.getPlayerState) return;
@@ -306,7 +370,7 @@ function barraTv() {
   const a = T.atual;
   $("bNome").textContent = a ? a.nome : "NVKaraoke";
   $("bMusica").textContent = a ? a.titulo + (T.voz && T.fase !== "nota" ? " · microfone ligado" : "") + (T.palmas ? ` · ${T.palmas} palmas` : "") : "Escolha uma música para começar";
-  $("bPausa").hidden = T.fase !== "cantando"; $("bPausa").textContent = T.pausado ? "Continuar" : "Pausar"; $("bPula").hidden = !a;
+  $("bPausa").hidden = T.fase !== "cantando"; $("bPausa").textContent = T.pausado ? "Continuar" : "Pausar"; $("bPula").hidden = !a; $("bLetra").hidden = !noVideo();
   $("bPonteiro").hidden = $("bPainel").hidden = !APP || T.fase !== "cantando";
 }
 function desenharTv() {
@@ -316,7 +380,7 @@ function desenharTv() {
   const c = $("corpoTv");
   if (abaTv === "Escolher") {
     if (!painelTv) {
-      const nome = el("input", { "aria-label": "Quem vai cantar", placeholder: "Quem vai cantar?", maxlength: "30", enterkeyhint: "done" });
+      const nome = el("input", { "aria-label": "Quem vai cantar", placeholder: "Quem vai cantar?", maxlength: "30", autocapitalize: "words" });
       let espera = null;   // música escolhida antes do nome: entra na fila assim que o nome for confirmado
       const pedir = (v) => {
         if (!nome.value.trim()) { espera = v; avisar(`Escreva quem vai cantar ${v.titulo}.`); return nome.focus(); }
@@ -333,13 +397,13 @@ function desenharTv() {
       painelTv = el("div", { style: "padding-top:12px" }, el("form", { class: "busca", onsubmit: pronto }, nome, el("button", {}, "Pronto")), lista);
     }
     if (c.firstChild !== painelTv) c.replaceChildren(painelTv);
-  } else if (abaTv === "Notas") c.replaceChildren(listaCantadas(T.hist), ...(APP ? [el("button", { onclick: festaNova }, "Começar festa nova")] : []));
+  } else if (abaTv === "Notas") c.replaceChildren(listaCantadas(T.hist), ...(T.semLetra.length ? [el("button", { onclick: () => { T.semLetra = []; guarda.gravar("semletra", []); painelTv = null; mudou(); avisar("Os vídeos marcados voltaram para as listas."); } }, `Mostrar de novo os vídeos marcados sem letra (${T.semLetra.length})`)] : []), ...(APP ? [el("button", { onclick: festaNova }, "Começar festa nova")] : []));
   else c.replaceChildren(T.fila.length ? el("ul", {}, ...T.fila.map((f, i) => el("li", {}, el("span", { class: "n" }, String(i + 1)),
     el("div", { class: "t" }, el("b", {}, f.nome), el("span", { class: "fraco pq" }, f.titulo)),
     i ? el("button", { "aria-label": `Subir ${f.nome}`, onclick: () => { T.fila.splice(i - 1, 0, T.fila.splice(i, 1)[0]); mudou(); } }, "↑") : null,
     el("button", { "aria-label": `Tirar ${f.nome} da fila`, onclick: () => { T.fila.splice(i, 1); mudou(); } }, "✕")))) : el("div", { class: "vazio" }, "A fila está vazia. Peça pelo celular ou em Escolher."));
 }
-$("cJa").onclick = cantar; $("bPausa").onclick = pausar; $("bPula").onclick = pular;
+$("cJa").onclick = cantar; $("bPausa").onclick = pausar; $("bPula").onclick = pular; $("bLetra").onclick = semLetra;
 $("bCheia").onclick = () => { const d = document, r = d.documentElement; if (d.fullscreenElement) d.exitFullscreen(); else (r.requestFullscreen || r.webkitRequestFullscreen)?.call(r); };
 
 /* ---------- celular ---------- */
@@ -409,7 +473,7 @@ function desligarMic() {
 function darEstrelas(n) { voto = { k: E.atual.k, n, de: E.fase === "nota" }; mandar({ t: "estrelas", k: voto.k, pid, n }); avisar(n === 1 ? "1 estrela enviada." : n + " estrelas enviadas."); desenharCel(); }
 let telaAgora = "";
 function desenharCel() {
-  const a = E?.atual, c = $("agora"), chave = JSON.stringify([a?.k, E?.fase, E?.pausado, E?.nota, E?.vozPid, E?.plateia, !!mic, voto]);
+  const a = E?.atual, c = $("agora"), chave = JSON.stringify([a?.k, a?.video, E?.fase, E?.pausado, E?.nota, E?.vozPid, E?.plateia, !!mic, voto]);
   if (chave !== telaAgora) {
     telaAgora = chave;
     if (!a) c.replaceChildren(el("b", {}, "O palco está livre"), el("span", {}, "Escolha uma música e cante agora."));
@@ -421,7 +485,7 @@ function desenharCel() {
       else if (E.fase !== "nota" && (meu || (a.pid === "tv" && !E.vozPid))) c.append(el("div", { class: "mic" }, el("button", { id: "bMic", class: "forte", onclick: ligarMic }, meu ? "Ligar o microfone" : "Sou eu que vou cantar: ligar o microfone"), el("span", { class: "fraco pq" }, "Dá a nota da sua voz. O som não é gravado nem sai do celular.")));
       if (E.fase !== "chamando" && !meu) c.append(el("div", {}, el("span", { class: "fraco pq" }, "Quantas estrelas vale o cantor?"), el("div", { class: "estrelas" }, ...[1, 2, 3, 4, 5].map((n) => el("button", { "aria-label": n === 1 ? "1 estrela" : n + " estrelas", "aria-pressed": String(voto?.k === a.k && voto.n === n), class: voto?.k === a.k && n <= voto.n ? "on" : "", onclick: () => darEstrelas(n) }, "★")))));
       if (E.fase === "cantando") c.append(meu ? el("span", {}, "É você! Olhe para a TV e solte a voz.") : el("button", { id: "palma", onclick: baterPalma }, "👏 Bater palmas"),
-        el("div", { class: "linha" }, el("button", { onclick: () => mandar({ t: "pausa" }) }, E.pausado ? "Continuar" : "Pausar"), el("button", { onclick: () => { if (confirm(`Pular a música de ${a.nome}?`)) mandar({ t: "pular", k: a.k }); } }, "Pular")));
+        el("div", { class: "linha" }, el("button", { onclick: () => mandar({ t: "pausa" }) }, E.pausado ? "Continuar" : "Pausar"), el("button", { onclick: () => { if (confirm(`Pular a música de ${a.nome}?`)) mandar({ t: "pular", k: a.k }); } }, "Pular"), el("button", { onclick: () => { if (confirm("O vídeo não mostra a letra? A TV troca por outra versão.")) mandar({ t: "semletra", k: a.k, id: a.video }); } }, "Sem letra")));
     }
   }
   const nFila = E?.fila.length || 0;
@@ -435,20 +499,52 @@ function desenharCel() {
 }
 
 /* ---------- controle remoto (app da TV) ---------- */
-/** O app chama karaokeTecla(nome). Volta "campo" (abrir o teclado) ou "ponteiro" (clicar dentro do vídeo). */
+/** Teclado da própria página. O do Fire TV confirmava com "Avançar" e reabria vazio, sem saída (23/12/2026, na TV do Marco).
+ *  Fica na coluna ao lado: nada pode cobrir o player do YouTube. */
+let teclas = null;
+function abrirTeclado(campo) {
+  if (teclas) return;
+  const nomes = campo.autocapitalize === "words", ehChave = campo.id === "chave", max = campo.maxLength > 0 ? campo.maxLength : 100;
+  let v = nomes ? "" : campo.value;   // nome começa vazio: quase sempre é outra pessoa (os já usados viram botões)
+  const visor = el("div", { class: "tcv", role: "status" });
+  const mostrarV = () => { visor.textContent = (ehChave ? v.toUpperCase() : v) + "▏"; };
+  const por = (l) => { if (v.length < max) v += nomes && /(^|\s)$/.test(v) ? l.toUpperCase() : l; mostrarV(); };
+  const apagar = () => { v = v.slice(0, -1); mostrarV(); };
+  const fechar = () => {
+    teclas.remove(); teclas = null; $("tv").classList.remove("digitando");
+    if (T?.fase === "cantando") $("tv").classList.add("painel");   // a música começou enquanto digitava: a coluna continua aberta
+    campo.focus();
+  };
+  const pronto = () => { fechar(); campo.value = v.trim(); campo.dispatchEvent(new Event("input")); campo.form.querySelector("button:not([type=button])").click(); };
+  const linhas = ["1234567890", "qwertyuiop", "asdfghjklç", "zxcvbnm-&'", ...(ehChave ? [] : ["áãâéêíóõôú"])];
+  const jaCantaram = nomes ? [...new Set([T.atual, ...T.fila, ...T.hist].filter(Boolean).map((f) => f.nome))].slice(0, 4) : [];
+  teclas = el("div", { class: "tc", role: "dialog", "aria-label": "Teclado" }, el("b", {}, campo.getAttribute("aria-label")), visor,
+    jaCantaram.length ? el("div", { class: "tcn" }, ...jaCantaram.map((n) => el("button", { class: "corta", onclick: () => { v = n; pronto(); } }, n))) : null,
+    el("div", { class: "tcl" }, ...linhas.flatMap((l) => [...l]).map((l) => el("button", { "aria-label": "Letra " + l, onclick: () => por(l) }, l.toUpperCase()))),
+    el("div", { class: "tcf" }, el("button", { onclick: () => por(" ") }, "Espaço"), el("button", { onclick: apagar }, "Apagar"), el("button", { onclick: () => { v = ""; mostrarV(); } }, "Limpar")),
+    el("div", { class: "tcf" }, el("button", { onclick: fechar }, "Cancelar"), el("button", { class: "forte", onclick: pronto }, "Pronto")));
+  teclas.addEventListener("keydown", (e) => {   // teclado de verdade ligado na TV
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === "Backspace") apagar(); else if (e.key === "Enter") pronto(); else if (e.key === "Escape") fechar(); else if (e.key.length === 1) por(e.key); else return;
+    e.preventDefault();
+  });
+  mostrarV(); $("tv").classList.add("digitando"); (campo.closest(".lado") || $("trava")).append(teclas);
+  teclas.querySelector(".tcl button:nth-child(11)").focus();
+}
+/** O app chama karaokeTecla(nome). Volta "ponteiro" para clicar dentro do vídeo. */
 function controleRemoto() {
-  let aberto = null, enviado = -1e4;   // campo com o teclado aberto; hora da última confirmação
-  document.addEventListener("submit", () => { aberto = null; enviado = performance.now(); }, true);
-  document.addEventListener("focusin", (e) => { if (e.target !== aberto) aberto = null; if (e.target.matches("button,input")) ultimo = { r: e.target.getBoundingClientRect(), c: chave(e.target) }; });
+  document.addEventListener("focusin", (e) => { if (e.target.matches("button,input")) ultimo = { r: e.target.getBoundingClientRect(), c: chave(e.target) }; });
+  document.addEventListener("click", (e) => { if (e.target.matches("#tv input,#trava input")) abrirTeclado(e.target); });
   let ultimo = null;   // onde estava o foco: a tela é redesenhada a cada pedido dos celulares
-  const alvos = () => [...document.querySelectorAll("#tv button, #tv input, #trava button, #trava input")].filter((e) => !e.disabled && e.getClientRects().length);
+  const alvos = () => [...document.querySelectorAll(teclas ? ".tc button" : "#tv button, #tv input, #trava button, #trava input")].filter((e) => !e.disabled && e.getClientRects().length);
   const chave = (e) => e.id || e.getAttribute("aria-label") || e.textContent;
   const focar = (e) => { if (!e) return; e.focus({ preventScroll: true }); e.scrollIntoView({ block: "nearest", inline: "nearest" }); ultimo = { r: e.getBoundingClientRect(), c: chave(e) }; };
   const vao = (a1, a2, b1, b2) => Math.max(0, b1 - a2, a1 - b2);
   function repor() {
-    const a = document.activeElement;
-    if (a && a.closest("#tv,#trava") && a.matches("button,input") && a.getClientRects().length) return;
-    const vs = alvos(), r = ultimo?.r, ja = vs.find((e) => e.id === "cJa");
+    // só leitura: o teclado do sistema da TV não pode abrir (ver abrirTeclado)
+    for (const c of document.querySelectorAll("#tv input:not([readonly]), #trava input:not([readonly])")) c.readOnly = true;
+    const vs = alvos(); if (vs.includes(document.activeElement)) return;
+    const r = ultimo?.r, ja = vs.find((e) => e.id === "cJa");
     if (ja) return focar(ja);   // é a vez de alguém: OK começa a música
     const dist = (e) => { const q = e.getBoundingClientRect(); return r ? vao(r.left, r.right, q.left, q.right) + vao(r.top, r.bottom, q.top, q.bottom) + Math.abs(q.left - r.left) / 10 + Math.abs(q.top - r.top) / 10 + (chave(e) === ultimo.c ? 0 : 600) : 0; };
     if (vs.length) focar(r ? vs.sort((x, y) => dist(x) - dist(y))[0] : vs[0]);
@@ -478,15 +574,9 @@ function controleRemoto() {
     const a = document.activeElement;
     if (t !== "ok") { andar(t); return ""; }
     if (a.id === "bPonteiro") return "ponteiro";
-    if (performance.now() - enviado < 500) return "";   // o mesmo toque do teclado não pode valer duas vezes
-    if (a.matches("input")) {
-      // o "Pronto" do teclado da TV chega aqui como OK: com o campo preenchido, confirma em vez de abrir o teclado de novo
-      if (aberto === a && a.value.trim() && a.form) { a.form.querySelector("button:not([type=button])").click(); repor(); return ""; }
-      aberto = a; return "campo";
-    }
     a.click(); repor();
     const d = document.activeElement;   // escolheu a música sem dizer quem canta: já abre o teclado no nome
-    if (d !== a && d.matches("input")) { aberto = d; return "campo"; }
+    if (d !== a && d.matches("input") && !a.closest(".tc")) abrirTeclado(d);
     return "";
   };
   new MutationObserver(repor).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });

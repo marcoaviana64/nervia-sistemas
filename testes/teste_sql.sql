@@ -5783,6 +5783,22 @@ set role anon;
 select pg_temp.ok((select count(*) from generate_series(1, 9) g where kar_ativar('NVK-ZZZZ-ZZZ' || g, repeat('c', 64)) ->> 'ok' = 'false') = 9, 'karaoke: tentativas erradas contadas');
 select pg_temp.ok((select kar_ativar(b ->> 'codigo', repeat('c', 64)) ->> 'mensagem' like 'Muitas tentativas%' from kk), 'karaoke: muitas tentativas = espera');
 reset role;
+-- listas do YouTube
+set role anon;
+select pg_temp.ok((select jsonb_array_length(r) = 7 and r -> 2 ->> 'ref' = '@cante_karaoke' and not (r -> 0) ? 'criada_por' from (select kar_listas_ler() r) x), 'karaoke: todos veem as listas');
+select pg_temp.erro2($$select kar_lista_salvar('@novo', 'Novo')$$, 'permission denied', 'karaoke: anon não inclui lista');
+reset role;
+set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.erro2($$select kar_lista_salvar('@novo', 'Novo')$$, 'Somente a equipe Nervia', 'karaoke: login comum não inclui lista');
+select pg_temp.erro2($$select kar_lista_excluir(1)$$, 'Somente a equipe Nervia', 'karaoke: login comum não tira lista');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.erro2($$select kar_lista_salvar('https://x.com', 'Novo')$$, 'inválido', 'karaoke: referência estranha recusada');
+select pg_temp.erro2($$select kar_lista_salvar('@Cante_Karaoke', 'De novo')$$, 'já está guardada', 'karaoke: canal repetido recusado');
+select kar_lista_salvar('@novo_canal', ' Novo ');
+select kar_lista_excluir((l ->> 'id')::bigint) from jsonb_array_elements(kar_listas_ler()) l where l ->> 'nome' = 'Novo';
+select pg_temp.ok(jsonb_array_length(kar_listas_ler()) = 7 and (select count(*) from auditoria where acao like 'karaoke_lista_%') = 2, 'karaoke: inclui e tira lista, com auditoria');
+reset role;
 reset request.headers;
 reset request.jwt.claim.sub;
 \echo 'TODOS OS TESTES SQL OK'

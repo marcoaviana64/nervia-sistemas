@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>NVKaraoke · Chaves</title>
+<title>NVKaraoke · Chaves e listas</title>
 <!-- Chaves de liberação do NVKaraoke (kar_*): só a equipe Nervia, com o login da Área do Cliente. -->
 <script src="/config.js"></script>
 <script src="/senha-olho.js"></script>
@@ -24,10 +24,14 @@ ul{list-style:none;margin:0;padding:0}li{background:#fff;border-radius:14px;padd
 </style>
 </head>
 <body>
-<header><div><h1>NVKaraoke · Chaves</h1><button id="sair" hidden>Sair</button></div></header>
+<header><div><h1>NVKaraoke · Chaves e listas</h1><button id="sair" hidden>Sair</button></div></header>
 <main>
   <section id="entrar" hidden><form><label>E-mail<input id="em" type="email" autocomplete="username" required></label><label>Senha<input id="se" type="password" autocomplete="current-password" required></label><button class="p">Entrar</button></form></section>
   <section id="painel" hidden>
+    <h2>Listas do YouTube</h2>
+    <p class="fr">Aparecem para todos em Músicas, no botão "Listas do YouTube". Vale o link de uma lista ou de um canal.</p>
+    <form id="fLista"><label>Link da lista ou do canal<input id="link" required maxlength="500" placeholder="https://www.youtube.com/@canal"></label><button class="p">Adicionar lista</button></form>
+    <ul id="listas" style="margin-top:12px"></ul>
     <h2>Nova chave</h2>
     <form id="nova"><label>Para quem ou qual aparelho<input id="nome" maxlength="80" required placeholder="Fire TV da sala"></label><label>Vale até (vazio = sem vencimento)<input id="ate" type="date"></label><button class="p">Criar chave</button></form>
     <h2>Chaves criadas</h2><ul id="lista"></ul>
@@ -61,13 +65,30 @@ ul{list-style:none;margin:0;padding:0}li{background:#fff;border-radius:14px;padd
     b(k.bloqueada_em ? "Desbloquear" : "Bloquear", () => k.bloqueada_em ? acao(k, "desbloquear") : acao(k, "bloquear", `Bloquear a chave de "${k.nome}"?`));
     li.append(bts); return li;
   }
+  async function lerListas() {
+    const { data, error } = await sb.rpc("kar_listas_ler"); if (error) return dizer(error.message);
+    $("listas").replaceChildren(...data.map((l) => {
+      const li = el("li"), a = el("a", "fr", "Abrir no YouTube"), b = el("button", "", "Tirar"), bts = el("div", "bts");
+      a.href = "https://www.youtube.com/" + (l.ref[0] === "@" ? l.ref : l.ref.startsWith("UC") ? "channel/" + l.ref : "playlist?list=" + l.ref); a.target = "_blank"; a.rel = "noopener";
+      b.onclick = async () => { if (!confirm(`Tirar "${l.nome}" das listas?`)) return; const { error } = await sb.rpc("kar_lista_excluir", { p_id: l.id }); dizer(error ? error.message : "Lista retirada."); if (!error) lerListas(); };
+      bts.append(b); li.append(el("b", "", l.nome), a, bts); return li;
+    }));
+  }
+  $("fLista").onsubmit = async (e) => {
+    e.preventDefault(); dizer("Conferindo no YouTube…");
+    let d; try { d = await (await fetch(C.SUPABASE_URL + "/functions/v1/karaoke-busca", { method: "POST", headers: { "Content-Type": "application/json", apikey: C.SUPABASE_ANON_KEY }, body: JSON.stringify({ lista: $("link").value }) })).json(); } catch { return dizer("Sem conexão. Tente de novo."); }
+    if (!d.ok) return dizer(d.mensagem || "Não consegui ler essa lista.");
+    if (!d.videos.length) return dizer("Essa lista não tem vídeos que toquem fora do YouTube.");
+    const { error } = await sb.rpc("kar_lista_salvar", { p_ref: d.ref, p_nome: (d.nome || d.ref).slice(0, 100) });
+    if (error) return dizer(error.message); $("fLista").reset(); await lerListas(); dizer(`Lista adicionada: ${d.nome || d.ref}.`);
+  };
   async function ler() {
     const { data: { session } } = await sb.auth.getSession();
     $("sair").hidden = !session; $("entrar").hidden = !!session; $("painel").hidden = true;
     if (!session) return;
     const { data, error } = await sb.rpc("kar_chaves_ler");
     if (error) return dizer(error.message);
-    $("painel").hidden = false; $("lista").replaceChildren(...(data.length ? data.map(linha) : [el("li", "", "Nenhuma chave ainda. Crie a primeira acima.")]));
+    lerListas(); $("painel").hidden = false; $("lista").replaceChildren(...(data.length ? data.map(linha) : [el("li", "", "Nenhuma chave ainda. Crie a primeira acima.")]));
   }
   $("nova").onsubmit = async (e) => {
     e.preventDefault(); const { data, error } = await sb.rpc("kar_chave_criar", { p_nome: $("nome").value, p_valida_ate: $("ate").value || null });
