@@ -316,7 +316,7 @@ function desenharTv() {
   const c = $("corpoTv");
   if (abaTv === "Escolher") {
     if (!painelTv) {
-      const nome = el("input", { "aria-label": "Quem vai cantar", placeholder: "Quem vai cantar?", maxlength: "30", enterkeyhint: "done" });
+      const nome = el("input", { "aria-label": "Quem vai cantar", placeholder: "Quem vai cantar?", maxlength: "30", autocapitalize: "words" });
       let espera = null;   // música escolhida antes do nome: entra na fila assim que o nome for confirmado
       const pedir = (v) => {
         if (!nome.value.trim()) { espera = v; avisar(`Escreva quem vai cantar ${v.titulo}.`); return nome.focus(); }
@@ -435,20 +435,52 @@ function desenharCel() {
 }
 
 /* ---------- controle remoto (app da TV) ---------- */
-/** O app chama karaokeTecla(nome). Volta "campo" (abrir o teclado) ou "ponteiro" (clicar dentro do vídeo). */
+/** Teclado da própria página. O do Fire TV confirmava com "Avançar" e reabria vazio, sem saída (23/12/2026, na TV do Marco).
+ *  Fica na coluna ao lado: nada pode cobrir o player do YouTube. */
+let teclas = null;
+function abrirTeclado(campo) {
+  if (teclas) return;
+  const nomes = campo.autocapitalize === "words", ehChave = campo.id === "chave", max = campo.maxLength > 0 ? campo.maxLength : 100;
+  let v = campo.value;
+  const visor = el("div", { class: "tcv", role: "status" });
+  const mostrarV = () => { visor.textContent = (ehChave ? v.toUpperCase() : v) + "▏"; };
+  const por = (l) => { if (v.length < max) v += nomes && /(^|\s)$/.test(v) ? l.toUpperCase() : l; mostrarV(); };
+  const apagar = () => { v = v.slice(0, -1); mostrarV(); };
+  const fechar = () => {
+    teclas.remove(); teclas = null; $("tv").classList.remove("digitando");
+    if (T?.fase === "cantando") $("tv").classList.add("painel");   // a música começou enquanto digitava: a coluna continua aberta
+    campo.focus();
+  };
+  const pronto = () => { fechar(); campo.value = v.trim(); campo.dispatchEvent(new Event("input")); campo.form.querySelector("button:not([type=button])").click(); };
+  const linhas = ["1234567890", "qwertyuiop", "asdfghjklç", "zxcvbnm-&'", ...(ehChave ? [] : ["áãâéêíóõôú"])];
+  const jaCantaram = nomes ? [...new Set([T.atual, ...T.fila, ...T.hist].filter(Boolean).map((f) => f.nome))].slice(0, 4) : [];
+  teclas = el("div", { class: "tc", role: "dialog", "aria-label": "Teclado" }, el("b", {}, campo.getAttribute("aria-label")), visor,
+    jaCantaram.length ? el("div", { class: "tcn" }, ...jaCantaram.map((n) => el("button", { class: "corta", onclick: () => { v = n; pronto(); } }, n))) : null,
+    el("div", { class: "tcl" }, ...linhas.flatMap((l) => [...l]).map((l) => el("button", { "aria-label": "Letra " + l, onclick: () => por(l) }, l.toUpperCase()))),
+    el("div", { class: "tcf" }, el("button", { onclick: () => por(" ") }, "Espaço"), el("button", { onclick: apagar }, "Apagar"), el("button", { onclick: () => { v = ""; mostrarV(); } }, "Limpar")),
+    el("div", { class: "tcf" }, el("button", { onclick: fechar }, "Cancelar"), el("button", { class: "forte", onclick: pronto }, "Pronto")));
+  teclas.addEventListener("keydown", (e) => {   // teclado de verdade ligado na TV
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === "Backspace") apagar(); else if (e.key === "Enter") pronto(); else if (e.key === "Escape") fechar(); else if (e.key.length === 1) por(e.key); else return;
+    e.preventDefault();
+  });
+  mostrarV(); $("tv").classList.add("digitando"); (campo.closest(".lado") || $("trava")).append(teclas);
+  teclas.querySelector(".tcl button:nth-child(11)").focus();
+}
+/** O app chama karaokeTecla(nome). Volta "ponteiro" para clicar dentro do vídeo. */
 function controleRemoto() {
-  let aberto = null, enviado = -1e4;   // campo com o teclado aberto; hora da última confirmação
-  document.addEventListener("submit", () => { aberto = null; enviado = performance.now(); }, true);
-  document.addEventListener("focusin", (e) => { if (e.target !== aberto) aberto = null; if (e.target.matches("button,input")) ultimo = { r: e.target.getBoundingClientRect(), c: chave(e.target) }; });
+  document.addEventListener("focusin", (e) => { if (e.target.matches("button,input")) ultimo = { r: e.target.getBoundingClientRect(), c: chave(e.target) }; });
+  document.addEventListener("click", (e) => { if (e.target.matches("#tv input,#trava input")) abrirTeclado(e.target); });
   let ultimo = null;   // onde estava o foco: a tela é redesenhada a cada pedido dos celulares
-  const alvos = () => [...document.querySelectorAll("#tv button, #tv input, #trava button, #trava input")].filter((e) => !e.disabled && e.getClientRects().length);
+  const alvos = () => [...document.querySelectorAll(teclas ? ".tc button" : "#tv button, #tv input, #trava button, #trava input")].filter((e) => !e.disabled && e.getClientRects().length);
   const chave = (e) => e.id || e.getAttribute("aria-label") || e.textContent;
   const focar = (e) => { if (!e) return; e.focus({ preventScroll: true }); e.scrollIntoView({ block: "nearest", inline: "nearest" }); ultimo = { r: e.getBoundingClientRect(), c: chave(e) }; };
   const vao = (a1, a2, b1, b2) => Math.max(0, b1 - a2, a1 - b2);
   function repor() {
-    const a = document.activeElement;
-    if (a && a.closest("#tv,#trava") && a.matches("button,input") && a.getClientRects().length) return;
-    const vs = alvos(), r = ultimo?.r, ja = vs.find((e) => e.id === "cJa");
+    // só leitura: o teclado do sistema da TV não pode abrir (ver abrirTeclado)
+    for (const c of document.querySelectorAll("#tv input:not([readonly]), #trava input:not([readonly])")) c.readOnly = true;
+    const vs = alvos(); if (vs.includes(document.activeElement)) return;
+    const r = ultimo?.r, ja = vs.find((e) => e.id === "cJa");
     if (ja) return focar(ja);   // é a vez de alguém: OK começa a música
     const dist = (e) => { const q = e.getBoundingClientRect(); return r ? vao(r.left, r.right, q.left, q.right) + vao(r.top, r.bottom, q.top, q.bottom) + Math.abs(q.left - r.left) / 10 + Math.abs(q.top - r.top) / 10 + (chave(e) === ultimo.c ? 0 : 600) : 0; };
     if (vs.length) focar(r ? vs.sort((x, y) => dist(x) - dist(y))[0] : vs[0]);
@@ -478,15 +510,9 @@ function controleRemoto() {
     const a = document.activeElement;
     if (t !== "ok") { andar(t); return ""; }
     if (a.id === "bPonteiro") return "ponteiro";
-    if (performance.now() - enviado < 500) return "";   // o mesmo toque do teclado não pode valer duas vezes
-    if (a.matches("input")) {
-      // o "Pronto" do teclado da TV chega aqui como OK: com o campo preenchido, confirma em vez de abrir o teclado de novo
-      if (aberto === a && a.value.trim() && a.form) { a.form.querySelector("button:not([type=button])").click(); repor(); return ""; }
-      aberto = a; return "campo";
-    }
     a.click(); repor();
     const d = document.activeElement;   // escolheu a música sem dizer quem canta: já abre o teclado no nome
-    if (d !== a && d.matches("input")) { aberto = d; return "campo"; }
+    if (d !== a && d.matches("input") && !a.closest(".tc")) abrirTeclado(d);
     return "";
   };
   new MutationObserver(repor).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "class"] });
