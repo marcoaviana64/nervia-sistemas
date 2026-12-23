@@ -144,6 +144,12 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   ok(avisos.filter((t) => /versão nova do NVKaraoke: [\d.]+/.test(t)).length === 1 && /Versão 1\.0/.test(await app.textContent("#versaoApp")), "app 1.0: a página avisa da versão nova uma vez por dia");
   await app.goto("about:blank"); await app.goto(URL0 + "?app=1&v=1.1"); await app.waitForSelector("#tv:not([hidden])"); await app.waitForTimeout(300); ok(/Versão 1\.1/.test(await app.textContent("#versaoApp")), "a tela mostra a versão do app"); await app.screenshot({ path: SAIDA + "/8-app-espera.png" });
   await ir("Notas"); await tecla("ok"); ok(await ir("Procurar atualização") && (await tecla("ok")) === "atualizar", "Procurar atualização chama o app"); await app.screenshot({ path: SAIDA + "/19-app-versao.png" });
+  // Fire TV: arredondar, recortar ou esmaecer qualquer coisa em volta do vídeo deixa a imagem preta (23/12/2026)
+  const ruins = await app.evaluate(() => { const r = [], tela = document.querySelector(".tela"), antes = tela.className;
+    for (const c of ["tela", "tela previa"]) { tela.className = c;
+      for (let e = document.getElementById("video"); e; e = e.parentElement) { const s = getComputedStyle(e); if (parseFloat(s.borderTopLeftRadius) || s.opacity !== "1" || s.transform !== "none" || s.filter !== "none" || s.clipPath !== "none" || (e !== document.body && e !== document.documentElement && s.overflow !== "visible")) r.push(e.id || e.className || e.tagName); } }
+    tela.className = antes; return r; });
+  ok(!ruins.length, "nada arredonda nem recorta o vídeo no app da TV " + ruins);
   // página nova no site: a TV recarrega ao voltar para o app, mas não no meio da música
   const voltar = () => app.evaluate(() => { window.__antiga = 1; document.dispatchEvent(new Event("visibilitychange")); }); etag = "b";
   await app.evaluate(() => { T.fase = "cantando"; }); await voltar(); await app.waitForTimeout(400); ok(await app.evaluate(() => window.__antiga === 1), "correção publicada não corta a música");

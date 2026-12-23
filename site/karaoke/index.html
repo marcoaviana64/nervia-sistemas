@@ -87,6 +87,8 @@ li button{padding:8px 12px;flex:none}
 h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
 /* aberta pelo app da TV: margem para as TVs que cortam a borda, foco bem visível e, cantando, o vídeo quase na tela toda */
 .app #tv{padding:10px 26px 18px}
+/* o navegador interno do Fire TV (Amazon WebView) mostra PRETO, só com o som, o vídeo que está dentro de algo arredondado, recortado, transparente ou transformado */
+.app .tela{border-radius:0;overflow:visible}
 .app button:focus,.app input:focus{outline:4px solid var(--azul);outline-offset:2px}
 .app #tv.cantando:not(.painel):not(.digitando){grid-template-columns:minmax(0,1fr)}.app #tv.cantando:not(.painel):not(.digitando) .lado{display:none}
 .app:has(#tv.cantando) .luzes{display:none}.app #tv.cantando{height:100%}
