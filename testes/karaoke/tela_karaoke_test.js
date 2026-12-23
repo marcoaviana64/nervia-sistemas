@@ -1,5 +1,6 @@
 // Tela do karaokê (site/karaoke/): uma TV e dois celulares no mesmo navegador. Imitados: Realtime (BroadcastChannel),
 // player do YouTube e a função de busca. Uso: QRLIB=<qrcode.js 1.4.4> node testes/karaoke/tela_karaoke_test.js [pasta_prints]
+// VOZ=<voz.wav gerado por voz_test.js> faz o microfone do celular ouvir alguém cantando (sem ele, o teste da nota da voz falha).
 const path = require("path"), fs = require("fs"), http = require("http"), os = require("os");
 const { chromium } = require("playwright");
 const SITE = path.resolve(__dirname, "../../site"), SAIDA = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "karaoke-"));
@@ -10,9 +11,9 @@ loadVideoById(v){this.v=v;(window.__v=window.__v||[]).push(v);this.f.srcdoc="<bo
 s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2)this.s(1)} pauseVideo(){if(this.st===1)this.s(2)} getPlayerState(){return this.st} getDuration(){return 200} getCurrentTime(){return window.__t||10}}};setTimeout(()=>window.onYouTubeIframeAPIReady&&onYouTubeIframeAPIReady(),5);`;
 (async () => {
   const srv = http.createServer((q, r) => { let p = decodeURI(q.url.split("?")[0]); if (p.endsWith("/")) p += "index.html"; fs.readFile(path.join(SITE, p), (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": { ".html": "text/html", ".js": "text/javascript" }[path.extname(p)] || "application/octet-stream" }); r.end(b); }); }).listen(8861);
-  const nav = await chromium.launch();
+  const nav = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", ...(process.env.VOZ ? ["--use-file-for-fake-audio-capture=" + process.env.VOZ] : [])] });
   const erros = []; let modo = "ok", buscas = 0; const URL0 = "http://127.0.0.1:8861/karaoke/";
-  const ctx = await nav.newContext({ deviceScaleFactor: 2, viewport: { width: 1280, height: 720 } });
+  const ctx = await nav.newContext({ deviceScaleFactor: 2, viewport: { width: 1280, height: 720 }, permissions: ["microphone"] });
   await ctx.route(/jsdelivr/, (r) => r.fulfill({ contentType: "text/javascript", body: SB }));
   await ctx.route(/cdnjs/, (r) => process.env.QRLIB ? r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(process.env.QRLIB) }) : r.abort());
   await ctx.route(/youtube\.com\/iframe_api/, (r) => r.fulfill({ contentType: "text/javascript", body: YT }));
@@ -45,6 +46,7 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   await c2.locator("li", { hasText: "Canal A" }).getByText("Cantar", { exact: true }).click(); await c2.waitForSelector("text=Você é o 1º");
   await c2.fill("input[type=search]", ""); await c2.fill("input[type=search]", "evidencias"); await c2.keyboard.press("Enter"); await c2.waitForSelector("text=Prontas para cantar"); ok(true, "busca acha no catálogo sem acento");
   await c2.locator("li", { hasText: "Evidências" }).first().getByText("Cantar", { exact: true }).click(); await tv.waitForSelector("#corpoTv li:nth-child(2)");
+  ok(await c2.locator("#bMic").count() === 0, "microfone só aparece para quem canta"); await c1.bringToFront(); await c1.click("#bMic"); await c1.waitForSelector("#medidor"); await tv.waitForFunction(() => /microfone ligado/.test(document.getElementById("bMusica").textContent)); ok(true, "TV sabe que o microfone está ligado");
   await tv.click("#cJa"); await tv.waitForSelector("#video:not([hidden])"); await tv.waitForTimeout(300);
   ok((await tv.evaluate(() => __v[0])) === "hr2KKaY5cbE", "toca o vídeo certo"); await tv.screenshot({ path: SAIDA + "/5-tv-cantando.png" });
   await c2.waitForSelector("#palma"); for (let i = 0; i < 12; i++) await c2.click("#palma"); await tv.waitForFunction(() => /12 palmas/.test(document.getElementById("bMusica").textContent)); ok(true, "palmas chegam na TV");
@@ -53,11 +55,17 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   await c2.click("#abasCel button:nth-child(2)"); await c1.click("#abasCel button:nth-child(2)");
   ok(await c1.getByText("Tirar", { exact: true }).count() === 0 && await c2.getByText("Tirar", { exact: true }).count() === 2, "cada um só tira as próprias músicas");
   await c2.screenshot({ path: SAIDA + "/6-celular-fila.png" });
-  await tv.evaluate(() => __p.s(0)); await tv.waitForSelector("#aNota:not([hidden])"); await tv.waitForTimeout(2000);
+  ok(await c1.locator(".estrelas").count() === 0, "quem canta não vota em si mesmo"); await c1.evaluate(() => mandar({ t: "estrelas", k: E.atual.k, pid, n: 5 }));
+  await c2.click("[aria-label='4 estrelas']"); await c2.screenshot({ path: SAIDA + "/6b-celular-plateia.png" }); await c1.waitForFunction(() => /Ouvindo a sua voz/.test(document.getElementById("ouvindo").textContent)); await c1.screenshot({ path: SAIDA + "/6c-celular-microfone.png" });
+  await tv.waitForFunction(() => T.voz.seg >= 5, null, { timeout: 25000 }); const vozTv = await tv.evaluate(() => T.voz.nota);
+  await tv.evaluate(() => __p.s(0)); await tv.waitForSelector("#aNota:not([hidden])"); await tv.waitForTimeout(1500);
+  ok(await tv.textContent("#nTipo") === "Nota da voz" && Math.abs(+(await tv.textContent("#nNum")) - vozTv) < 6, "nota vem da voz: " + await tv.textContent("#nNum")); ok(await tv.textContent("#nMedia") === "4,0" && /^1 voto/.test(await tv.textContent("#nVotos")), "nota da plateia: só o voto de quem assiste");
+  await c2.click("[aria-label='5 estrelas']"); await tv.waitForFunction(() => document.getElementById("nMedia").textContent === "5,0"); ok(true, "a plateia muda o voto e a TV mostra na hora");
+  await c1.waitForSelector("text=Plateia: ★ 5"); ok(await c1.evaluate(() => mic === null), "microfone desliga sozinho no fim"); await c1.screenshot({ path: SAIDA + "/6d-celular-nota.png" });
   const nota = +(await tv.textContent("#nNum")); ok(nota >= 75 && nota <= 100, "nota no final: " + nota); await tv.screenshot({ path: SAIDA + "/7-tv-nota.png" });
-  await tv.waitForSelector("#aChama:not([hidden])", { timeout: 12000 }); ok((await tv.textContent("#cNome")) === "Gorette", "passa sozinho para o próximo");
-  await tv.waitForFunction(() => __v.at(-1) === "BBBBBBBBBBB", null, { timeout: 15000 }); ok(true, "começa sozinho e troca de versão quando o vídeo não toca fora do YouTube");
-  await tv.click("#abasTv button:nth-child(3)"); ok(/Marco/.test(await tv.textContent("#corpoTv")), "placar das notas");
+  await tv.waitForSelector("#aChama:not([hidden])", { timeout: 20000 }); ok((await tv.textContent("#cNome")) === "Gorette", "passa sozinho para o próximo");
+  await tv.waitForFunction(() => __v.at(-1) === "BBBBBBBBBBB", null, { timeout: 20000 }); ok(true, "começa sozinho e troca de versão quando o vídeo não toca fora do YouTube");
+  await tv.click("#abasTv button:nth-child(3)"); ok(/Marco/.test(await tv.textContent("#corpoTv")), "placar das notas"); ok(/★ 5/.test(await tv.textContent("#corpoTv")), "placar mostra as estrelas");
   await tv.reload(); ok((await tv.textContent("#abrirTv")) === "Continuar a festa", "recarregar não perde a festa"); await tv.click("#abrirTv"); await tv.waitForSelector("#aChama:not([hidden])");
   ok((await tv.textContent("[data-sala]")) === sala && /Trem Bala/.test(await tv.textContent("#cMusica")), "mesma sala e a música volta");
   await c2.waitForSelector("text=Subindo ao palco"); await c2.locator("li", { hasText: "Evidências" }).getByText("Tirar", { exact: true }).click(); await tv.waitForFunction(() => !document.querySelector("#corpoTv li")); ok(true, "tirar da fila pelo celular");
@@ -98,6 +106,11 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   await app.keyboard.type("Tio Zé"); ok((await tecla("ok")) === "", "confirma o nome"); await app.waitForSelector("#aChama:not([hidden])"); ok((await app.textContent("#cNome")) === "Tio Zé", "a música escolhida entra sozinha depois do nome");
   await zerar(); await ir("Quem vai cantar"); await tecla("ok"); await app.keyboard.type("Bia"); await app.keyboard.press("Enter"); ok((await foco()) === "Cantar", "Enter direto na página também sai do nome"); await app.waitForTimeout(600);
   await ir("Música ou cantor"); ok((await tecla("ok")) === "campo", "abre o teclado na busca"); await app.keyboard.type("evidencias"); await tecla("ok"); await app.waitForTimeout(700); ok((await foco()) === "Cantar" && /Evidências/.test(await app.textContent("#corpoTv li")), "busca confirma e vai para o resultado");
+  // música pedida pela TV: sem microfone vale a nota da sorte; qualquer celular pode assumir o microfone
+  await zerar(); await ir("Quem vai cantar"); await tecla("ok"); await app.keyboard.type("Lia"); await tecla("ok"); await app.waitForTimeout(600); await tecla("ok"); await app.waitForSelector("#aChama:not([hidden])"); await app.screenshot({ path: SAIDA + "/10-app-chamada.png" });
+  const c3 = await pagina(390, 844); await c3.goto(URL0 + "#" + await app.evaluate(() => T.sala)); await c3.waitForSelector("text=Sou eu que vou cantar"); ok(true, "música pedida na TV: o celular pode ser o microfone");
+  await app.bringToFront(); await ir("cJa"); await tecla("ok"); await app.waitForTimeout(400); await app.evaluate(() => { T.palmas = 12; __p.s(0); }); await app.waitForTimeout(1500); ok(/sorte/.test(await app.textContent("#nTipo")) && +(await app.textContent("#nNum")) >= 72, "sem microfone, nota da sorte"); ok(await larg(), "notas cabem na tela da TV");
+  await c3.click("[aria-label='3 estrelas']"); await app.waitForFunction(() => document.getElementById("nMedia").textContent === "3,0"); await app.screenshot({ path: SAIDA + "/14-app-notas.png" });
   donos.clear(); await app.reload(); await app.waitForSelector("#fChave:not([hidden])"); ok(true, "chave retirada trava o aparelho"); await app.screenshot({ path: SAIDA + "/12-app-chave.png" });
 
   await nav.close(); srv.close(); console.log(falhas ? falhas + " FALHA(S)" : "TUDO OK", SAIDA); process.exit(falhas ? 1 : 0);

@@ -131,8 +131,8 @@ function abas(caixa, nomes, atual, trocar) {
 }
 function listaCantadas(hist) {
   if (!hist.length) return el("div", { class: "vazio" }, "Ninguém cantou ainda. A maior nota da festa aparece aqui.");
-  return el("ul", {}, ...[...hist].sort((a, b) => b.nota - a.nota).map((h, i) => el("li", {}, el("span", { class: "n" }, String(i + 1)),
-    el("div", { class: "t" }, el("b", {}, h.nome), el("span", { class: "fraco pq" }, h.titulo)), el("b", { style: "font-size:22px;color:var(--ouro)" }, String(h.nota)))));
+  return el("ul", {}, ...[...hist].sort((a, b) => b.nota - a.nota || (b.plateia?.m || 0) - (a.plateia?.m || 0)).map((h, i) => el("li", {}, el("span", { class: "n" }, String(i + 1)),
+    el("div", { class: "t" }, el("b", {}, h.nome), el("span", { class: "fraco pq" }, h.titulo)), h.plateia ? el("span", { class: "est", title: "Nota da plateia" }, estrelas(h.plateia)) : null, el("b", { title: "Nota da voz", style: "font-size:22px;color:var(--ouro)" }, String(h.nota)))));
 }
 
 /* ---------- chave de liberação: a tela da TV só abre no aparelho liberado (uma chave = um aparelho) ---------- */
@@ -169,11 +169,11 @@ async function comChave(abrir) {
 }
 
 /* ---------- TV ---------- */
-const CHAMADA_S = 10, NOTA_S = 9;
+const CHAMADA_S = 15, NOTA_S = 18;   // tempo de ligar o microfone e de a plateia dar as estrelas
 let T, player, tentativas, relogio, abaTv = "Fila", painelTv, vigia, palmasVistas = new Set();
 function abrirTv(nova) {
   const g = nova ? null : guarda.ler("tv", null);
-  T = { sala: g?.sala || Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETRAS[b % 32]).join(""), fila: g?.fila || [], hist: g?.hist || [], atual: null, fase: "espera", pausado: false, palmas: 0, resta: 0, nota: 0 };
+  T = { sala: g?.sala || Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => LETRAS[b % 32]).join(""), fila: g?.fila || [], hist: g?.hist || [], atual: null, fase: "espera", pausado: false, palmas: 0, resta: 0, nota: 0, voz: null, votos: new Map() };
   if (g?.atual) T.fila.unshift(g.atual);   // a página foi recarregada no meio da música
   $("entrada").hidden = true; $("tv").hidden = false; document.title = "NVKaraoke · TV";
   const link = `${location.origin}${location.pathname}#${T.sala}`;
@@ -196,9 +196,14 @@ function carregarYoutube() {
   apiPronta.catch(() => avisar("Não consegui abrir o YouTube nesta tela. Confira a internet e recarregue.", true));
 }
 const resumo = (m) => m && { k: m.k, id: m.id, titulo: m.titulo, canal: m.canal, nome: m.nome, pid: m.pid };
+/** Plateia: um voto de 1 a 5 estrelas por celular. */
+const plateia = () => { const v = [...T.votos.values()]; return v.length ? { m: Math.round(v.reduce((a, b) => a + b, 0) / v.length * 10) / 10, n: v.length } : null; };
+const estrelas = (p) => "★ " + p.m.toFixed(1).replace(".", ",").replace(",0", "");
+/** Quem canta: o celular que pediu ou, na música pedida pela TV, o que ligou o microfone. */
+const cantor = () => T.voz?.pid || T.atual?.pid;
 function publicar() {
   if (!T) return;
-  mandar({ t: "estado", fila: T.fila.map(resumo), atual: resumo(T.atual), fase: T.fase, pausado: T.pausado, nota: T.nota, hist: T.hist.slice(-60).map(({ nome, titulo, nota }) => ({ nome, titulo, nota })) });
+  mandar({ t: "estado", fila: T.fila.map(resumo), atual: resumo(T.atual), fase: T.fase, pausado: T.pausado, nota: T.nota, sorte: T.sorte, vozPid: T.voz?.pid || null, plateia: T.fase === "nota" ? plateia() : null, hist: T.hist.slice(-60).map(({ nome, titulo, nota, plateia }) => ({ nome, titulo, nota, plateia })) });
 }
 function mudou() {
   guarda.gravar("tv", { sala: T.sala, fila: T.fila, hist: T.hist, atual: T.atual });
@@ -210,6 +215,15 @@ function ouvirTv(m) {
   else if (m.t === "tirar") { const i = T.fila.findIndex((f) => f.k === m.k && f.pid === m.pid); if (i >= 0) { T.fila.splice(i, 1); mudou(); } }
   else if (m.t === "pausa") pausar();
   else if (m.t === "pular" && T.atual?.k === m.k) pular();
+  else if (m.t === "voz" && T.atual?.k === m.k && (T.fase === "chamando" || T.fase === "cantando")) {
+    const pid = txt(m.pid, 32); if (!pid || (T.atual.pid !== "tv" && T.atual.pid !== pid) || (T.voz && T.voz.pid !== pid)) return;
+    const novo = !T.voz; T.voz = { pid, nota: Math.max(60, Math.min(100, Math.round(Number(m.nota)) || 60)), seg: Math.max(0, Number(m.seg) || 0) };
+    if (novo) { T.votos.delete(pid); publicar(); barraTv(); }
+  }
+  else if (m.t === "estrelas" && T.atual?.k === m.k && (T.fase === "cantando" || T.fase === "nota")) {
+    const pid = txt(m.pid, 32), n = Number(m.n); if (!pid || pid === cantor() || ![1, 2, 3, 4, 5].includes(n) || T.votos.get(pid) === n || (T.votos.size >= 200 && !T.votos.has(pid))) return;
+    T.votos.set(pid, n); if (T.fase === "nota") { T.hist.at(-1).plateia = plateia(); mostrarPlateia(); mudou(); }
+  }
   else if (m.t === "palmas" && T.fase === "cantando" && !palmasVistas.has(m.k)) { palmasVistas.add(m.k); T.palmas += Math.min(15, Math.max(0, Number(m.n) || 0)); barraTv(); }
 }
 function entrarNaFila(m) {
@@ -229,10 +243,11 @@ function contar(seg, passo, fim) {
 }
 function proximo() {
   clearInterval(relogio); clearTimeout(vigia);
-  T.atual = T.fila.shift() || null; T.pausado = false; T.palmas = 0; palmasVistas.clear();
+  T.atual = T.fila.shift() || null; T.pausado = false; T.palmas = 0; T.voz = null; T.votos.clear(); palmasVistas.clear();
   if (!T.atual) { T.fase = "espera"; mostrar("aEspera"); return mudou(); }
   T.fase = "chamando"; mostrar("aChama");
   $("cNome").textContent = T.atual.nome; $("cMusica").textContent = T.atual.titulo;
+  $("cMic").textContent = T.atual.pid === "tv" ? "Quer nota para a voz? Ligue o microfone no seu celular." : "Ligue o microfone no seu celular e segure perto da boca.";
   contar(CHAMADA_S, (s) => { $("cJa").textContent = `Começar agora (${s})`; }, cantar);
   mudou();
 }
@@ -268,22 +283,29 @@ function pular() {
   if (T.fase === "cantando" && player?.getDuration) { const d = player.getDuration(); if (d && player.getCurrentTime() / d > 0.6) return darNota(); }
   proximo();
 }
-/** Nota de brincadeira: sorteio de 72 a 90 e até 10 pontos das palmas dos celulares. Não mede afinação. */
+/** Nota da voz: vem do microfone do celular de quem canta. Sem microfone (ou se ele não ouviu 5 s de voz), é a nota da sorte: 72 a 95. */
 function darNota() {
   clearTimeout(vigia);
-  const s = crypto.getRandomValues(new Uint8Array(1))[0] % 19;
-  T.nota = 72 + s + Math.min(10, Math.floor(T.palmas / 4)); T.fase = "nota"; mostrar("aNota");
-  T.hist.push({ k: T.atual.k, nome: T.atual.nome, titulo: T.atual.titulo, nota: T.nota }); T.hist = T.hist.slice(-200);
+  T.sorte = !(T.voz?.seg >= 5);
+  T.nota = T.sorte ? 72 + crypto.getRandomValues(new Uint8Array(1))[0] % 24 : T.voz.nota; T.fase = "nota"; mostrar("aNota");
+  T.hist.push({ k: T.atual.k, nome: T.atual.nome, titulo: T.atual.titulo, nota: T.nota, plateia: plateia() }); T.hist = T.hist.slice(-200);
+  $("nTipo").textContent = T.sorte ? "Nota da sorte (sem microfone)" : "Nota da voz"; mostrarPlateia();
   $("nQuem").textContent = `${T.atual.nome} · ${T.atual.titulo}`;
   $("nFrase").textContent = T.nota >= 95 ? "Já pode gravar o disco de Natal!" : T.nota >= 88 ? "O vizinho pediu bis!" : T.nota >= 80 ? "Mandou bem demais!" : "Valeu a coragem! A próxima é sua.";
   const alvo = T.nota; let n = 0; const sobe = setInterval(() => { n = Math.min(alvo, n + 3); $("nNum").textContent = n; if (n >= alvo) clearInterval(sobe); }, 45);
   T.pausado = false; mudou(); contar(NOTA_S, () => {}, proximo);
 }
+function mostrarPlateia() {
+  const p = plateia(), cheias = p ? Math.round(p.m) : 0;
+  $("nMedia").textContent = p ? p.m.toFixed(1).replace(".", ",") : "–";
+  $("nEstrelas").textContent = "★".repeat(cheias) + "☆".repeat(5 - cheias);
+  $("nVotos").textContent = (p ? (p.n === 1 ? "1 voto" : p.n + " votos") : "Dê as suas estrelas pelo celular") + (T.palmas ? ` · ${T.palmas} palmas` : "");
+}
 function barraTv() {
   $("tv").classList.toggle("cantando", T.fase === "cantando");   // letra maior enquanto canta
   const a = T.atual;
   $("bNome").textContent = a ? a.nome : "NVKaraoke";
-  $("bMusica").textContent = a ? a.titulo + (T.palmas ? ` · ${T.palmas} palmas` : "") : "Escolha uma música para começar";
+  $("bMusica").textContent = a ? a.titulo + (T.voz && T.fase !== "nota" ? " · microfone ligado" : "") + (T.palmas ? ` · ${T.palmas} palmas` : "") : "Escolha uma música para começar";
   $("bPausa").hidden = T.fase !== "cantando"; $("bPausa").textContent = T.pausado ? "Continuar" : "Pausar"; $("bPula").hidden = !a;
   $("bPonteiro").hidden = $("bPainel").hidden = !APP || T.fase !== "cantando";
 }
@@ -337,7 +359,9 @@ $("trocaNome").onclick = () => pedirNome(true);
 function situacao(t) { $("celLig").textContent = t; }
 function ouvirCel(m) {
   if (m.t !== "estado") return;
-  E = m; ultimoEstado = Date.now(); situacao("Ligado na TV"); clearTimeout(semTv); semTv = setTimeout(() => situacao("A TV não está respondendo"), 60000);
+  E = m; ultimoEstado = Date.now(); situacao("Ligado na TV"); clearTimeout(semTv); semTv = setTimeout(() => { situacao("A TV não está respondendo"); desligarMic(); }, 60000);
+  if (mic && !(m.atual?.k === mic.k && (m.fase === "chamando" || m.fase === "cantando") && (!m.vozPid || m.vozPid === pid))) desligarMic();
+  if (m.fase === "nota" && voto?.k === m.atual?.k && !voto.de) { voto.de = true; mandar({ t: "estrelas", k: voto.k, pid, n: voto.n }); }   // reforço: o voto dado durante a música pode ter se perdido
   for (const [k, p] of esperando) if (E.atual?.k === k || E.fila.some((f) => f.k === k)) { clearTimeout(p); esperando.delete(k); const i = E.fila.findIndex((f) => f.k === k); avisar(i < 0 ? "É a sua vez, corre para a TV!" : `Na fila! Você é o ${i + 1}º.`); }
   if (!$("celApp").hidden) desenharCel();
 }
@@ -351,16 +375,51 @@ function baterPalma() {
   palmas++; if (mandaPalmas) return;
   mandaPalmas = setTimeout(() => { mandar({ t: "palmas", k: uid(), n: palmas }); palmas = 0; mandaPalmas = null; }, 1000);
 }
+/* microfone de quem canta: a voz é medida aqui no celular (voz.js) e só os pontos vão para a TV */
+let mic = null, ligandoMic = false, voto = null, telaPresa;
+const PASSO = 0.1;
+async function ligarMic() {
+  const k = E?.atual?.k; if (!k || mic || ligandoMic) return;
+  if (!navigator.mediaDevices?.getUserMedia) return avisar("Este navegador não usa o microfone. Abra pelo Chrome ou pelo Safari.", true);
+  ligandoMic = true;
+  const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx(); ctx.resume?.();   // dentro do toque: o iPhone exige
+  let som;
+  try { som = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }); }
+  catch (e) { ligandoMic = false; ctx.close(); return avisar(e.name === "NotAllowedError" ? "O microfone não foi liberado neste celular. Libere nas permissões do navegador ou cante valendo a nota da sorte." : "Não consegui abrir o microfone. Feche outros apps que usam o microfone e tente de novo.", true); }
+  ligandoMic = false;
+  if (E?.atual?.k !== k || !["chamando", "cantando"].includes(E.fase)) { som.getTracks().forEach((x) => x.stop()); ctx.close(); return; }
+  const an = ctx.createAnalyser(); an.fftSize = 2048; ctx.createMediaStreamSource(som).connect(an);
+  const x = new Float32Array(an.fftSize), j = KARAOKE_VOZ.juiz(PASSO); let n = 0;
+  const enviar = () => mandar({ t: "voz", k, pid, nota: j.nota(), seg: Math.round(j.segundos()) });
+  mic = { k, som, ctx, enviar, tempo: setInterval(() => {
+    if (ctx.state !== "running") { ctx.resume?.(); return; }
+    an.getFloatTimeDomainData(x);
+    const conta = E?.fase === "cantando" && !E.pausado, r = conta ? j.ouvir(x, ctx.sampleRate) : { db: KARAOKE_VOZ.volume(x), cantou: false };
+    const m = $("medidor"); if (m) { m.value = Math.max(0, Math.min(100, (r.db + 60) * 1.8)); $("ouvindo").textContent = !conta ? "Microfone ligado. Espere a música." : r.cantou ? "Ouvindo a sua voz!" : "Cante perto do celular."; }
+    if (++n % 30 === 0) enviar();
+  }, PASSO * 1000) };
+  som.getTracks()[0].onended = () => { desligarMic(); avisar("O microfone parou. Ligue de novo.", true); };
+  navigator.wakeLock?.request("screen").then((w) => { if (mic) telaPresa = w; else w.release(); }).catch(() => {});
+  enviar(); desenharCel();
+}
+function desligarMic() {
+  if (!mic) return; clearInterval(mic.tempo); mic.som.getTracks().forEach((x) => { x.onended = null; x.stop(); }); mic.ctx.close(); mic = null;
+  telaPresa?.release(); telaPresa = null; telaAgora = "";
+}
+function darEstrelas(n) { voto = { k: E.atual.k, n, de: E.fase === "nota" }; mandar({ t: "estrelas", k: voto.k, pid, n }); avisar(n === 1 ? "1 estrela enviada." : n + " estrelas enviadas."); desenharCel(); }
 let telaAgora = "";
 function desenharCel() {
-  const a = E?.atual, c = $("agora"), chave = JSON.stringify([a?.k, E?.fase, E?.pausado, E?.nota]);
+  const a = E?.atual, c = $("agora"), chave = JSON.stringify([a?.k, E?.fase, E?.pausado, E?.nota, E?.vozPid, E?.plateia, !!mic, voto]);
   if (chave !== telaAgora) {
     telaAgora = chave;
     if (!a) c.replaceChildren(el("b", {}, "O palco está livre"), el("span", {}, "Escolha uma música e cante agora."));
     else {
-      const meu = a.pid === pid;
+      const meu = E.vozPid ? E.vozPid === pid : a.pid === pid;
       c.replaceChildren(el("div", {}, el("span", { class: "fraco pq" }, E.fase === "nota" ? "Terminou de cantar" : E.fase === "chamando" ? "Subindo ao palco" : "Cantando agora"), el("br"), el("b", {}, a.nome), el("br"), a.titulo));
-      if (E.fase === "nota") c.append(el("b", {}, `Nota ${E.nota}`));
+      if (E.fase === "nota") c.append(el("b", {}, `${E.sorte ? "Nota da sorte" : "Nota da voz"}: ${E.nota}`), el("span", {}, E.plateia ? `Plateia: ${estrelas(E.plateia)} (${E.plateia.n === 1 ? "1 voto" : E.plateia.n + " votos"})` : "A plateia ainda não votou."));
+      if (E.fase !== "nota" && mic) c.append(el("div", { class: "mic" }, el("b", { id: "ouvindo", role: "status" }, "Microfone ligado."), el("meter", { id: "medidor", min: "0", max: "100", value: "0", "aria-label": "Volume da voz" }), el("span", { class: "fraco pq" }, "Segure perto da boca e deixe esta tela aberta.")));
+      else if (E.fase !== "nota" && (meu || (a.pid === "tv" && !E.vozPid))) c.append(el("div", { class: "mic" }, el("button", { id: "bMic", class: "forte", onclick: ligarMic }, meu ? "Ligar o microfone" : "Sou eu que vou cantar: ligar o microfone"), el("span", { class: "fraco pq" }, "Dá a nota da sua voz. O som não é gravado nem sai do celular.")));
+      if (E.fase !== "chamando" && !meu) c.append(el("div", {}, el("span", { class: "fraco pq" }, "Quantas estrelas vale o cantor?"), el("div", { class: "estrelas" }, ...[1, 2, 3, 4, 5].map((n) => el("button", { "aria-label": n === 1 ? "1 estrela" : n + " estrelas", "aria-pressed": String(voto?.k === a.k && voto.n === n), class: voto?.k === a.k && n <= voto.n ? "on" : "", onclick: () => darEstrelas(n) }, "★")))));
       if (E.fase === "cantando") c.append(meu ? el("span", {}, "É você! Olhe para a TV e solte a voz.") : el("button", { id: "palma", onclick: baterPalma }, "👏 Bater palmas"),
         el("div", { class: "linha" }, el("button", { onclick: () => mandar({ t: "pausa" }) }, E.pausado ? "Continuar" : "Pausar"), el("button", { onclick: () => { if (confirm(`Pular a música de ${a.nome}?`)) mandar({ t: "pular", k: a.k }); } }, "Pular")));
     }
