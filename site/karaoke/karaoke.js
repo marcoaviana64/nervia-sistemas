@@ -441,7 +441,7 @@ let teclas = null;
 function abrirTeclado(campo) {
   if (teclas) return;
   const nomes = campo.autocapitalize === "words", ehChave = campo.id === "chave", max = campo.maxLength > 0 ? campo.maxLength : 100;
-  let v = campo.value;
+  let v = nomes ? "" : campo.value;   // nome começa vazio: quase sempre é outra pessoa (os já usados viram botões)
   const visor = el("div", { class: "tcv", role: "status" });
   const mostrarV = () => { visor.textContent = (ehChave ? v.toUpperCase() : v) + "▏"; };
   const por = (l) => { if (v.length < max) v += nomes && /(^|\s)$/.test(v) ? l.toUpperCase() : l; mostrarV(); };
