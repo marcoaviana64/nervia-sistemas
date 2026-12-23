@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -48,6 +49,8 @@ class MainActivity : Activity() {
             esquema == "https" && (host == "nervia.com.br" || host == "www.nervia.com.br") && caminho?.startsWith("/karaoke") == true
     }
 
+    internal lateinit var atualizador: Atualizador
+    private var procurou = false
     private lateinit var raiz: FrameLayout
     private lateinit var aviso: TextView
     private lateinit var ponteiro: View
@@ -68,6 +71,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(25, 13, 43)); setPadding(80, 40, 80, 40)
         }
         ponteiro = View(this).apply { setBackgroundResource(R.drawable.ponteiro); visibility = View.GONE }
+        atualizador = Atualizador(this) { t -> if (t != null) avisar(t) else if (!falhou) aviso.visibility = View.GONE }
         setContentView(raiz)
         montar()
     }
@@ -102,7 +106,7 @@ class MainActivity : Activity() {
     private fun carregar() {
         falhou = false
         if (aviso.visibility != View.VISIBLE || aviso.text.isEmpty()) avisar("Abrindo o NVKaraoke…")
-        web?.loadUrl(PAGINA)
+        web?.loadUrl("$PAGINA&v=${Uri.encode(atualizador.nomeAtual())}")
         web?.requestFocus()
     }
     private fun avisar(texto: String) { aviso.text = texto; aviso.visibility = View.VISIBLE }
@@ -121,7 +125,10 @@ class MainActivity : Activity() {
             if (falhou) return
             v.evaluateJavascript("typeof window.karaokeTecla") { r ->
                 if (falhou || v !== web) return@evaluateJavascript
-                if (r == "\"function\"") aviso.visibility = View.GONE
+                if (r == "\"function\"") {
+                    aviso.visibility = View.GONE
+                    if (!procurou) { procurou = true; atualizador.procurar(true) }   // uma vez, ao abrir o app
+                }
                 else {
                     val versao = v.settings.userAgentString?.let { Regex("Chrome/(\\d+)").find(it)?.groupValues?.get(1) } ?: "?"
                     avisar("A página abriu incompleta.\nSe continuar assim, atualize o sistema do aparelho (navegador interno versão $versao) e abra de novo.")
@@ -162,6 +169,7 @@ class MainActivity : Activity() {
             when (r) {
                 "\"campo\"" -> teclado(w)
                 "\"ponteiro\"" -> usarPonteiro(true)
+                "\"atualizar\"" -> atualizador.procurar(false)
             }
         }
         return true
@@ -208,6 +216,7 @@ class MainActivity : Activity() {
         web?.evaluateJavascript("window.karaokeTecla && karaokeTecla('fundo')", null)
         super.onPause()
     }
+    override fun onResume() { super.onResume(); atualizador.voltou() }
     override fun onStop() { web?.onPause(); super.onStop() }
     override fun onStart() { super.onStart(); web?.onResume() }
     override fun onDestroy() {

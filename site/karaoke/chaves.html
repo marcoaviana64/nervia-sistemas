@@ -20,7 +20,7 @@ label{display:grid;gap:4px;font-size:14px}form{display:flex;flex-wrap:wrap;gap:1
 #entrar form{display:grid;max-width:360px;background:#fff;padding:20px;border-radius:14px}
 ul{list-style:none;margin:0;padding:0}li{background:#fff;border-radius:14px;padding:14px;margin-bottom:10px;display:grid;gap:6px}
 .cod{font:700 22px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.05em}.sit{font-weight:700}.sit.ok{color:#0c6a36}.sit.ruim{color:#a3123f}.sit.livre{color:#7a4d00}
-.fr{color:#6a5a80;font-size:14px}.bts{display:flex;flex-wrap:wrap;gap:8px}#msg{min-height:1.5em;font-weight:700}
+.fr{color:#6a5a80;font-size:14px}.bts{display:flex;flex-wrap:wrap;gap:8px}.abas{display:flex;gap:6px;border-bottom:2px solid #bfb0d6}.abas button{flex:1;max-width:240px;border:0;border-radius:10px 10px 0 0;background:none;border-bottom:4px solid transparent;margin-bottom:-2px}.abas button[aria-selected=true]{border-bottom-color:#e0447a;font-weight:800;background:#fff}#msg{min-height:1.5em;font-weight:700}
 </style>
 </head>
 <body>
@@ -28,13 +28,18 @@ ul{list-style:none;margin:0;padding:0}li{background:#fff;border-radius:14px;padd
 <main>
   <section id="entrar" hidden><form><label>E-mail<input id="em" type="email" autocomplete="username" required></label><label>Senha<input id="se" type="password" autocomplete="current-password" required></label><button class="p">Entrar</button></form></section>
   <section id="painel" hidden>
-    <h2>Listas do YouTube</h2>
+    <div class="abas" role="tablist"><button role="tab" id="aChaves" aria-controls="pChaves">Chaves</button><button role="tab" id="aListas" aria-controls="pListas">Listas do YouTube</button></div>
+    <div id="pListas" role="tabpanel" aria-labelledby="aListas">
+    <h2>Adicionar lista</h2>
     <p class="fr">Aparecem para todos em Músicas, no botão "Listas do YouTube". Vale o link de uma lista ou de um canal.</p>
     <form id="fLista"><label>Link da lista ou do canal<input id="link" required maxlength="500" placeholder="https://www.youtube.com/@canal"></label><button class="p">Adicionar lista</button></form>
-    <ul id="listas" style="margin-top:12px"></ul>
+    <h2>Listas guardadas</h2><ul id="listas"></ul>
+    </div>
+    <div id="pChaves" role="tabpanel" aria-labelledby="aChaves">
     <h2>Nova chave</h2>
     <form id="nova"><label>Para quem ou qual aparelho<input id="nome" maxlength="80" required placeholder="Fire TV da sala"></label><label>Vale até (vazio = sem vencimento)<input id="ate" type="date"></label><button class="p">Criar chave</button></form>
     <h2>Chaves criadas</h2><ul id="lista"></ul>
+    </div>
   </section>
   <p id="msg" role="status"></p>
 </main>
@@ -65,6 +70,12 @@ ul{list-style:none;margin:0;padding:0}li{background:#fff;border-radius:14px;padd
     b(k.bloqueada_em ? "Desbloquear" : "Bloquear", () => k.bloqueada_em ? acao(k, "desbloquear") : acao(k, "bloquear", `Bloquear a chave de "${k.nome}"?`));
     li.append(bts); return li;
   }
+  function aba(n) {   // #listas no endereço abre direto nas listas
+    for (const x of ["Chaves", "Listas"]) { $("p" + x).hidden = x !== n; $("a" + x).setAttribute("aria-selected", String(x === n)); }
+    dizer("");
+  }
+  for (const x of ["Chaves", "Listas"]) $("a" + x).onclick = () => { history.replaceState(null, "", "#" + x.toLowerCase()); aba(x); };
+  aba(location.hash === "#listas" ? "Listas" : "Chaves");
   async function lerListas() {
     const { data, error } = await sb.rpc("kar_listas_ler"); if (error) return dizer(error.message);
     $("listas").replaceChildren(...data.map((l) => {

@@ -5,6 +5,6 @@ WebView em tela cheia que abre `https://nervia.com.br/karaoke/?app=1`; mudança 
 - Só `/karaoke` do site abre na janela. Sem internet tenta de novo a cada 6 s; página encerrada por falta de memória é remontada.
 - Fire TV com **Vega OS** (Stick 4K Select e os modelos de 2026) não instala APK.
 
-Compilar: SDK 36, `local.properties` com `sdk.dir`, `./gradlew testReleaseUnitTest lintRelease assembleRelease` (Maven bloqueado: ver `iptv-tv/LEIAME.md`; Robolectric 14 e 15 em `-Probolectric.dir`). Depois copiar para `site/nvkaraoke.apk` e subir `versionCode`.
+Compilar: SDK 36, `local.properties` com `sdk.dir`, `./gradlew testReleaseUnitTest lintRelease assembleRelease` (Maven bloqueado: ver `iptv-tv/LEIAME.md`; Robolectric 14 e 15 em `-Probolectric.dir`). A cada versão: subir `versionCode`/`versionName`, copiar para `site/nvkaraoke.apk` e atualizar `site/nvkaraoke.json` (codigo, nome, novidades) no mesmo merge; o app avisa ao abrir e se atualiza (`Atualizador.kt`).
 Assinatura: `assinatura.properties` + `nvkaraoke.jks` FORA do git (entregues ao Marco em 22/12/2026; SHA-256 `47402d21…8767`). Sem eles a atualização não instala por cima.
 Ícones: `python3 ferramentas/karaoke_icone.py`. Guia em PDF: `divulgacao/nvkaraoke/gerar.js`.
