@@ -61,7 +61,11 @@
 /corrida/*
   X-Robots-Tag: noindex, nofollow
 
-# NVKaraoke (app da TV, karaoke-tv/)
+# NVKaraoke (app da TV, karaoke-tv/): versão publicada e APK, sempre conferidos no servidor
+/nvkaraoke.json
+  Content-Type: application/json; charset=utf-8
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
 /nvkaraoke.apk
   Content-Type: application/vnd.android.package-archive
   Content-Disposition: attachment; filename="nvkaraoke.apk"

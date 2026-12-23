@@ -24,8 +24,8 @@ android {
         applicationId = "br.com.nervia.karaoke"
         minSdk = 24          // Android 7.0
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2       // subir junto com site/nvkaraoke.json (codigo e nome)
+        versionName = "1.1"
     }
     signingConfigs {
         if (assinatura.isNotEmpty()) create("propria") {
@@ -48,6 +48,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 dependencies {
+    implementation("androidx.core:core-ktx:1.17.0")   // FileProvider da atualização
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }

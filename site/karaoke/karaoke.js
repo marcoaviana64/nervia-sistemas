@@ -4,6 +4,8 @@ const $ = (id) => document.getElementById(id);
 const CFG = window.NERVIA_CONFIG;
 /** Aberta pelo app da TV (karaoke-tv/): controle remoto no lugar do mouse. */
 const APP = new URLSearchParams(location.search).has("app");
+/** Versão do app instalado; a 1.0 não informava a sua. */
+const VERSAO_APP = APP ? new URLSearchParams(location.search).get("v") || "1.0" : null;
 /** Cria elemento; texto sempre por textContent (nomes e títulos vêm de fora). */
 function el(tag, props = {}, ...filhos) {
   const e = document.createElement(tag);
@@ -234,6 +236,27 @@ function abrirTv(nova) {
   navigator.wakeLock?.request("screen").catch(() => {});
   document.addEventListener("visibilitychange", () => { if (!document.hidden) navigator.wakeLock?.request("screen").catch(() => {}); });
   mudou(); if (T.fila.length) proximo();
+  if (APP) { $("versaoApp").textContent = `Versão ${VERSAO_APP} · `; avisarApp10(); renovarSozinha(); }
+}
+/** O botão Início da TV só esconde o app: a página de antes de uma correção continuava aberta (23/12/2026). Ao voltar, e de
+ *  meia em meia hora, compara o arquivo do site e recarrega se mudou, nunca no meio de uma música ou digitação. */
+async function renovarSozinha() {
+  const marca = async () => { try { return (await fetch("/karaoke/karaoke.js", { method: "HEAD", cache: "no-store" })).headers.get("etag"); } catch { return null; } };
+  const minha = await marca(); if (!minha) return;
+  const conferir = async (voltou) => {
+    if (document.hidden) return;
+    const agora = await marca();
+    if (agora && agora !== minha && T.fase === "espera" && !teclas && (voltou || abaTv === "Fila")) location.reload();
+  };
+  document.addEventListener("visibilitychange", () => conferir(true)); setInterval(conferir, 30 * 60000);
+}
+/** O app 1.0 não sabe se atualizar: a página avisa, uma vez por dia. Da 1.1 em diante quem pergunta é o app. */
+async function avisarApp10() {
+  if (VERSAO_APP !== "1.0" || guarda.ler("avisoapp", 0) > Date.now() - 864e5) return;
+  try { const v = await (await fetch("/nvkaraoke.json", { cache: "no-cache" })).json(); if (!(v.codigo > 1)) return;
+    guarda.gravar("avisoapp", Date.now());
+    alert(`Existe uma versão nova do NVKaraoke: ${v.nome}.\n\nPara instalar, abra o Downloader e digite nervia.com.br/nvkaraoke.apk. A chave continua valendo.\n\nDa próxima vez o próprio app atualiza.`);
+  } catch { /* sem rede: avisa outro dia */ }
 }
 let apiPronta;
 function carregarYoutube() {
@@ -397,7 +420,7 @@ function desenharTv() {
       painelTv = el("div", { style: "padding-top:12px" }, el("form", { class: "busca", onsubmit: pronto }, nome, el("button", {}, "Pronto")), lista);
     }
     if (c.firstChild !== painelTv) c.replaceChildren(painelTv);
-  } else if (abaTv === "Notas") c.replaceChildren(listaCantadas(T.hist), ...(T.semLetra.length ? [el("button", { onclick: () => { T.semLetra = []; guarda.gravar("semletra", []); painelTv = null; mudou(); avisar("Os vídeos marcados voltaram para as listas."); } }, `Mostrar de novo os vídeos marcados sem letra (${T.semLetra.length})`)] : []), ...(APP ? [el("button", { onclick: festaNova }, "Começar festa nova")] : []));
+  } else if (abaTv === "Notas") c.replaceChildren(listaCantadas(T.hist), ...(T.semLetra.length ? [el("button", { onclick: () => { T.semLetra = []; guarda.gravar("semletra", []); painelTv = null; mudou(); avisar("Os vídeos marcados voltaram para as listas."); } }, `Mostrar de novo os vídeos marcados sem letra (${T.semLetra.length})`)] : []), ...(APP ? [el("button", { onclick: festaNova }, "Começar festa nova"), VERSAO_APP !== "1.0" ? el("button", { id: "bAtualizar" }, "Procurar atualização") : null].filter(Boolean) : []));
   else c.replaceChildren(T.fila.length ? el("ul", {}, ...T.fila.map((f, i) => el("li", {}, el("span", { class: "n" }, String(i + 1)),
     el("div", { class: "t" }, el("b", {}, f.nome), el("span", { class: "fraco pq" }, f.titulo)),
     i ? el("button", { "aria-label": `Subir ${f.nome}`, onclick: () => { T.fila.splice(i - 1, 0, T.fila.splice(i, 1)[0]); mudou(); } }, "↑") : null,
@@ -574,6 +597,7 @@ function controleRemoto() {
     const a = document.activeElement;
     if (t !== "ok") { andar(t); return ""; }
     if (a.id === "bPonteiro") return "ponteiro";
+    if (a.id === "bAtualizar") return "atualizar";   // o app confere, pergunta e instala
     a.click(); repor();
     const d = document.activeElement;   // escolheu a música sem dizer quem canta: já abre o teclado no nome
     if (d !== a && d.matches("input") && !a.closest(".tc")) abrirTeclado(d);
