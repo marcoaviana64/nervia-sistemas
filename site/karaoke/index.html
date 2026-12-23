@@ -37,6 +37,12 @@ a{color:var(--azul)}
 .escolha>div{display:grid;gap:10px;align-content:start}
 #trava{max-width:620px;min-height:calc(100% - 26px);margin:auto;padding:24px;display:grid;align-content:center;gap:14px}
 #trava h1{font-size:clamp(40px,8vw,72px);color:var(--ouro)}#trava p{margin:0;font-size:19px}#fChave{display:grid;gap:14px}
+/* pedido da chave pelo WhatsApp da Nervia */
+#pedir{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;align-items:center;border-top:1px solid var(--linha);padding-top:16px}#pedir[hidden]{display:none}
+#pedir>div{display:grid;gap:8px;justify-items:start}#pedir b{font-size:20px}#pedir p{font-size:17px}#pedir .qr:empty{display:none}#pedir .qr:empty+div{grid-column:1/-1}
+.zap{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:12px;background:var(--verde);color:#06281a;font-weight:700;text-decoration:none}.app .zap{display:none}
+@media (max-width:560px){#pedir{grid-template-columns:minmax(0,1fr)}#pedir .qr,#txtQr{display:none}}
+.app #trava{max-width:760px;gap:10px;padding:8px 26px}.app #trava h1{font-size:44px}
 #chave{font-size:26px;letter-spacing:.08em;text-transform:uppercase}
 /* TV */
 #tv{height:calc(100% - 26px);display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,25vw,420px);gap:16px;padding:12px 16px 16px}
@@ -132,7 +138,8 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
   <div class="escolha">
     <div><h2>Na TV ou no computador</h2><p class="fraco">Aqui passa a letra. Aparece um QR code para cada um pedir músicas pelo celular.</p>
       <button class="forte" id="abrirTv">Abrir a tela do karaokê</button>
-      <button id="novaFesta" hidden>Começar uma festa nova</button></div>
+      <button id="novaFesta" hidden>Começar uma festa nova</button>
+      <p class="fraco pq" style="margin:0">Precisa de uma chave de liberação. <a data-zap target="_blank" rel="noopener">Pedir a chave pelo WhatsApp</a></p></div>
     <form id="fEntrar"><h2>No celular</h2><p class="fraco">Aponte a câmera para o QR code da TV ou digite o código.</p>
       <p style="display:grid;gap:10px;margin:10px 0 0"><input id="codigo" maxlength="6" autocapitalize="characters" autocomplete="off" aria-label="Código da festa" placeholder="Código da festa">
       <button>Entrar na festa</button></p></form>
@@ -144,6 +151,9 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
   <form id="fChave" hidden><p class="fraco">Digite a chave de liberação que você recebeu da Nervia. Cada chave vale para um aparelho só.</p>
     <input id="chave" maxlength="16" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Chave de liberação" placeholder="NVK-XXXX-XXXX">
     <button class="forte" id="bChave">Liberar este aparelho</button></form>
+  <section id="pedir" hidden><span class="qr" id="qrZap"></span><div><b>Não tem a chave?</b>
+    <p class="fraco">Fale com a Nervia pelo WhatsApp <span id="numZap" style="white-space:nowrap"></span><span id="txtQr">. Aponte a câmera do celular para o QR code.</span></p>
+    <a class="zap" data-zap target="_blank" rel="noopener">Pedir a chave pelo WhatsApp</a></div></section>
 </main>
 
 <main id="tv" hidden>

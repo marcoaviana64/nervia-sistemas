@@ -219,19 +219,29 @@ async function conferirChave() {
   try { const r = await chamar("kar_conferir", { p_token: aparelho() }); guarda.gravar("liberado", r.ok ? Date.now() : 0); return r; }
   catch { return guarda.ler("liberado", 0) > Date.now() - 3 * 864e5 ? { ok: true } : { ok: false, rede: true, mensagem: "Não consegui conferir a liberação. Veja a internet deste aparelho." }; }
 }
+/** Quem chega sem chave fala com a Nervia (pedido do Marco, 23/12/2026): link no navegador, QR code na TV. */
+const ZAP = CFG.CONTATO?.whatsapp || "5521966869374";
+const linkZap = (motivo) => `https://wa.me/${ZAP}?text=` + encodeURIComponent(`Olá! Quero usar o NVKaraoke e preciso de uma chave de liberação.${motivo ? `\nNa tela apareceu: ${motivo}` : ""}\nAparelho: ${APP ? "app na TV" : "navegador"}\nMeu nome: `);
+function pedirChave(motivo) {
+  const link = linkZap(motivo); document.querySelectorAll("[data-zap]").forEach((a) => { a.href = link; });
+  $("numZap").textContent = ZAP.replace(/^55(\d\d)(\d{5})(\d{4})$/, "($1) $2-$3");
+  $("txtQr").hidden = !window.qrcode;
+  if (window.qrcode) { const q = qrcode(0, "L"); q.addData(`https://wa.me/${ZAP}?text=` + encodeURIComponent(`Olá! Quero uma chave do NVKaraoke${APP ? " para a TV" : ""}.`)); q.make(); $("qrZap").innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
+}
 async function comChave(abrir) {
+  $("pedir").hidden = true;
   $("entrada").hidden = true; $("trava").hidden = false; $("fChave").hidden = true; $("tMsg").textContent = "Conferindo a liberação deste aparelho…";
   const entrar = () => { $("trava").hidden = true; abrir(); setInterval(async () => { const r = await conferirChave(); if (!r.ok && !r.rede && T?.fase !== "cantando") location.reload(); }, 36e5); };
   const c = await conferirChave();
   if (c.ok) return entrar();
   $("tMsg").textContent = c.mensagem || "Este aparelho ainda não está liberado."; $("fChave").hidden = false;
-  if (c.rede) { $("bChave").textContent = "Tentar de novo"; $("chave").hidden = true; } else { $("bChave").textContent = "Liberar este aparelho"; $("chave").hidden = false; $("chave").focus(); }
+  if (c.rede) { $("bChave").textContent = "Tentar de novo"; $("chave").hidden = true; } else { $("bChave").textContent = "Liberar este aparelho"; $("chave").hidden = false; $("chave").focus(); pedirChave(c.mensagem); $("pedir").hidden = false; }
   $("fChave").onsubmit = async (e) => {
     e.preventDefault(); if (c.rede) return comChave(abrir);
     $("bChave").disabled = true; let r;
     try { r = await chamar("kar_ativar", { p_codigo: $("chave").value, p_token: aparelho() }); } catch { r = { mensagem: "Sem conexão. Confira a internet e tente de novo." }; }
     $("bChave").disabled = false;
-    if (!r.ok) { $("tMsg").textContent = r.mensagem; return; }
+    if (!r.ok) { $("tMsg").textContent = r.mensagem; if ("ok" in r) pedirChave(r.mensagem); return; }
     guarda.gravar("liberado", Date.now()); avisar("Aparelho liberado. Boa festa!"); entrar();
   };
 }
@@ -626,6 +636,7 @@ function controleRemoto() {
 
 /* ---------- entrada ---------- */
 const codigoOk = (c) => /^[A-HJ-NP-Z2-9]{6}$/.test(c);
+pedirChave();
 $("abrirTv").onclick = () => comChave(() => abrirTv(false));
 function festaNova() {
   if (!confirm("Começar uma festa nova? A fila, as notas e o código atuais deixam de valer.")) return;
