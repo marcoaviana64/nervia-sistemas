@@ -37,6 +37,9 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   await tv.fill("#chave", "NVK-RUIM-RUIM"); await tv.click("#bChave"); await tv.waitForSelector("text=em outro aparelho"); ok(await tv.locator("#tv").isHidden(), "chave de outro aparelho é recusada com o motivo");
   await tv.fill("#chave", "nvk-boab-oa22"); await tv.click("#bChave"); await tv.waitForSelector("#tv:not([hidden])"); ok(true, "chave certa libera o aparelho"); await tv.waitForTimeout(300);
   if (parte !== "app") {
+  for (const [w, h, min] of [[1366, 640, 4], [1280, 580, 3], [820, 1180, 6], [390, 760, 3], [1280, 720, 4]]) { await tv.setViewportSize({ width: w, height: h }); await tv.click("#abasTv button:nth-child(1)"); await tv.click("#abasTv button:nth-child(2)"); await tv.waitForTimeout(150);
+    const n = await tv.evaluate(() => { const c = document.getElementById("corpoTv").getBoundingClientRect(); return [...document.querySelectorAll("#corpoTv li")].filter((e) => { const r = e.getBoundingClientRect(); return r.top >= c.top - 1 && r.bottom <= Math.min(c.bottom, innerHeight) + 1; }).length; }); ok(n >= min, `Escolher no navegador ${w}x${h}: ${n} músicas à vista`); }
+  await tv.click("#abasTv button:nth-child(1)");
   const sala = await tv.textContent("[data-sala]"); ok(/^[A-HJ-NP-Z2-9]{6}$/.test(sala), "TV abre com código da festa");
   if (process.env.QRLIB) ok(await tv.locator("#aEspera .qr svg").isVisible(), "QR code na tela");
   await tv.screenshot({ path: SAIDA + "/1-tv-espera.png" });
@@ -144,6 +147,12 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   ok(avisos.filter((t) => /versão nova do NVKaraoke: [\d.]+/.test(t)).length === 1 && /Versão 1\.0/.test(await app.textContent("#versaoApp")), "app 1.0: a página avisa da versão nova uma vez por dia");
   await app.goto("about:blank"); await app.goto(URL0 + "?app=1&v=1.1"); await app.waitForSelector("#tv:not([hidden])"); await app.waitForTimeout(300); ok(/Versão 1\.1/.test(await app.textContent("#versaoApp")), "a tela mostra a versão do app"); await app.screenshot({ path: SAIDA + "/8-app-espera.png" });
   await ir("Notas"); await tecla("ok"); ok(await ir("Procurar atualização") && (await tecla("ok")) === "atualizar", "Procurar atualização chama o app"); await app.screenshot({ path: SAIDA + "/19-app-versao.png" });
+  // Fire TV: arredondar, recortar ou esmaecer qualquer coisa em volta do vídeo deixa a imagem preta (23/12/2026)
+  const ruins = await app.evaluate(() => { const r = [], tela = document.querySelector(".tela"), antes = tela.className;
+    for (const c of ["tela", "tela previa"]) { tela.className = c;
+      for (let e = document.getElementById("video"); e; e = e.parentElement) { const s = getComputedStyle(e); if (parseFloat(s.borderTopLeftRadius) || s.opacity !== "1" || s.transform !== "none" || s.filter !== "none" || s.clipPath !== "none" || (e !== document.body && e !== document.documentElement && s.overflow !== "visible")) r.push(e.id || e.className || e.tagName); } }
+    tela.className = antes; return r; });
+  ok(!ruins.length, "nada arredonda nem recorta o vídeo no app da TV " + ruins);
   // página nova no site: a TV recarrega ao voltar para o app, mas não no meio da música
   const voltar = () => app.evaluate(() => { window.__antiga = 1; document.dispatchEvent(new Event("visibilitychange")); }); etag = "b";
   await app.evaluate(() => { T.fase = "cantando"; }); await voltar(); await app.waitForTimeout(400); ok(await app.evaluate(() => window.__antiga === 1), "correção publicada não corta a música");
