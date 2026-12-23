@@ -398,7 +398,7 @@ function barraTv() {
 }
 function desenharTv() {
   barraTv();
-  abas($("abasTv"), ["Fila", "Escolher", "Notas"], abaTv, (n) => { abaTv = n; desenharTv(); });
+  abas($("abasTv"), ["Fila", "Escolher", "Notas"], abaTv, (n) => { abaTv = n; desenharTv(); if (!APP && n === "Escolher" && innerHeight < document.documentElement.scrollHeight) $("abasTv").scrollIntoView(); });
   $("tv").classList.toggle("escolhendo", abaTv === "Escolher");
   const c = $("corpoTv");
   if (abaTv === "Escolher") {

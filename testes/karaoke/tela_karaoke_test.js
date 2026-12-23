@@ -37,6 +37,9 @@ s(x){this.st=x;this.o.events.onStateChange({data:x})} playVideo(){if(this.st===2
   await tv.fill("#chave", "NVK-RUIM-RUIM"); await tv.click("#bChave"); await tv.waitForSelector("text=em outro aparelho"); ok(await tv.locator("#tv").isHidden(), "chave de outro aparelho é recusada com o motivo");
   await tv.fill("#chave", "nvk-boab-oa22"); await tv.click("#bChave"); await tv.waitForSelector("#tv:not([hidden])"); ok(true, "chave certa libera o aparelho"); await tv.waitForTimeout(300);
   if (parte !== "app") {
+  for (const [w, h, min] of [[1366, 640, 4], [1280, 580, 3], [820, 1180, 6], [390, 760, 3], [1280, 720, 4]]) { await tv.setViewportSize({ width: w, height: h }); await tv.click("#abasTv button:nth-child(1)"); await tv.click("#abasTv button:nth-child(2)"); await tv.waitForTimeout(150);
+    const n = await tv.evaluate(() => { const c = document.getElementById("corpoTv").getBoundingClientRect(); return [...document.querySelectorAll("#corpoTv li")].filter((e) => { const r = e.getBoundingClientRect(); return r.top >= c.top - 1 && r.bottom <= Math.min(c.bottom, innerHeight) + 1; }).length; }); ok(n >= min, `Escolher no navegador ${w}x${h}: ${n} músicas à vista`); }
+  await tv.click("#abasTv button:nth-child(1)");
   const sala = await tv.textContent("[data-sala]"); ok(/^[A-HJ-NP-Z2-9]{6}$/.test(sala), "TV abre com código da festa");
   if (process.env.QRLIB) ok(await tv.locator("#aEspera .qr svg").isVisible(), "QR code na tela");
   await tv.screenshot({ path: SAIDA + "/1-tv-espera.png" });
