@@ -219,6 +219,15 @@ async function conferirChave() {
   try { const r = await chamar("kar_conferir", { p_token: aparelho() }); guarda.gravar("liberado", r.ok ? Date.now() : 0); return r; }
   catch { return guarda.ler("liberado", 0) > Date.now() - 3 * 864e5 ? { ok: true } : { ok: false, rede: true, mensagem: "Não consegui conferir a liberação. Veja a internet deste aparelho." }; }
 }
+/** Política de privacidade aceita antes do uso, na TV e no celular (regra III.A do YouTube). Mudou a política: mude a data aqui e nela. */
+const ACEITE = "2026-12-23", PRIVACIDADE = "https://nervia.com.br/karaoke/privacidade";
+function comAceite(seguir) {
+  if (guarda.ler("aceite", "") === ACEITE) return seguir();
+  $("entrada").hidden = true; $("aceite").hidden = false;
+  if (APP) { $("lerPriv").hidden = false; if (window.qrcode) { const q = qrcode(0, "M"); q.addData(PRIVACIDADE); q.make(); $("qrPriv").innerHTML = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } }
+  $("bAceito").onclick = () => { guarda.gravar("aceite", ACEITE); $("aceite").hidden = true; seguir(); };
+  $("bAceito").focus();
+}
 /** Quem chega sem chave fala com a Nervia (pedido do Marco, 23/12/2026): link no navegador, QR code na TV. */
 const ZAP = CFG.CONTATO?.whatsapp || "5521966869374";
 const linkZap = (motivo) => `https://wa.me/${ZAP}?text=` + encodeURIComponent(`Olá! Quero usar o NVKaraoke e preciso de uma chave de liberação.${motivo ? `\nNa tela apareceu: ${motivo}` : ""}\nAparelho: ${APP ? "app na TV" : "navegador"}\nMeu nome: `);
@@ -586,7 +595,7 @@ function controleRemoto() {
   document.addEventListener("focusin", (e) => { if (e.target.matches("button,input")) ultimo = { r: e.target.getBoundingClientRect(), c: chave(e.target) }; });
   document.addEventListener("click", (e) => { if (e.target.matches("#tv input,#trava input")) abrirTeclado(e.target); });
   let ultimo = null;   // onde estava o foco: a tela é redesenhada a cada pedido dos celulares
-  const alvos = () => [...document.querySelectorAll(teclas ? ".tc button" : "#tv button, #tv input, #trava button, #trava input")].filter((e) => !e.disabled && e.getClientRects().length);
+  const alvos = () => [...document.querySelectorAll(teclas ? ".tc button" : "#tv button, #tv input, #aceite button, #trava button, #trava input")].filter((e) => !e.disabled && e.getClientRects().length);
   const chave = (e) => e.id || e.getAttribute("aria-label") || e.textContent;
   const focar = (e) => { if (!e) return; e.focus({ preventScroll: true }); e.scrollIntoView({ block: "nearest", inline: "nearest" }); ultimo = { r: e.getBoundingClientRect(), c: chave(e) }; };
   const vao = (a1, a2, b1, b2) => Math.max(0, b1 - a2, a1 - b2);
@@ -637,19 +646,20 @@ function controleRemoto() {
 /* ---------- entrada ---------- */
 const codigoOk = (c) => /^[A-HJ-NP-Z2-9]{6}$/.test(c);
 pedirChave();
-$("abrirTv").onclick = () => comChave(() => abrirTv(false));
+$("abrirTv").onclick = () => comAceite(() => comChave(() => abrirTv(false)));
 function festaNova() {
   if (!confirm("Começar uma festa nova? A fila, as notas e o código atuais deixam de valer.")) return;
   if (T) { T = null; try { localStorage.removeItem("karaoke-tv"); } catch { /* sem armazenamento */ } return location.reload(); }
-  comChave(() => abrirTv(true));
+  comAceite(() => comChave(() => abrirTv(true)));
 }
 $("novaFesta").onclick = festaNova;
 if (guarda.ler("tv", null)) { $("abrirTv").textContent = "Continuar a festa"; $("novaFesta").hidden = false; }
-$("fEntrar").onsubmit = (e) => { e.preventDefault(); const c = $("codigo").value.trim().toUpperCase(); if (!codigoOk(c)) return avisar("O código tem 6 letras e números, como aparece na TV.", true); history.replaceState(null, "", "#" + c); abrirCelular(c); };
+$("fEntrar").onsubmit = (e) => { e.preventDefault(); const c = $("codigo").value.trim().toUpperCase(); if (!codigoOk(c)) return avisar("O código tem 6 letras e números, como aparece na TV.", true); history.replaceState(null, "", "#" + c); comAceite(() => abrirCelular(c)); };
 const doLink = location.hash.slice(1).toUpperCase();
 if (APP) {
   document.body.classList.add("app"); $("bCheia").hidden = true;
   $("bPainel").onclick = () => { $("tv").classList.toggle("painel"); };
-  comChave(() => abrirTv(false)); controleRemoto();
-} else if (codigoOk(doLink)) abrirCelular(doLink);
+  document.querySelectorAll("[data-priv]").forEach((a) => { a.textContent = "Privacidade: nervia.com.br/karaoke/privacidade"; });
+  comAceite(() => comChave(() => abrirTv(false))); controleRemoto();
+} else if (codigoOk(doLink)) comAceite(() => abrirCelular(doLink));
 window.addEventListener("hashchange", () => { if (codigoOk(location.hash.slice(1).toUpperCase())) location.reload(); });

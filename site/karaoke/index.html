@@ -43,6 +43,11 @@ a{color:var(--azul)}
 .escolha>div{display:grid;gap:10px;align-content:start}
 #trava{max-width:620px;min-height:calc(100% - 26px);margin:auto;padding:24px;display:grid;align-content:center;gap:14px}
 #trava h1{font-size:clamp(40px,8vw,72px);color:var(--ouro)}#trava p{margin:0;font-size:19px}#fChave{display:grid;gap:14px}
+/* aceite da política de privacidade */
+#aceite{max-width:720px;min-height:calc(100% - 26px);margin:auto;padding:24px;display:grid;align-content:center;gap:14px}#aceite h1{font-size:clamp(34px,6vw,54px);color:var(--ouro)}#aceite p{margin:0}
+#aceite ul{list-style:disc;margin:0;padding-left:20px;display:grid;gap:6px}#aceite li{display:list-item;border:0;padding:0;background:none}
+#lerPriv{display:grid;grid-template-columns:110px minmax(0,1fr);gap:16px;align-items:center}#lerPriv[hidden]{display:none}#lerPriv .qr:empty{display:none}
+.app #aceite{max-width:820px;gap:10px;padding:8px 26px}.app #aceite h1{font-size:36px}
 /* pedido da chave pelo WhatsApp da Nervia */
 #pedir{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;align-items:center;border-top:1px solid var(--linha);padding-top:16px}#pedir[hidden]{display:none}
 #pedir>div{display:grid;gap:8px;justify-items:start}#pedir b{font-size:20px}#pedir p{font-size:17px}#pedir .qr:empty{display:none}#pedir .qr:empty+div{grid-column:1/-1}
@@ -152,6 +157,17 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
   </div>
 </main>
 
+<main id="aceite" hidden>
+  <h1>Antes de cantar</h1>
+  <p>O NVKaraoke usa os serviços do YouTube. Ao continuar, você concorda com os <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Termos do YouTube</a> e com a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade do NVKaraoke</a>.</p>
+  <ul><li>Nomes, fila e notas ficam só na TV e nos celulares da festa.</li>
+    <li>O microfone só liga quando você manda. Na hora de cantar, o som não sai do celular.</li>
+    <li>Da TV liberada, guardamos a chave, o nome de quem a recebeu, o tipo de aparelho e as datas de uso.</li>
+    <li>O YouTube recebe dados deste aparelho e pode usar cookies e mostrar anúncios.</li></ul>
+  <div id="lerPriv" hidden><span class="qr" id="qrPriv"></span><p class="fraco">Leia a política completa no celular: aponte a câmera para o QR code ou abra nervia.com.br/karaoke/privacidade</p></div>
+  <button class="forte" id="bAceito">Li e aceito</button>
+</main>
+
 <main id="trava" hidden>
   <h1>NVKaraoke</h1><p id="tMsg">Conferindo a liberação deste aparelho…</p>
   <form id="fChave" hidden><p class="fraco">Digite a chave de liberação que você recebeu da Nervia. Cada chave vale para um aparelho só.</p>
@@ -179,7 +195,7 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
     <div class="conv"><span class="qr" data-qr></span><div>Peça a sua música pelo celular<br><span class="sala" data-sala></span><br><span class="fraco pq" id="ligacao">Conectando…</span></div></div>
     <div class="abas" role="tablist" id="abasTv"></div>
     <div class="rola" id="corpoTv"></div>
-    <div class="fraco pq"><span id="versaoApp"></span>Vídeos do YouTube · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Termos</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacidade do Google</a></div>
+    <div class="fraco pq"><span id="versaoApp"></span>Vídeos do YouTube · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Termos</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacidade do Google</a> · <a data-priv href="privacidade.html" target="_blank" rel="noopener">Privacidade do karaokê</a></div>
   </aside>
 </main>
 
@@ -191,7 +207,7 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
     <div class="agora" id="agora"></div>
     <div class="abas" role="tablist" id="abasCel"></div>
     <div id="corpoCel"></div>
-    <p class="fraco pq">Vídeos do YouTube · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Termos</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacidade do Google</a></p>
+    <p class="fraco pq">Vídeos do YouTube · <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Termos</a> · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacidade do Google</a> · <a data-priv href="privacidade.html" target="_blank" rel="noopener">Privacidade do karaokê</a></p>
   </div>
 </main>
 <div id="nota-rapida" role="status" hidden></div>

@@ -5824,6 +5824,10 @@ select kar_indice_gravar((x ->> 'id')::bigint, '[{"id":"CCCCCCCCCCC","titulo":"P
 select pg_temp.ok((select count(*) from kar_videos v, kl where v.lista_id = (a ->> 'id')::bigint) = 1 and not kar_indice_tem(), 'karaoke: relida em 7 dias; vídeo que saiu da lista sai da busca');
 select kar_indice_falha((b ->> 'id')::bigint, 'Acabou a cota') from kl;
 select pg_temp.ok((select falha = 'Acabou a cota' from kar_listas, kl where id = (b ->> 'id')::bigint) and jsonb_array_length(kar_buscar('caça')) = 1, 'karaoke: falha guardada e a busca continua com o que já tinha');
+update kar_videos set visto_em = now() - interval '29 days' where lista_id = (select (b ->> 'id')::bigint from kl);
+select kar_indice_falha((b ->> 'id')::bigint, 'Acabou a cota') from kl;
+select pg_temp.ok(kar_buscar('caça') = '[]', 'karaoke: dado do YouTube sem atualizar não passa de 28 dias');
+insert into kar_videos (lista_id, video, titulo, canal, busca) select (b ->> 'id')::bigint, 'AAAAAAAAAAA', 'Caça', 'X', _kar_norm('Caça') from kl;
 delete from kar_listas where id = (select (b ->> 'id')::bigint from kl);
 select pg_temp.ok(kar_buscar('caça') = '[]', 'karaoke: tirar a lista tira os vídeos da busca');
 reset request.headers;

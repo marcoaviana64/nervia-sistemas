@@ -79,9 +79,11 @@ begin
   end if;
 end $$;
 
-/** Falha do YouTube: guarda o motivo e tenta de novo, do começo, em 3 horas. O que já foi lido continua na busca. */
+/** Falha do YouTube: guarda o motivo e tenta de novo, do começo, em 3 horas. O que já foi lido continua na busca, até 28 dias:
+ *  as regras do YouTube (III.E.4) não deixam guardar dados dele por mais de 30 dias sem atualizar. */
 create or replace function public.kar_indice_falha(p_id bigint, p_motivo text) returns void language sql security definer set search_path = public as $$
-  update public.kar_listas set falha = left(p_motivo, 200), tentar_depois = now() + interval '3 hours', lendo_desde = null, pagina = '' where id = p_id $$;
+  update public.kar_listas set falha = left(p_motivo, 200), tentar_depois = now() + interval '3 hours', lendo_desde = null, pagina = '' where id = p_id;
+  delete from public.kar_videos where lista_id = p_id and visto_em < now() - interval '28 days' $$;
 
 create or replace function public.kar_listas_ler() returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'ref', l.ref, 'nome', l.nome, 'lida', l.lida_em is not null, 'falha', l.falha,
