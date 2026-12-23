@@ -2,7 +2,8 @@
 // Sem login (os convidados da festa abrem pelo QR code). A chave fica no segredo YOUTUBE_CHAVE e nunca vai ao navegador.
 // Cota oficial da YouTube Data API: 100 search.list por dia por projeto (zera à meia-noite do Pacífico). Por isso:
 // resultado guardado na memória por 24 h, limite por IP e pedido aceito só das páginas do site.
-import { origemPermitida } from "../_shared/http.ts";
+import { chamador, origemPermitida } from "../_shared/http.ts";
+import { admin } from "../_shared/banco.ts";
 
 export type Video = { id: string; titulo: string; canal: string };
 export type Resposta = { status: number; corpo: Record<string, unknown> };
@@ -136,6 +137,23 @@ export async function buscar(q: unknown, ip: string, chave: string, pedir: typeo
   return { status: 200, corpo: { ok: true, videos } };
 }
 
+type Rpc = (nome: string, p?: Record<string, unknown>) => Promise<unknown>;
+/** Lê as listas novas ou lidas há mais de 7 dias e grava os vídeos em kar_videos (a busca da página procura ali, sem cota).
+ *  Uma rodada para em ~80 s; o cron "karaoke-listas" chama de novo e a leitura continua da página em que parou. */
+export async function indexar(rpc: Rpc, chave: string, pedir: typeof fetch = fetch, prazo = 80_000): Promise<number> {
+  const inicio = Date.now(); let n = 0;
+  while (Date.now() - inicio < prazo) {
+    const l = await rpc("kar_indice_proxima") as { id: number; ref: string; pagina: string } | null;
+    if (!l) break;
+    listas.delete(l.ref + "|" + l.pagina);   // a leitura de 7 em 7 dias não pode vir da memória
+    const r = await listar(l.ref, l.pagina, "cron", chave, pedir);
+    if (r.status !== 200) { await rpc("kar_indice_falha", { p_id: l.id, p_motivo: r.corpo.mensagem }); if (r.status !== 404) break; continue; }
+    const vs = r.corpo.videos as Video[]; n += vs.length;
+    await rpc("kar_indice_gravar", { p_id: l.id, p_videos: vs, p_proxima: r.corpo.proxima });
+  }
+  return n;
+}
+
 if (import.meta.main) {
   Deno.serve(async (req) => {
     const origem = req.headers.get("Origin"), permitida = origemPermitida(origem);
@@ -144,6 +162,14 @@ if (import.meta.main) {
       "Access-Control-Allow-Headers": "authorization, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS",
     };
     if (req.method === "OPTIONS") return new Response("ok", { headers: cab });
+    if (req.headers.has("x-cron-secret")) {
+      if ((await chamador(req))?.tipo !== "cron") return new Response("{}", { status: 401, headers: cab });
+      const sb = admin();
+      const rpc: Rpc = async (nome, p = {}) => { const { data, error } = await sb.rpc(nome, p); if (error) throw new Error(nome + ": " + error.message); return data; };
+      // @ts-ignore EdgeRuntime existe no runtime do Supabase
+      EdgeRuntime.waitUntil(indexar(rpc, Deno.env.get("YOUTUBE_CHAVE") ?? "").catch((e) => console.error("listas", e)));
+      return new Response('{"ok":true}', { status: 202, headers: cab });
+    }
     let r: Resposta;
     if (req.method !== "POST") r = falha(405, "metodo", "Use POST");
     else if (!origem || (permitida !== "*" && permitida !== origem)) r = falha(403, "origem", "Acesso negado");

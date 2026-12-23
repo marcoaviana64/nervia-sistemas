@@ -95,17 +95,31 @@ function painelMusicas(pedir) {
   const saida = el("div"), raiz = el("div", {}, form, saida);
   let vez = 0;
   async function buscar() {
-    st.q = campo.value.trim(); st.achados = null; st.erro = "";
+    st.q = campo.value.trim(); st.achados = st.nasListas = null; st.erro = ""; st.noYt = false;
     const id = idDoLink(st.q); st.linkLista = ehLista(st.q) ? st.q : null;
     if (!id && st.linkLista) { campo.value = ""; return abrirLista({ ref: st.linkLista, nome: "Lista do YouTube" }); }
     if (id) { st.link = id; return desenhar(); }
     st.link = null;
     if (st.q.length < 2) return desenhar();
     const minha = ++vez; st.buscando = true; desenhar();
+    // primeiro as listas guardadas (kar_videos), que não gastam as 100 buscas por dia do YouTube
+    let vs = null; try { vs = await chamar("kar_buscar", { p_q: st.q }); } catch { /* segue: dá para procurar no YouTube */ }
+    if (minha !== vez) return;
+    st.buscando = false; st.nasListas = vs && originaisAntes(vs); desenhar();
+    if (APP && document.activeElement === document.body) (saida.querySelector("li .forte") || saida.querySelector("button")).focus();   // controle remoto: a lista foi redesenhada
+  }
+  /** Só quando a pessoa pede: cada busca nova gasta 1 das 100 do dia. */
+  async function noYoutube() {
+    const minha = ++vez; st.erro = ""; st.noYt = true; desenhar();
     const r = await buscarYoutube(st.q);
     if (minha !== vez) return;
-    st.buscando = false; if (r.ok) st.achados = originaisAntes(r.videos); else st.erro = r.mensagem;
-    desenhar();
+    st.noYt = false;
+    if (r.ok) { const ja = new Set([...(st.nasListas || []), ...prontas()].map((v) => v.id)); st.achados = originaisAntes(r.videos.filter((v) => !ja.has(v.id))); } else st.erro = r.mensagem;
+    desenhar(); if (APP) (saida.querySelector(".doYoutube li .forte") || form.querySelector(".forte")).focus();
+  }
+  function prontas() {
+    const ps = semAc(st.q).split(/\s+/).filter((p) => p.length > 1);
+    return CATALOGO.filter((c) => { const t = semAc(c.titulo + " " + c.canal); return ps.every((p) => t.includes(p)); });
   }
   campo.addEventListener("input", () => { if (!campo.value) { vez++; st.q = ""; st.achados = null; st.erro = ""; st.link = null; st.buscando = false; desenhar(); } });
   /* listas e canais do YouTube: os guardados pela equipe Nervia (kar_listas) ou um link colado na busca */
@@ -154,13 +168,16 @@ function painelMusicas(pedir) {
       return;
     }
     if (st.q) {
-      const ps = semAc(st.q).split(/\s+/).filter((p) => p.length > 1);
-      const daqui = CATALOGO.filter((c) => { const t = semAc(c.titulo + " " + c.canal); return ps.every((p) => t.includes(p)); });
+      const daqui = prontas(), ids = new Set(daqui.map((v) => v.id)), vl = (st.nasListas || []).filter((v) => !ids.has(v.id));
       if (daqui.length) saida.append(el("h3", {}, "Prontas para cantar"), lista(daqui));
-      if (st.buscando) saida.append(el("div", { class: "vazio" }, "Procurando no YouTube…"));
+      if (vl.length) saida.append(el("h3", {}, "Nas nossas listas"), lista(vl));
+      if (st.buscando) saida.append(el("div", { class: "vazio" }, "Procurando nas nossas listas…"));
+      else if (!daqui.length && !vl.length && !st.achados) saida.append(el("div", { class: "vazio" }, "Não achei nas nossas listas."));
+      if (st.noYt) saida.append(el("div", { class: "vazio" }, "Procurando no YouTube…"));
+      else if (!st.buscando && !st.achados && !st.erro) saida.append(el("button", { style: "margin-top:12px", onclick: noYoutube }, "Procurar no YouTube"));
       if (st.erro) saida.append(el("div", { class: "msg" }, el("b", {}, st.erro), APP ? null : el("span", {}, "Também dá para abrir no YouTube, copiar o link do vídeo e colar aqui na busca."),
         APP ? null : el("a", { target: "_blank", rel: "noopener", href: "https://www.youtube.com/results?search_query=" + encodeURIComponent(st.q + " karaokê") }, "Procurar no YouTube")));
-      if (st.achados) saida.append(...(st.achados.length ? [el("h3", {}, "No YouTube"), lista(st.achados)] : [el("div", { class: "vazio" }, "Nenhum karaokê com esse nome. Tente só a música ou só o cantor.")]));
+      if (st.achados) saida.append(...(st.achados.length ? [el("h3", {}, "No YouTube"), el("div", { class: "doYoutube" }, lista(st.achados))] : [el("div", { class: "vazio" }, "Nada novo no YouTube com esse nome. Tente só a música ou só o cantor.")]));
       return;
     }
     if (st.aberta && st.grupo === G_LISTAS) return telaLista(st.aberta);

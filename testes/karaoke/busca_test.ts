@@ -1,5 +1,5 @@
 // Função karaoke-busca com o YouTube imitado. Uso: deno test --allow-env testes/karaoke/busca_test.ts
-import { buscar, comLetra, listar, refDaLista, semEntidades, termo } from "../../supabase/functions/karaoke-busca/index.ts";
+import { buscar, comLetra, indexar, listar, refDaLista, semEntidades, termo } from "../../supabase/functions/karaoke-busca/index.ts";
 const igual = (a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
 let pedidos: URL[] = [];
 const yt = (status: number, corpo: unknown) => ((u: URL) => { pedidos.push(u); return Promise.resolve(new Response(JSON.stringify(corpo), { status })); }) as unknown as typeof fetch;
@@ -45,4 +45,11 @@ Deno.test("lista de um canal: pagina, tira apagado, só áudio e o que não toca
 Deno.test("limite por IP", async () => {
   let r; for (let i = 0; i < 41; i++) r = await buscar("musica " + i, "9", "CH", yt(200, { items: [] }));
   igual(r!.corpo.codigo, "limite");
+});
+Deno.test("lê as listas para a busca: grava por página, pula a que não existe e para na cota", async () => {
+  const feito: unknown[] = [], fila = [{ id: 1, ref: "PLsumiuuuuuuuu", pagina: "" }, { id: 2, ref: "PLboaaaaaaaaaa", pagina: "" }, { id: 3, ref: "PLcotaaaaaaaaa", pagina: "" }, { id: 4, ref: "PLnuncaaaaaaaa", pagina: "" }];
+  const rpc = (n: string, p?: Record<string, unknown>) => { if (n === "kar_indice_proxima") return Promise.resolve(fila.shift() ?? null); feito.push([n.slice(11), p!.p_id, (p!.p_videos as unknown[])?.length ?? null]); return Promise.resolve(null); };
+  const api = ((u: URL) => { const q = u.toString(), r = u.pathname.split("/").pop(); if (q.includes("sumiu") || q.includes("cota")) return Promise.resolve(new Response(JSON.stringify({ error: { errors: [{ reason: q.includes("cota") ? "quotaExceeded" : "playlistNotFound" }] } }), { status: q.includes("cota") ? 403 : 404 }));
+    return Promise.resolve(new Response(JSON.stringify(r === "playlistItems" ? { items: [{ snippet: { title: "M", resourceId: { videoId: "aaaaaaaaaaa" }, videoOwnerChannelTitle: "D" } }] } : { items: [{ id: "aaaaaaaaaaa", snippet: { title: "L" }, status: { embeddable: true } }] }))); }) as unknown as typeof fetch;
+  igual(await indexar(rpc, "CH", api), 1); igual(feito, [["falha", 1, null], ["gravar", 2, 1], ["falha", 3, null]]); igual(fila.length, 1);
 });
