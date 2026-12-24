@@ -1376,6 +1376,28 @@ select pg_temp.ok(exists (select 1 from auditoria where acao = 'linum_venda_data
               and detalhes -> 'antes' ->> 'data' = (current_date - 17)::text and detalhes ->> 'motivo' = 'Boleta era de três dias antes'),
   'linum vendas: correção da data na auditoria, com antes/depois e motivo');
 select pg_temp.erro2($$update lin_vendas set data = current_date - 19 where id = (select v from lin_vd where k = 'v2')::bigint$$, 'Não pode ser alterada', 'linum vendas: fora da função a data continua imutável');
+-- 3.27: a Dona (e a equipe Nervia) troca a vendedora da venda, com motivo; comissão recalculada; auditoria
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+select pg_temp.erro2($$select lin_venda_vendedora((select v from lin_vd where k = 'v2')::bigint, '00000000-0000-0000-0000-00000000000b', 'vendedora tentando')$$, 'Somente a Dona', 'linum 3.27: vendedora não troca a vendedora da venda');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.erro2($$select lin_venda_vendedora((select v from lin_vd where k = 'v2')::bigint, '00000000-0000-0000-0000-00000000000b', 'x')$$, 'motivo', 'linum 3.27: trocar a vendedora exige motivo');
+select pg_temp.erro2($$select lin_venda_vendedora((select v from lin_vd where k = 'v2')::bigint, '00000000-0000-0000-0000-00000000000c', 'mesma pessoa')$$, 'já está no nome', 'linum 3.27: mesma vendedora recusada');
+select pg_temp.erro2($$select lin_venda_vendedora((select v from lin_vd where k = 'v2')::bigint, '00000000-0000-0000-0000-0000000000ff', 'pessoa de fora')$$, 'não está na equipe', 'linum 3.27: pessoa fora da equipe recusada');
+select lin_venda_vendedora((select v from lin_vd where k = 'v2')::bigint, '00000000-0000-0000-0000-00000000000b', 'lançada no nome errado');
+reset role;
+select pg_temp.ok((select vendedora_id = '00000000-0000-0000-0000-00000000000b' and vendedora_nome <> '' and valor_total = 489
+                     and comissao_pct = coalesce(_lin_comissao_pct('00000000-0000-0000-0000-00000000000b', loja_id, data), 0)
+                     and comissao_valor = round((valor_total - coalesce(credito_usado, 0)) * comissao_pct / 100, 2)
+                   from lin_vendas where id = (select v from lin_vd where k = 'v2')::bigint), 'linum 3.27: Dona troca a vendedora e a comissão é recalculada');
+select pg_temp.ok(exists (select 1 from auditoria where acao = 'linum_venda_vendedora_trocada' and detalhes ->> 'motivo' = 'lançada no nome errado'
+              and detalhes -> 'antes' ->> 'vendedora' <> detalhes -> 'depois' ->> 'vendedora'), 'linum 3.27: troca da vendedora na auditoria, com antes/depois');
+select pg_temp.erro2($$update lin_vendas set vendedora_id = '00000000-0000-0000-0000-00000000000c' where id = (select v from lin_vd where k = 'v2')::bigint$$, 'Não pode ser alterada', 'linum 3.27: fora da função a vendedora continua imutável');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select lin_venda_vendedora((select v from lin_vd where k = 'v2')::bigint, '00000000-0000-0000-0000-00000000000c', 'volta para a vendedora certa');
+reset role;
+select pg_temp.ok((select vendedora_id = '00000000-0000-0000-0000-00000000000c' from lin_vendas where id = (select v from lin_vd where k = 'v2')::bigint), 'linum 3.27: volta para a vendedora');
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select pg_temp.ok((select count(*) = 2 from lin_vendas) and (select count(*) = 2 from lin_venda_itens), 'linum vendas: vendedora vê só as vendas dela');
