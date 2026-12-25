@@ -220,7 +220,7 @@ async function comChave(abrir) {
 }
 
 /* ---------- TV ---------- */
-const CHAMADA_S = 25, NOTA_S = 18;   // tempo de ouvir o começo da música, ligar o microfone e de a plateia dar as estrelas
+const CHAMADA_S = 15, NOTA_S = 18;   // tempo de o cantor se preparar e de a plateia dar as estrelas
 let T, player, tentativas, tocando = null, relogio, abaTv = "Fila", painelTv, vigia, palmasVistas = new Set();
 function abrirTv(nova) {
   const g = nova ? null : guarda.ler("tv", null);
@@ -279,6 +279,7 @@ function publicar() {
 }
 function mudou() {
   guarda.gravar("tv", { sala: T.sala, fila: T.fila, hist: T.hist, atual: T.atual });
+  if (T.fase === "nota") mostrarSeguinte();
   publicar(); desenharTv();
 }
 const doDono = (m) => !!T.atual && T.atual.k === m.k && !!m.pid && m.pid === cantor();
@@ -318,11 +319,8 @@ function entrarNaFila(m) {
   if (T.fase === "espera") proximo(); else mudou();
 }
 function mostrar(q) {
-  // na chamada o vídeo já toca, em tamanho menor, para o cantor ouvir o começo (pedido do Marco, 23/12/2026); nada fica por cima dele
-  const previa = q === "aChama";
-  for (const id of ["video", "aEspera", "aChama", "aNota"]) $(id).hidden = id !== q && !(previa && id === "video");
-  $("video").parentElement.classList.toggle("previa", previa);
-  if (q !== "video" && !previa && player?.pauseVideo) player.pauseVideo();
+  for (const id of ["video", "aEspera", "aChama", "aNota"]) $(id).hidden = id !== q;
+  if (q !== "video" && player?.pauseVideo) player.pauseVideo();
 }
 function contar(seg, passo, fim) {
   clearInterval(relogio); T.resta = seg; passo(seg);
@@ -332,24 +330,25 @@ function proximo() {
   clearInterval(relogio); clearTimeout(vigia);
   tocando = null; T.atual = T.fila.shift() || null; T.pausado = false; T.palmas = 0; T.voz = null; T.votos.clear(); palmasVistas.clear(); fimPalmas();
   if (!T.atual) { T.fase = "espera"; mostrar("aEspera"); return mudou(); }
+  // espera curta, sem tocar nada antes (pedido do Marco, 25/12/2026: a prévia da música era chata)
   T.fase = "chamando"; mostrar("aChama");
   $("cNome").textContent = T.atual.nome; $("cMusica").textContent = T.atual.titulo;
   $("cMic").textContent = T.atual.pid === "tv" ? "Quer nota para a voz? Ligue o microfone no seu celular." : "Ligue o microfone no seu celular e segure perto da boca.";
-  contar(CHAMADA_S, (s) => { $("cJa").textContent = `Cantar agora (${s})`; }, cantar);
+  contar(CHAMADA_S, (s) => { $("cJa").textContent = `Iniciar agora (${s})`; }, cantar); mudou();
+}
+function cantar() {
+  if (T.fase !== "chamando") return;
+  clearInterval(relogio); T.fase = "cantando"; T.pausado = false; mostrar("video");
   const v = comLetra(T.atual) || T.atual;   // todas marcadas e pediram assim mesmo: toca
   tentativas = [v.id, ...(v.alt || [])]; mudou(); tocar();
 }
-const noVideo = () => T.fase === "chamando" || T.fase === "cantando";
-function cantar() {
-  if (T.fase !== "chamando") return;
-  clearInterval(relogio); T.fase = "cantando"; T.pausado = false; mostrar("video"); mudou();
-  if (player?.seekTo) { player.seekTo(0, true); player.playVideo(); }   // do começo, agora valendo
-}
+const noVideo = () => T.fase === "cantando";
 const MOTIVO = { 100: "foi apagado do YouTube", 101: "só toca dentro do YouTube", 150: "só toca dentro do YouTube" };
+let comecou = false;   // o vídeo atual já tocou? Aviso atrasado do vídeo anterior não encerra nem pausa este
 async function tocar(cod) {
   const k = T.atual?.k, id = tentativas.shift();
   if (!id) { avisar(`O vídeo de "${T.atual.titulo}" ${MOTIVO[cod] || `deu erro no YouTube (código ${cod})`}. Peça outra versão.`, true); return proximo(); }
-  tocando = id; publicar();
+  tocando = id; comecou = false; publicar();
   try { await apiPronta; } catch { return; }
   if (!noVideo() || T.atual?.k !== k) return;
   if (player?.loadVideoById) player.loadVideoById(id);
@@ -358,8 +357,8 @@ async function tocar(cod) {
       onReady: (e) => { if (noVideo()) e.target.playVideo(); },
       onError: (e) => { if (noVideo()) tocar(e.data); },
       onStateChange: (e) => {
-        if (e.data === 1) clearTimeout(vigia);
-        if (T.fase !== "cantando") return;
+        if (e.data === 1) { clearTimeout(vigia); comecou = true; }
+        if (T.fase !== "cantando" || !comecou) return;
         if (e.data === 0) return darNota();
         const p = e.data === 2; if ((p || e.data === 1) && p !== T.pausado) { T.pausado = p; mudou(); }
       } } });
@@ -392,6 +391,11 @@ function darNota() {
   $("nFrase").textContent = T.nota >= 95 ? "Já pode gravar o disco de Natal!" : T.nota >= 88 ? "O vizinho pediu bis!" : T.nota >= 80 ? "Mandou bem demais!" : "Valeu a coragem! A próxima é sua.";
   const alvo = T.nota; let n = 0; const sobe = setInterval(() => { n = Math.min(alvo, n + 3); $("nNum").textContent = n; if (n >= alvo) clearInterval(sobe); }, 45);
   T.pausado = false; mudou(); contar(NOTA_S, () => {}, proximo);
+}
+/** Quem canta depois, na tela da nota: a música seguinte começa sozinha, então é aqui que a pessoa se prepara. */
+function mostrarSeguinte() {
+  const s = T.fila[0]; $("nSeguinte").hidden = !s;
+  if (s) $("nSeguinte").textContent = `A seguir: ${s.nome} · ${s.titulo}. Prepare o microfone do celular!`;
 }
 function mostrarPlateia() {
   const p = plateia(), cheias = p ? Math.round(p.m) : 0;
