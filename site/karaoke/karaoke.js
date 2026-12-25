@@ -220,7 +220,7 @@ async function comChave(abrir) {
 }
 
 /* ---------- TV ---------- */
-const CHAMADA_S = 10, NOTA_S = 18;   // tempo de o cantor se preparar e de a plateia dar as estrelas
+const CHAMADA_S = 15, NOTA_S = 18;   // tempo de o cantor se preparar e de a plateia dar as estrelas
 let T, player, tentativas, tocando = null, relogio, abaTv = "Fila", painelTv, vigia, palmasVistas = new Set();
 function abrirTv(nova) {
   const g = nova ? null : guarda.ler("tv", null);
