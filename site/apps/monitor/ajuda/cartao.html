@@ -26,11 +26,17 @@
     <tr><td>Normal · Instável · Em backup · Fora do ar · Sem contato</td><td>Situação do local: tudo bem; perda ou lentidão; um link caiu e outro assumiu; todos caíram; o roteador parou de mandar.</td></tr>
     <tr><td>No ar · Instável · Caído · Sem dados</td><td>Situação de cada link. "Instável" = perda de 20% ou mais, ou latência acima do limite.</td></tr>
     <tr><td>ms · % perda</td><td>Latência (tempo de resposta) e pacotes perdidos na última medição.</td></tr>
+    <tr><td>↓ ↑ · portas · dispositivos</td><td>Resumo do estado do equipamento: internet recebida e enviada agora, portas com cabo e aparelhos conectados. Só nos roteadores com o script do estado.</td></tr>
     <tr><td>Atualizado · a cada 1 min</td><td>A tela se atualiza sozinha.</td></tr>
   </table>
 
   <h2>Detalhe do roteador</h2>
   <table>
+    <tr><td>Rede ativa</td><td>Todos os links no ar. Com problema, mostra a situação (Instável, Em backup, Fora do ar, Sem contato).</td></tr>
+    <tr><td>Tráfego de internet · Recebimento · Envio</td><td>Velocidade usada no último minuto (média), somando os links; com mais de um link, cada um aparece embaixo.</td></tr>
+    <tr><td>1 h · 6 h · 24 h</td><td>Período do gráfico. Passe o mouse ou toque para ver o valor de cada momento. Falha na linha = sem dados.</td></tr>
+    <tr><td>Portas Ethernet</td><td>Verde = com cabo conectado, com a velocidade (1 Gb, 100 Mb); cinza = sem cabo ou desligada na configuração.</td></tr>
+    <tr><td>Dispositivos conectados</td><td>Aparelhos com endereço entregue pelo roteador (DHCP). Aparelho com IP fixo não entra na conta.</td></tr>
     <tr><td>RouterOS · ligado há · CPU</td><td>Versão do sistema, tempo desde o último reinício e uso do processador.</td></tr>
     <tr><td>Último envio</td><td>Quando o roteador mandou a última medição.</td></tr>
     <tr><td>Latência agora · Perda agora · Situação desde</td><td>Última medição de cada link e desde quando ele está assim.</td></tr>
@@ -56,6 +62,7 @@
     <tr><td>quem vê</td><td>Logins do cliente que veem o local. O login também precisa do app liberado em Administração → Logins.</td></tr>
     <tr><td>+ Novo equipamento · editar</td><td>Nome, modelo, local e se está ativo.</td></tr>
     <tr><td>gerar script</td><td>Cria o token do roteador e o script para colar no Terminal. Gerar de novo troca o token. O passo 3 (opcional) instala o alerta de servidor DHCP desconhecido.</td></tr>
+    <tr><td>script do estado</td><td>Script complementar que manda tráfego, portas e dispositivos. Informe a interface de internet de cada link (ex.: ether1). Não muda o script do monitor nem troca o token.</td></tr>
     <tr><td>Links (nome=host de teste)</td><td>Um por linha, só os links que existem no local (começa com "principal"; acrescente "backup=1.1.1.1" se houver). Host de teste diferente para cada link.</td></tr>
     <tr><td>Nome do link</td><td>Abre o cadastro: nome, operadora, contratado, host de teste, meta do contrato, latência de alerta, ordem, monitorar.</td></tr>
     <tr><td>Monitorar: Não</td><td>Para link que não existe ou foi desligado (ex.: backup que o local não tem): some do painel, das quedas e do relatório, e o que o roteador mandar dele é ignorado. Para o roteador parar de testar, gere o script de novo sem o link.</td></tr>
@@ -70,7 +77,7 @@
     <tr><td>Aviso de alerta da rede</td><td>Por e-mail, na hora (até 2 min), para os mesmos destinatários. Repetido, no máximo um e-mail a cada 6 horas.</td></tr>
     <tr><td>Ajuda</td><td>WhatsApp (21) 96686-9374 · atendimento@nervia.com.br</td></tr>
   </table>
-  <div class="rodape">Nervia Tecnologia · Cartão de referência do app Monitor de Links · atualizado em 04/11/2026</div>
+  <div class="rodape">Nervia Tecnologia · Cartão de referência do app Monitor de Links · atualizado em 25/12/2026</div>
 </div>
 <script src="/marca-dagua.js" data-tipo="doc"></script>
 </body>

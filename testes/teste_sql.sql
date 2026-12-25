@@ -689,6 +689,52 @@ select pg_temp.erro2('update mon_eventos set aviso_em = now()', 'permission', 'e
 reset role;
 reset request.jwt.claim.sub;
 
+-- estado do equipamento (Monitor 1.5, 25/12/2026): portas, tráfego e nº de dispositivos
+set role anon;
+select pg_temp.erro2('select mon_estado(''' || repeat('x', 64) || ''', ''{"portas":[],"wan":[]}'')', 'token inválido', 'estado: token errado é recusado');
+select pg_temp.erro2('select mon_estado((select v from mids where k = ''tok''), ''{"wan":[]}'')', 'dados inválidos', 'estado: sem a lista de portas é recusado');
+select pg_temp.ok((mon_estado((select v from mids where k = 'tok'), '{"portas":[{"n":"WAN","d":"ether1","r":"true","x":"false","v":"1Gbps"},{"n":"ether2","d":"ether2","r":"false","x":"true","v":""}],"wan":[{"k":"principal","i":"WAN","rx":"1 000 000","tx":"500000"},{"k":"backup","i":"ether2","rx":"10","tx":"10"}],"dhcp":"1","disp":"12"}') ->> 'ok')::boolean,
+  'estado: roteador manda portas, contadores e dispositivos');
+select pg_temp.ok((mon_estado((select v from mids where k = 'tok'), '{"portas":[],"wan":[]}') ->> 'motivo') = 'cedo', 'estado: no máximo 1 envio a cada 20 s');
+select pg_temp.erro2('select * from mon_estado_atual', 'permission', 'estado: anon não lê');
+reset role;
+select pg_temp.ok((select dispositivos = 12 and jsonb_array_length(portas) = 2 and portas -> 0 = '{"n":"WAN","d":"ether1","r":true,"x":false,"v":"1Gbps"}'
+  and trafego -> 0 -> 'rx' = 'null' from mon_estado_atual) and (select count(*) = 0 from mon_trafego), 'estado: 1º envio só guarda os contadores');
+-- 60 s depois: 7,5 MB recebidos = 1 Mbps; 3,75 MB enviados = 0,5 Mbps (o backup soma 80 bps)
+update mon_estado_atual set em = now() - interval '60 seconds';
+set role anon;
+select mon_estado((select v from mids where k = 'tok'), '{"portas":[{"n":"WAN","d":"ether1","r":"true"}],"wan":[{"k":"principal","i":"WAN","rx":"8500000","tx":"4250000"},{"k":"backup","i":"ether2","rx":"610","tx":"10"}],"dhcp":"0","disp":"0"}');
+reset role;
+select pg_temp.ok((select abs((trafego -> 0 ->> 'rx')::numeric - 1000000) < 20000 and abs((trafego -> 0 ->> 'tx')::numeric - 500000) < 10000 and dispositivos is null from mon_estado_atual),
+  'estado: velocidade pela diferença dos contadores; sem DHCP no roteador, dispositivos vazio');
+-- roteador reiniciou: contador menor não vira tráfego negativo
+update mon_estado_atual set em = now() - interval '60 seconds';
+set role anon;
+select mon_estado((select v from mids where k = 'tok'), '{"portas":[],"wan":[{"k":"principal","i":"WAN","rx":"100","tx":"100"}]}');
+reset role;
+select pg_temp.ok((select trafego -> 0 -> 'rx' = 'null' from mon_estado_atual) and (select count(*) = 2 from mon_trafego), 'estado: contador zerado espera o próximo envio');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.ok((select count(*) = 1 from (select portas, trafego, dispositivos from mon_estado_atual) x), 'estado: cliente com acesso ao local vê');
+select pg_temp.ok((select count(*) = 1 and abs(sum(rx) - 1000080) < 20000 and abs(sum(tx) - 500000) < 10000 from mon_trafego_serie('31000000-0000-0000-0000-000000000001', 1)), 'estado: a série soma os links');
+select pg_temp.erro2('select contadores from mon_estado_atual', 'permission', 'estado: contadores não vão para a tela');
+select pg_temp.erro2('select * from mon_trafego', 'permission', 'estado: tráfego só pela série');
+select pg_temp.erro2('update mon_estado_atual set dispositivos = 1', 'permission', 'estado: cliente não altera');
+reset role;
+reset request.jwt.claim.sub;
+-- equipamento de outro local: o cliente não vê nem o estado nem a série
+insert into mon_estado_atual (equipamento_id) values ('31000000-0000-0000-0000-000000000002');
+insert into mon_trafego (equipamento_id, chave, rx_bps, tx_bps) values ('31000000-0000-0000-0000-000000000002', 'principal', 1, 1);
+insert into mon_trafego (equipamento_id, chave, em, rx_bps, tx_bps) values ('31000000-0000-0000-0000-000000000002', 'principal', now() - interval '16 days', 1, 1);
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.ok((select count(equipamento_id) = 1 from mon_estado_atual) and (select count(*) = 0 from mon_trafego_serie('31000000-0000-0000-0000-000000000002', 24)),
+  'estado: cliente não vê equipamento de outro local');
+reset role;
+reset request.jwt.claim.sub;
+select mon_limpar();
+select pg_temp.ok((select count(*) = 0 from mon_trafego where em < now() - interval '15 days') and (select count(*) = 3 from mon_trafego), 'estado: limpeza tira o tráfego com mais de 15 dias');
+
 -- cliente
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';

@@ -16,11 +16,11 @@
   --bg:#f3f6f8;--surface:#fff;--surface-2:#eaf1f4;--border:#dde6ec;--ink:#0f1b2d;--ink-soft:#4f5f73;--ink-faint:#8796a8;
   --accent:#107e99;--accent-soft:#e3f3f7;--primary:#0b2545;
   --ok:#1d7f46;--ok-bg:#e6f4ec;--crit:#b3261e;--crit-bg:#fbeaea;--warn:#a86400;--warn-bg:#fff3e0;--info:#2568a8;--info-bg:#e7f1fa;
-  color-scheme:light}
+  --rx:#1f5fd0;--tx:#2a8a34;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0c1620;--surface:#122130;--surface-2:#18293a;--border:#24394e;--ink:#eef4f8;--ink-soft:#b3c3d1;--ink-faint:#7f93a6;
   --accent:#3fc1dd;--accent-soft:rgba(63,193,221,.15);--primary:#cfe3f0;
-  --ok:#43c07e;--ok-bg:rgba(67,192,126,.14);--crit:#f07a72;--crit-bg:rgba(240,122,114,.14);--warn:#e3ad57;--warn-bg:rgba(227,173,87,.14);--info:#5eabe8;--info-bg:rgba(94,171,232,.14);color-scheme:dark}}
+  --ok:#43c07e;--ok-bg:rgba(67,192,126,.14);--crit:#f07a72;--crit-bg:rgba(240,122,114,.14);--warn:#e3ad57;--warn-bg:rgba(227,173,87,.14);--info:#5eabe8;--info-bg:rgba(94,171,232,.14);--rx:#6da3f5;--tx:#5cc268;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .oculto{display:none!important}
@@ -78,6 +78,28 @@ dialog h3{margin:0 0 12px}
 .chk{display:inline-flex;gap:5px;align-items:center;margin:3px 10px 3px 0;font-size:13px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--ink)}
 .chk input{width:auto}
 .centro{padding:60px 16px;text-align:center;color:var(--ink-soft)}
+/* estado do equipamento (estado.js) */
+.erx{color:var(--rx)}.etx{color:var(--tx)}
+.esres{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--border);font-size:12.5px;color:var(--ink-soft)}.esres .erx,.esres .etx{font-weight:700}
+.escab{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin:4px 0 14px}.escab h2{margin:0;font-size:24px;line-height:1.2;overflow-wrap:anywhere}.escab .mut{font-size:14px}
+.espil{display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:6px 13px;font-weight:600;font-size:13px;white-space:nowrap}.espil i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.estado{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px;align-items:start}
+.estado .card,.esvazio{border-radius:16px;box-shadow:0 1px 3px rgba(15,27,45,.06)}
+.esic{width:32px;height:32px;padding:6px;border-radius:9px;background:var(--info-bg);color:var(--rx)}
+.estado h2 .dir.mut{font-weight:400}
+.esper{font:inherit;font-size:12px;font-weight:600;border:0;border-radius:999px;padding:5px 10px;background:none;color:var(--ink-soft);cursor:pointer}.esper.on{background:var(--info-bg);color:var(--rx)}
+.esnum{display:grid;grid-template-columns:1fr 1fr;margin-bottom:10px}.esnum>div+div{border-left:1px solid var(--border);padding-left:16px}
+.esnum span{color:var(--ink-soft);font-size:13px}.esnum span b{color:var(--rx);font-size:19px}.esnum .etx span b{color:var(--tx)}
+.esnum strong{display:block;font-size:28px;line-height:1.2;white-space:nowrap}.esnum strong small{font-size:16px}
+.esgraf{touch-action:pan-y}.esgraf svg{width:100%;height:auto;display:block}.esgraf text{font-size:11px;fill:var(--ink-soft)}.esgraf .gr{stroke:var(--border);stroke-width:1}.esgraf .cur{stroke:var(--ink-soft);stroke-dasharray:3 3}
+.eswan{margin-top:8px}
+.portas{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px}
+.porta{display:flex;flex-direction:column;align-items:center;padding:9px 3px 6px;border-radius:10px;background:var(--surface-2);color:var(--ink-faint);min-width:0}
+.porta.on{background:var(--ok-bg);color:var(--tx)}.porta.des{opacity:.65}.porta svg{width:30px;height:30px}.porta b{color:var(--ink);margin-top:3px}
+.porta small{color:var(--ink-soft);font-size:10.5px;line-height:1.3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.porta small:empty{display:none}
+.esdisp{display:flex;align-items:center;gap:14px}.esdisp strong{display:block;font-size:28px;line-height:1.15;color:var(--rx)}.esap .esic{width:52px;height:52px;padding:8px;background:none}
+.velho .porta,.velho .esdisp{opacity:.6}
+@media(max-width:820px){.estado{grid-template-columns:minmax(0,1fr);gap:0}}
 @media print{.barra,.acoes,.topo,.noprint{display:none!important}body{background:#fff}}
 </style>
 </head>
@@ -101,6 +123,7 @@ dialog h3{margin:0 0 12px}
 </div>
 <dialog id="dlg"><form method="dialog" id="dlgf"></form></dialog>
 
+<script src="estado.js"></script>
 <script>
 const CFG = window.NERVIA_CONFIG || {};
 const EMBUTIDO = window.self !== window.top;
@@ -139,17 +162,19 @@ async function iniciar() {
 }
 async function carregar() {
   const desde30 = new Date(Date.now() - 31 * 864e5).toISOString();
-  const [l, e, k, q, v] = await Promise.all([
+  const [l, e, k, q, v, est] = await Promise.all([
     sb.from("mon_locais").select("*").order("nome"),
     sb.from("mon_equipamentos").select(EQUIP_COLS).order("nome"),
     sb.from("mon_links").select("*").order("ordem").order("chave"),
     sb.from("mon_quedas").select("*").or(`fim.is.null,fim.gte.${desde30}`).order("inicio", { ascending: false }).limit(500),
     sb.from("mon_eventos").select("id, equipamento_id, tipo, detalhe, em, repetido, aviso_em").gte("em", desde30).order("em", { ascending: false }).limit(500),
+    sb.from("mon_estado_atual").select("equipamento_id, em, portas, trafego, dispositivos"),
   ]);
   LOCAIS = checar(l); EQUIPS = checar(e); LINKS = checar(k); EVENTOS = checar(v);
+  ESTADOS = est.error ? [] : est.data || [];   // complementar: um erro aqui não pode esconder a situação dos links
   // link com "Monitorar: Não" (ex.: backup que não existe) some também do histórico de quedas
   QUEDAS = checar(q).filter(x => x.tipo !== "link" || LINKS.some(lk => lk.id === x.link_id && lk.ativo));
-  if (SEL) await carregarAmostras(SEL);
+  if (SEL) await Promise.all([carregarAmostras(SEL), carregarSerie(SEL)]);
   $("atualizado").textContent = "Atualizado " + new Date().toLocaleTimeString("pt-BR", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }) + " · a cada 1 min";
 }
 async function carregarAmostras(equipId) {
@@ -241,6 +266,7 @@ function cartaoEquip(e) {
   return `<div class="eq ${s[1]}" data-equip="${e.id}"><h3>${esc(e.nome)}${tag(s[0], s[2])}</h3>
     <div class="mut">${[AGRUPAR === "local" ? "" : esc(lo.nome), esc(e.modelo), e.ultimo_contato ? "último envio " + (Date.now() - new Date(e.ultimo_contato) < 150000 ? "agora" : "há " + desde(e.ultimo_contato)) : ""].filter(Boolean).join(" · ")}</div>
     ${linksDe(e.id).map(linhaLink).join("") || '<div class="mut" style="margin-top:6px">Nenhum link monitorado.</div>'}
+    ${estadoResumo(e)}
     ${[...new Set(recentes(e.id, 24).map(x => x.tipo))].map(t => { const u = recentes(e.id, 24).find(x => x.tipo === t);
       return `<div class="alerta">⚠ ${esc(alertaNome(t))} <span class="mut">· há ${desde(u.em)}</span></div>`; }).join("")}</div>`;
 }
@@ -257,9 +283,10 @@ function grafico(l) {
 }
 function vEquip(e) {
   if (!e) { SEL = null; return vPainel(); }
-  const s = situacao(e), lo = local(e.local_id), qs = QUEDAS.filter(q => q.equipamento_id === e.id);
+  const qs = QUEDAS.filter(q => q.equipamento_id === e.id);
   return `<p class="noprint"><button class="bt" data-acao="voltar">← Voltar</button></p>
-  <div class="card"><h2>${esc(e.nome)} ${tag(s[0], s[2])}</h2><div class="mut">${esc(lo.nome)} · ${esc(e.modelo)}${e.ros_versao ? " · RouterOS " + esc(e.ros_versao) : ""}${e.uptime ? " · ligado há " + esc(e.uptime) : ""}${e.cpu != null ? " · CPU " + e.cpu + "%" : ""}<br>
+  ${vEstado(e)}
+  <div class="card"><div class="mut">${[e.ros_versao ? "RouterOS " + esc(e.ros_versao) : "", e.uptime ? "ligado há " + esc(e.uptime) : "", e.cpu != null ? "CPU " + e.cpu + "%" : ""].filter(Boolean).join(" · ")}<br>
     Último envio: ${dataHora(e.ultimo_contato)}${e.sem_contato_desde ? ` · <b>sem contato desde ${dataHora(e.sem_contato_desde)}</b> (sem energia, sem nenhum link ou o script parou)` : ""}</div></div>
   ${linksDe(e.id).map(l => `<div class="card"><h2>${esc(l.nome || l.chave)} <span class="mut">${esc([l.operadora, l.contratado].filter(Boolean).join(" · "))}</span> ${tag(...(ST[l.status] || ST.sem_dados))}</h2>
     <div class="kpis"><div class="kpi"><small>Latência agora</small><b>${l.ultimo_rtt != null ? Number(l.ultimo_rtt).toLocaleString("pt-BR") + " ms" : "—"}</b></div>
@@ -336,7 +363,7 @@ function vAdmin() {
     <div class="tw"><table><tr><th>Equipamento</th><th>Local</th><th>Token</th><th>Último envio</th><th>Links</th><th></th></tr>${EQUIPS.map(e => `<tr><td><b>${esc(e.nome)}</b><div class="mut">${esc(e.modelo)} ${e.ros_versao ? "· " + esc(e.ros_versao) : ""}</div>${e.ativo ? "" : tag("desativado", "t-mut")}</td>
       <td>${esc(local(e.local_id).nome)}</td><td>${e.token_em ? `…${esc(e.token_fim)}<div class="mut">${dataBR(e.token_em)}</div>` : tag("sem token", "t-warn")}</td>
       <td>${dataHora(e.ultimo_contato)}</td><td>${LINKS.filter(l => l.equipamento_id === e.id).map(l => `<div><button class="lnk" data-acao="editLink" data-id="${l.id}">${esc(l.nome || l.chave)}</button> <span class="mut">${esc(l.chave)} → ${esc(l.alvo)}</span>${l.ativo ? "" : " " + tag("não monitorado", "t-mut")}</div>`).join("") || '<span class="mut">chegam no 1º envio</span>'}</td>
-      <td><button class="lnk" data-acao="editEquip" data-id="${e.id}">editar</button><br><button class="lnk" data-acao="script" data-id="${e.id}">${e.token_em ? "gerar novo script" : "gerar script"}</button></td></tr>`).join("") || '<tr><td colspan="6" class="mut">Nenhum equipamento.</td></tr>'}</table></div>
+      <td><button class="lnk" data-acao="editEquip" data-id="${e.id}">editar</button><br><button class="lnk" data-acao="script" data-id="${e.id}">${e.token_em ? "gerar novo script" : "gerar script"}</button><br><button class="lnk" data-acao="scriptEstado" data-id="${e.id}">script do estado</button></td></tr>`).join("") || '<tr><td colspan="6" class="mut">Nenhum equipamento.</td></tr>'}</table></div>
     <p class="mut">O script mede cada link a cada minuto e manda para cá. Gerar um script novo troca o token: o script antigo para de valer.</p></div>
   <div class="card" id="avisosCard"><h2>Avisos por e-mail<span class="dir"><button class="bt pri" data-acao="novoDestino">+ Quem recebe</button></span></h2><p class="mut">Carregando…</p></div>`;
 }
@@ -516,7 +543,7 @@ document.addEventListener("click", async ev => {
   const gr = ev.target.closest("[data-grupo]");
   if (gr) { const k = AGRUPAR + ":" + gr.dataset.grupo; FECHADOS.has(k) ? FECHADOS.delete(k) : FECHADOS.add(k); salvarAgrupar(); render(); return; }
   const card = ev.target.closest("[data-equip]");
-  if (card) { SEL = card.dataset.equip; limparMsg(); await carregarAmostras(SEL); render(); window.scrollTo(0, 0); return; }
+  if (card) { SEL = card.dataset.equip; limparMsg(); await Promise.all([carregarAmostras(SEL), carregarSerie(SEL)]); render(); window.scrollTo(0, 0); return; }
   const b = ev.target.closest("[data-acao]"); if (!b) return;
   const a = b.dataset.acao, id = b.dataset.id;
   if (a === "voltar") { SEL = null; render(); }
@@ -530,6 +557,8 @@ document.addEventListener("click", async ev => {
   else if (a === "editEquip") dEquip(EQUIPS.find(e => e.id === id));
   else if (a === "editLink") dLink(LINKS.find(l => l.id === id));
   else if (a === "script") dScript(EQUIPS.find(e => e.id === id));
+  else if (a === "scriptEstado") { limparMsg(); dScriptEstado(EQUIPS.find(e => e.id === id)); }
+  else if (a === "serie") { SERIE_H = Number(id); try { await carregarSerie(SEL); render(); } catch (e) { msg("err", "Não foi possível carregar o tráfego: " + e.message); } }
   else if (a === "copiar") { ev.preventDefault(); try { await navigator.clipboard.writeText($("scriptTxt").textContent); b.textContent = "Copiado ✓"; } catch { b.textContent = "Selecione e copie (Ctrl+C)"; } }
   else if (a === "obsQueda") { const q = QUEDAS.find(x => String(x.id) === id); abrir(`<h3>Anotação da queda</h3><input name="o" value="${esc(q.obs)}" placeholder="ex.: protocolo 123456 na operadora; causa: rompimento de fibra">`,
     f => gravar(sb.from("mon_quedas").update({ obs: f.get("o").trim() }).eq("id", q.id), "Anotação salva.")); }
