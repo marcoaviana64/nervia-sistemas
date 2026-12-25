@@ -38,6 +38,12 @@
   <h2 id="detalhe">2. Detalhe de um roteador</h2>
   <ol>
     <li>Clique no cartão do roteador.</li>
+    <li>No alto, o <b>estado do equipamento</b> (nos roteadores em que a Nervia instalou o script do estado):
+      <ul>
+        <li><b>Tráfego de internet</b>: quanto o local está recebendo e enviando (média do último minuto) e o gráfico de 1, 6 ou 24 horas. É o uso da internet, não a velocidade contratada.</li>
+        <li><b>Portas Ethernet</b>: verde = cabo conectado, com a velocidade; cinza = sem cabo ou desligada. Uma porta que deveria ser 1 Gb e mostra 100 Mb costuma ser cabo ou conector com defeito.</li>
+        <li><b>Dispositivos conectados</b>: quantos aparelhos têm endereço entregue pelo roteador. Aparelhos com IP fixo não entram, e um aparelho desligado continua contando até o endereço vencer. Só a quantidade é enviada, sem nome nem endereço dos aparelhos.</li>
+      </ul></li>
     <li>Veja a versão do sistema, há quanto tempo está ligado, o uso de CPU e o último envio.</li>
     <li>Para cada link: latência e perda agora, desde quando está naquela situação e o gráfico das últimas 24 horas (faixas vermelhas = fora do ar).</li>
     <li>Embaixo, as quedas dos últimos 30 dias com a duração e a anotação da Nervia, e os <b>alertas da rede</b> do roteador.</li>
@@ -82,6 +88,7 @@
         <li><b>Passo 3 (opcional):</b> alerta de servidor DHCP desconhecido. Precisa de um alerta em IP › DHCP Server › Alerts na interface da rede, com o MAC do próprio roteador em Valid Servers. Cole as linhas do passo 3 (criam o script <code>nervia-alerta-dhcp</code>) e, por último, a linha comentada que liga o alerta ao script. Se o roteador já tiver um script próprio de alerta de DHCP, adapte em vez de trocar.</li>
       </ul></li>
     <li>Em até 1 minuto, os links aparecem sozinhos. Se apareceu um link que o local não tem, abra-o e marque <b>Monitorar: Não</b>: ele some do painel, das quedas e do relatório (a queda em aberto dele é encerrada) e o que o roteador mandar dele passa a ser ignorado; depois, quando puder, gere o script de novo sem ele. Clique no nome de cada link e preencha nome, operadora, contratado e a <b>meta do contrato</b> (SLA, ex.: 99,5%).</li>
+    <li><b>Estado do equipamento</b> (tráfego, portas e dispositivos): com o monitor já funcionando, clique em <b>script do estado</b>, informe a <b>interface de internet</b> de cada link, igual está em Interfaces no roteador (ex.: <code>ether1</code>; em PPPoE ou VPN, a interface dele), e cole o script no Terminal. Ele cria o <code>nervia-estado</code>, que roda a cada minuto, lê o token do <code>nervia-monitor</code> e não altera a configuração da rede. Portas e dispositivos aparecem em 1 minuto; o tráfego, a partir do 2º envio. Instale primeiro em um roteador e confira a CPU e o Log antes de levar aos outros.</li>
     <li>Em <b>quem vê</b>, marque os logins do cliente. O login também precisa ter o app liberado em Administração › Logins.</li>
     <li>Em <b>Avisos por e-mail</b>, clique em <b>+ Quem recebe</b> e informe o e-mail e o local (ou <b>Todos os locais</b>, para a equipe Nervia). Quem está na lista recebe um e-mail quando um link fica caído ou o roteador fica sem contato por <b>5 minutos ou mais</b>, e outro quando volta; quedas mais curtas aparecem só no painel. Também recebe na hora os <b>alertas da rede</b> do roteador (ex.: servidor DHCP desconhecido; o mesmo alerta repetido gera no máximo um e-mail a cada 6 horas). Vários avisos da mesma rodada chegam juntos num e-mail só. O e-mail sai de nao-responda@nervia.com.br; peça para o cliente marcar o endereço como confiável, para não cair no lixo eletrônico.</li>
     <li>Ao registrar uma reclamação na operadora, use <b>anotar</b> na queda para guardar o protocolo.</li>
@@ -95,6 +102,11 @@
     <tr><td>Nenhum local liberado para o seu login</td><td>Peça à Nervia para liberar o local.</td></tr>
     <tr><td>Aguardando o 1º envio <span class="eq">EQUIPE NERVIA</span></td><td>Confira no roteador: System › Scheduler tem "nervia-monitor"? Rode <code>/system script run nervia-monitor</code> e veja o Log.</td></tr>
     <tr><td>Log do roteador: "nervia-monitor: envio falhou" <span class="eq">EQUIPE NERVIA</span></td><td>Sem internet ou HTTPS bloqueado: refaça o passo 0. Se o passo 0 funciona, gere o script de novo (o token pode ter sido trocado).</td></tr>
+    <tr><td>Sem dados novos do equipamento desde…</td><td>O roteador parou de mandar o estado há mais de 5 minutos. Se os links continuam atualizando, a Nervia confere o script <code>nervia-estado</code>.</td></tr>
+    <tr><td>Log do roteador: "nervia-estado: interface nao encontrada" <span class="eq">EQUIPE NERVIA</span></td><td>O nome da interface mudou ou foi digitado diferente: confira em Interfaces e gere o script do estado de novo.</td></tr>
+    <tr><td>Log do roteador: "nervia-estado: token nao encontrado no script nervia-monitor" <span class="eq">EQUIPE NERVIA</span></td><td>O <code>nervia-monitor</code> desse roteador não existe com esse nome ou guarda o token de outro jeito: confira se ele tem a linha <code>:local token "…"</code>.</td></tr>
+    <tr><td>Log do roteador: "nervia-estado: envio falhou" <span class="eq">EQUIPE NERVIA</span></td><td>Igual ao "nervia-monitor: envio falhou".</td></tr>
+    <tr><td>A mesma interface está em dois links <span class="eq">EQUIPE NERVIA</span></td><td>O tráfego contaria em dobro: preencha a interface em um link só.</td></tr>
     <tr><td>Link sempre "No ar" mesmo desligado <span class="eq">EQUIPE NERVIA</span></td><td>Falta a rota de bloqueio (blackhole) do host de teste daquele link: o teste está saindo pelo outro link.</td></tr>
     <tr><td>Cada link precisa de um host de teste diferente <span class="eq">EQUIPE NERVIA</span></td><td>Use hosts distintos (8.8.8.8, 1.1.1.1, 9.9.9.9…).</td></tr>
     <tr><td>Avisos por e-mail: "falhou" <span class="eq">EQUIPE NERVIA</span></td><td>O motivo aparece embaixo (ex.: chave do app no Microsoft vencida). O sistema tenta de novo nas próximas rodadas, até 3 vezes; teste o envio em Área do Cliente › Administração › E-mails.</td></tr>
@@ -103,7 +115,7 @@
     <tr><td>Esse e-mail já recebe os avisos desse local <span class="eq">EQUIPE NERVIA</span></td><td>Ele já está na lista; não precisa incluir de novo.</td></tr>
     <tr><td>Linha inválida <span class="eq">EQUIPE NERVIA</span></td><td>Formato <code>nome=IP</code>, nome com letras minúsculas, números, - ou _.</td></tr>
   </table>
-  <div class="rodape">Dúvidas: WhatsApp (21) 96686-9374 · atendimento@nervia.com.br<br>Nervia Tecnologia · Manual do app Monitor de Links · atualizado em 04/11/2026</div>
+  <div class="rodape">Dúvidas: WhatsApp (21) 96686-9374 · atendimento@nervia.com.br<br>Nervia Tecnologia · Manual do app Monitor de Links · atualizado em 25/12/2026</div>
 </div>
 <script src="/marca-dagua.js" data-tipo="doc"></script>
 </body>

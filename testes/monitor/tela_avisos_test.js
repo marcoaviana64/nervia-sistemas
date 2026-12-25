@@ -10,7 +10,7 @@ let FALSO = fs.readFileSync(path.join(RAIZ, 'testes', 'supabase_falso.js'), 'utf
 const MON = `const db = {
     mon_locais: [{ id: "L1", nome: "Taquara Recepção", cliente: "Iguardei", obs: "", ativo: true }, { id: "L2", nome: "Vogue Datacenter", cliente: "Iguardei", obs: "", ativo: true }],
     mon_equipamentos: [{ id: "E1", local_id: "L1", nome: "RB750", modelo: "hEX", intervalo_seg: 60, ativo: true, ultimo_contato: new Date().toISOString() }],
-    mon_links: [], mon_quedas: [], mon_acessos: [], mon_amostras: [],
+    mon_estado_atual: [], mon_links: [], mon_quedas: [], mon_acessos: [], mon_amostras: [],
     mon_eventos: [{ id: 5, equipamento_id: "E1", tipo: "dhcp_clandestino", detalhe: "C8:3A:35:31:D3:50", em: new Date(Date.now() - 2 * 36e5).toISOString(), repetido: false, aviso_em: new Date().toISOString() },
       { id: 6, equipamento_id: "E1", tipo: "dhcp_clandestino", detalhe: "C8:3A:35:31:D3:50", em: new Date(Date.now() - 36e5).toISOString(), repetido: true, aviso_em: null }],
     mon_avisos_destinos: [{ id: 1, email: "noc@nervia.com.br", local_id: null }],`;
