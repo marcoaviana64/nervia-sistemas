@@ -220,7 +220,7 @@ async function comChave(abrir) {
 }
 
 /* ---------- TV ---------- */
-const NOTA_S = 18;   // tempo de a plateia dar as estrelas e de o próximo se preparar
+const CHAMADA_S = 10, NOTA_S = 18;   // tempo de o cantor se preparar e de a plateia dar as estrelas
 let T, player, tentativas, tocando = null, relogio, abaTv = "Fila", painelTv, vigia, palmasVistas = new Set();
 function abrirTv(nova) {
   const g = nova ? null : guarda.ler("tv", null);
@@ -300,7 +300,7 @@ function ouvirTv(m) {
   else if (m.t === "pausa") { if (doDono(m)) pausar(); }
   else if (m.t === "pular") { if (doDono(m)) pular(); }
   else if (m.t === "semletra") { if (doDono(m) && tocando === m.id) semLetra(); }
-  else if (m.t === "voz" && T.atual?.k === m.k && T.fase === "cantando") {
+  else if (m.t === "voz" && T.atual?.k === m.k && (T.fase === "chamando" || T.fase === "cantando")) {
     const pid = txt(m.pid, 32); if (!pid || (T.atual.pid !== "tv" && T.atual.pid !== pid) || (T.voz && T.voz.pid !== pid)) return;
     const novo = !T.voz; T.voz = { pid, nota: Math.max(60, Math.min(100, Math.round(Number(m.nota)) || 60)), seg: Math.max(0, Number(m.seg) || 0) };
     if (novo) { T.votos.delete(pid); publicar(); barraTv(); }
@@ -319,7 +319,7 @@ function entrarNaFila(m) {
   if (T.fase === "espera") proximo(); else mudou();
 }
 function mostrar(q) {
-  for (const id of ["video", "aEspera", "aNota"]) $(id).hidden = id !== q;
+  for (const id of ["video", "aEspera", "aChama", "aNota"]) $(id).hidden = id !== q;
   if (q !== "video" && player?.pauseVideo) player.pauseVideo();
 }
 function contar(seg, passo, fim) {
@@ -330,7 +330,15 @@ function proximo() {
   clearInterval(relogio); clearTimeout(vigia);
   tocando = null; T.atual = T.fila.shift() || null; T.pausado = false; T.palmas = 0; T.voz = null; T.votos.clear(); palmasVistas.clear(); fimPalmas();
   if (!T.atual) { T.fase = "espera"; mostrar("aEspera"); return mudou(); }
-  T.fase = "cantando"; mostrar("video");   // direto na música, sem introdução (pedido do Marco, 25/12/2026)
+  // espera curta, sem tocar nada antes (pedido do Marco, 25/12/2026: a prévia da música era chata)
+  T.fase = "chamando"; mostrar("aChama");
+  $("cNome").textContent = T.atual.nome; $("cMusica").textContent = T.atual.titulo;
+  $("cMic").textContent = T.atual.pid === "tv" ? "Quer nota para a voz? Ligue o microfone no seu celular." : "Ligue o microfone no seu celular e segure perto da boca.";
+  contar(CHAMADA_S, (s) => { $("cJa").textContent = `Iniciar agora (${s})`; }, cantar); mudou();
+}
+function cantar() {
+  if (T.fase !== "chamando") return;
+  clearInterval(relogio); T.fase = "cantando"; T.pausado = false; mostrar("video");
   const v = comLetra(T.atual) || T.atual;   // todas marcadas e pediram assim mesmo: toca
   tentativas = [v.id, ...(v.alt || [])]; mudou(); tocar();
 }
@@ -433,7 +441,7 @@ function desenharTv() {
     i ? el("button", { "aria-label": `Subir ${f.nome}`, onclick: () => { T.fila.splice(i - 1, 0, T.fila.splice(i, 1)[0]); mudou(); } }, "↑") : null,
     el("button", { "aria-label": `Tirar ${f.nome} da fila`, onclick: () => { T.fila.splice(i, 1); mudou(); } }, "✕")))) : el("div", { class: "vazio" }, "A fila está vazia. Peça pelo celular ou em Escolher."));
 }
-$("bPausa").onclick = pausar; $("bPula").onclick = pular; $("bLetra").onclick = semLetra;
+$("cJa").onclick = cantar; $("bPausa").onclick = pausar; $("bPula").onclick = pular; $("bLetra").onclick = semLetra;
 $("bCheia").onclick = () => { const d = document, r = d.documentElement; if (d.fullscreenElement) d.exitFullscreen(); else (r.requestFullscreen || r.webkitRequestFullscreen)?.call(r); };
 
 /* ---------- celular ---------- */
@@ -455,7 +463,6 @@ function ouvirCel(m) {
   if (m.t !== "estado") return;
   if (m.atual?.k !== E?.atual?.k || m.fase !== "cantando") soltarPalmas();
   E = m; ultimoEstado = Date.now(); situacao("Ligado na TV"); clearTimeout(semTv); semTv = setTimeout(() => { situacao("A TV não está respondendo"); desligarMic(); }, 60000);
-  // "chamando" só vem de TV com a página antiga aberta
   if (mic && !(m.atual?.k === mic.k && (m.fase === "chamando" || m.fase === "cantando") && (!m.vozPid || m.vozPid === pid))) desligarMic();
   if (m.fase === "nota" && voto?.k === m.atual?.k && !voto.de) { voto.de = true; mandar({ t: "estrelas", k: voto.k, pid, n: voto.n }); }   // reforço: o voto dado durante a música pode ter se perdido
   for (const [k, p] of esperando) if (E.atual?.k === k || E.fila.some((f) => f.k === k)) { clearTimeout(p); esperando.delete(k); const i = E.fila.findIndex((f) => f.k === k); avisar(i < 0 ? "É a sua vez, corre para a TV!" : `Na fila! Você é o ${i + 1}º.`); }
@@ -583,7 +590,8 @@ function controleRemoto() {
     // só leitura: o teclado do sistema da TV não pode abrir (ver abrirTeclado)
     for (const c of document.querySelectorAll("#tv input:not([readonly]), #trava input:not([readonly])")) c.readOnly = true;
     const vs = alvos(); if (vs.includes(document.activeElement)) return;
-    const r = ultimo?.r;
+    const r = ultimo?.r, ja = vs.find((e) => e.id === "cJa");
+    if (ja) return focar(ja);   // é a vez de alguém: OK começa a música
     const dist = (e) => { const q = e.getBoundingClientRect(); return r ? vao(r.left, r.right, q.left, q.right) + vao(r.top, r.bottom, q.top, q.bottom) + Math.abs(q.left - r.left) / 10 + Math.abs(q.top - r.top) / 10 + (chave(e) === ultimo.c ? 0 : 600) : 0; };
     if (vs.length) focar(r ? vs.sort((x, y) => dist(x) - dist(y))[0] : vs[0]);
   }
