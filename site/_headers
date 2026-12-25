@@ -72,8 +72,9 @@
   X-Robots-Tag: noindex, nofollow
   Cache-Control: no-cache
 
-# Karaokê (site/karaoke/, uso pessoal, sem link no site): fora dos buscadores. O player do YouTube exige o Referer (erro 153).
-/karaoke/*
+# Karaokê (site/karaoke/): nos buscadores desde 23/12/2026 (pedido do Marco); só o painel de chaves fica fora.
+# O player do YouTube exige o Referer (erro 153): não pôr no-referrer aqui.
+/karaoke/chaves*
   X-Robots-Tag: noindex, nofollow
 
 # Linum no celular (Sistema Linum 3.3): manifesto para instalar como app na tela inicial

@@ -82,7 +82,7 @@ ul{list-style:none;margin:0;padding:0}li{background:#fff;border-radius:14px;padd
       const li = el("li"), a = el("a", "fr", "Abrir no YouTube"), b = el("button", "", "Tirar"), bts = el("div", "bts");
       a.href = "https://www.youtube.com/" + (l.ref[0] === "@" ? l.ref : l.ref.startsWith("UC") ? "channel/" + l.ref : "playlist?list=" + l.ref); a.target = "_blank"; a.rel = "noopener";
       b.onclick = async () => { if (!confirm(`Tirar "${l.nome}" das listas?`)) return; const { error } = await sb.rpc("kar_lista_excluir", { p_id: l.id }); dizer(error ? error.message : "Lista retirada."); if (!error) lerListas(); };
-      bts.append(b); li.append(el("b", "", l.nome), a, bts); return li;
+      bts.append(b); li.append(el("b", "", l.nome), el("span", l.falha ? "sit ruim" : "fr", l.falha ? "O YouTube não abriu: " + l.falha : l.lida ? `${l.videos.toLocaleString("pt-BR")} vídeos na busca` : l.videos ? `Lendo no YouTube: ${l.videos.toLocaleString("pt-BR")} vídeos até agora` : "Entra na busca em alguns minutos"), a, bts); return li;
     }));
   }
   $("fLista").onsubmit = async (e) => {
