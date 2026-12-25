@@ -308,7 +308,7 @@ function ouvirTv(m) {
     const pid = txt(m.pid, 32), n = Number(m.n); if (!pid || pid === cantor() || ![1, 2, 3, 4, 5].includes(n) || T.votos.get(pid) === n || (T.votos.size >= 200 && !T.votos.has(pid))) return;
     T.votos.set(pid, n); if (T.fase === "nota") { T.hist.at(-1).plateia = plateia(); mostrarPlateia(); mudou(); }
   }
-  else if (m.t === "palmas" && T.fase === "cantando" && !palmasVistas.has(m.k)) { palmasVistas.add(m.k); const n = Math.min(15, Math.max(0, Math.round(Number(m.n)) || 0)); if (n) { T.palmas += n; barraTv(); mostrarPalmas(txt(m.nome, 30)); } }
+  else if (m.t === "palmas" && T.fase === "cantando" && (!m.musica || m.musica === T.atual.k) && !palmasVistas.has(m.k)) { palmasVistas.add(m.k); const n = Math.min(15, Math.max(0, Math.round(Number(m.n)) || 0)); if (n) { T.palmas += n; barraTv(); mostrarPalmas(txt(m.nome, 30)); } }
 }
 function entrarNaFila(m) {
   if (!idOk(m.id) || !/^[0-9a-f]{16}$/.test(m.k || "")) return;
@@ -457,6 +457,7 @@ $("trocaNome").onclick = () => pedirNome(true);
 function situacao(t) { $("celLig").textContent = t; }
 function ouvirCel(m) {
   if (m.t !== "estado") return;
+  if (m.atual?.k !== E?.atual?.k || m.fase !== "cantando") soltarPalmas();
   E = m; ultimoEstado = Date.now(); situacao("Ligado na TV"); clearTimeout(semTv); semTv = setTimeout(() => { situacao("A TV não está respondendo"); desligarMic(); }, 60000);
   if (mic && !(m.atual?.k === mic.k && (m.fase === "chamando" || m.fase === "cantando") && (!m.vozPid || m.vozPid === pid))) desligarMic();
   if (m.fase === "nota" && voto?.k === m.atual?.k && !voto.de) { voto.de = true; mandar({ t: "estrelas", k: voto.k, pid, n: voto.n }); }   // reforço: o voto dado durante a música pode ter se perdido
@@ -470,8 +471,15 @@ function pedirCel(v) {
   esperando.set(k, setTimeout(() => { mandar(m); esperando.set(k, setTimeout(() => { esperando.delete(k); avisar("A TV não respondeu. Veja se a tela do karaokê está aberta.", true); }, 4000)); }, 3000));
 }
 function baterPalma() {
-  palmas++; if (mandaPalmas) return;
-  mandaPalmas = setTimeout(() => { mandar({ t: "palmas", k: uid(), n: palmas, nome }); palmas = 0; mandaPalmas = null; }, 1000);
+  const b = $("palma"), musica = E.atual.k;
+  palmas++; b.classList.add("on"); b.textContent = palmas === 1 ? "👏 1 palma" : `👏 ${palmas} palmas`;
+  if (mandaPalmas) return;
+  mandaPalmas = setTimeout(() => { mandar({ t: "palmas", k: uid(), musica, n: palmas, nome }); soltarPalmas(); }, 1000);
+}
+/** O botão volta ao normal depois de enviar e quando a música muda (palma não enviada não passa para a próxima). */
+function soltarPalmas() {
+  clearTimeout(mandaPalmas); mandaPalmas = null; palmas = 0;
+  const b = $("palma"); if (b) { b.classList.remove("on"); b.textContent = "👏 Bater palmas"; }
 }
 /* microfone de quem canta: a voz é medida aqui no celular (voz.js) e só os pontos vão para a TV */
 let mic = null, ligandoMic = false, voto = null, telaPresa;
