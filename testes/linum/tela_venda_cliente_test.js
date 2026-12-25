@@ -54,6 +54,11 @@ const FALSO = `(() => {
       if (!(S.D.papel !== 'vendedora' || v.vendedora_id === eu)) return erro('Somente o Dono, o Estoque ou quem fez a venda coloca a cliente');
       if (v.cliente_id && String(p_motivo || '').trim().length < 5) return erro('A venda já tem cliente: escreva o motivo da troca');
       v.cliente_id = p_cliente; return ok(null); },
+    lin_venda_vendedora: ({ p_venda, p_vendedora, p_motivo }) => { const v = S.vendas.find(x => x.id === p_venda);
+      if (S.D.papel !== 'dono') return erro('Somente a Dona (ou a equipe Nervia) troca a vendedora da venda');
+      if (String(p_motivo || '').trim().length < 5) return erro('Escreva o motivo da troca (pelo menos 5 letras)');
+      v.vendedora_id = p_vendedora; v.vendedora_nome = p_vendedora === 'u-outra' ? 'Bia Outra' : 'Vera Vendedora'; v.comissao_pct = 1; v.comissao_valor = 4.89;
+      return ok({ vendedora: v.vendedora_nome, comissao_pct: 1, comissao_valor: 4.89 }); },
   };
   window.supabase = { createClient: () => ({
     auth: { getSession: async () => ({ data: { session: { user: { id: eu } } } }) },
@@ -126,6 +131,7 @@ const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filte
     await pg.fill('#vcmot', 'era a irmã dela'); await pg.click('#vcsalvar'); await pg.waitForTimeout(500);
     const r2 = await ultimaRpc(pg, 'lin_venda_cliente');
     ok(r2 && r2.p_venda === 7 && r2.p_cliente === 'c2' && r2.p_motivo === 'era a irmã dela', 'troca com motivo');
+    ok(await pg.locator('#vvend').count() === 0, '3.27: vendedora não vê "Trocar vendedora"');
     ok(erros.length === 0, 'sem erro de JavaScript (vendedora) ' + erros.join(' | '));
 
     // Estoque: vê a venda sem cliente da outra vendedora (não lê as vendas) e coloca a cliente
@@ -146,6 +152,20 @@ const ultimaRpc = (pg, fn) => pg.evaluate(fn => { const l = window.__S.rpc.filte
     await vendas(d.pg);
     await d.pg.click('.vrow[data-v="6"]'); await d.pg.waitForSelector('#dlg[open] #vcli');
     ok(true, 'Dono: botão de cliente na boleta de qualquer venda');
+    // 3.27: trocar a vendedora (só Dona / equipe Nervia), motivo obrigatório
+    ok(await d.pg.locator('#vvend').count() === 1 && await d.pg.locator('#vvendbox').isHidden(), '3.27: Dona vê "Trocar vendedora" com o quadro fechado');
+    await d.pg.click('#vvend'); await d.pg.waitForTimeout(100);
+    const opcoes = await d.pg.locator('#vvnova option').allInnerTexts();
+    ok(opcoes.includes('Vera Vendedora') && !opcoes.includes('Bia Outra'), '3.27: a lista não traz quem já está na venda');
+    await d.pg.click('#vvsalvar'); await d.pg.waitForTimeout(150);
+    ok((await d.pg.locator('#verr').innerText()).includes('Escolha quem vendeu'), '3.27: sem escolher, avisa');
+    await d.pg.selectOption('#vvnova', 'u-vendedora'); await d.pg.click('#vvsalvar'); await d.pg.waitForTimeout(150);
+    ok((await d.pg.locator('#verr').innerText()).includes('motivo'), '3.27: sem motivo, avisa');
+    await d.pg.fill('#vvmot', 'lançada no login errado'); await d.pg.click('#vvsalvar'); await d.pg.waitForTimeout(500);
+    const rv = await ultimaRpc(d.pg, 'lin_venda_vendedora');
+    ok(rv && rv.p_venda === 6 && rv.p_vendedora === 'u-vendedora' && rv.p_motivo === 'lançada no login errado', '3.27: manda venda, vendedora e motivo');
+    ok(!(await d.pg.locator('#dlg').evaluate(x => x.open)) && (await d.pg.locator('body').innerText()).includes('agora no nome de Vera Vendedora'), '3.27: fecha e confirma com a comissão');
+    await print(d.pg, 'vvend_trocada');
     ok(d.erros.length === 0, 'sem erro de JavaScript (Dono) ' + d.erros.join(' | '));
 
     // celular
