@@ -118,6 +118,9 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
 .linha{display:flex;gap:8px;flex-wrap:wrap}.linha>*{flex:1}
 #palma{font-size:20px;background:var(--rosa);border-color:var(--rosa);color:#2a0212;font-weight:900}
 #palma:active{transform:scale(.96)}
+/* palmas na TV: cobrem o nome da música na faixa, sem mudar o tamanho do vídeo */
+.barra .quem{position:relative}#bPalmas{position:absolute;inset:-6px 0;z-index:1;display:flex;align-items:center;gap:14px;padding:0 14px;border-radius:12px;background:var(--rosa);color:#2a0212}#bPalmas .t{min-width:0;display:grid}#bPalmas b{color:inherit}
+.maos{font-size:30px;line-height:1;animation:bate .45s infinite alternate}@keyframes bate{to{transform:scale(1.25) rotate(-10deg)}}@media (prefers-reduced-motion:reduce){.maos{animation:none}}
 #nota-rapida{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:560px;margin:auto;background:var(--verde);color:#02281a;font-weight:800;border-radius:14px;padding:14px 16px;z-index:5}
 #nota-rapida.ruim{background:var(--ouro)}
 @media (max-width:820px),(max-height:480px){#tv,#tv.cantando,#tv.escolhendo,#tv.escolhendo.cantando{grid-template-columns:minmax(0,1fr);height:auto}.tela{aspect-ratio:16/9;min-height:0}.tela.previa{aspect-ratio:auto}.lado{min-height:60vh}.barra{flex-wrap:wrap}.barra .quem{flex-basis:100%}
@@ -156,7 +159,7 @@ h3{font-size:15px;color:var(--fraco);margin:18px 0 2px;font-weight:700}
       <div id="aNota" class="aviso" hidden><p id="nQuem"></p><div class="notas"><div><span id="nTipo">Nota da voz</span><div class="gde" id="nNum">0</div><span id="nFrase"></span></div>
         <div><span>Nota da plateia</span><div class="gde" id="nMedia">–</div><div id="nEstrelas" aria-hidden="true"></div><span id="nVotos"></span></div></div></div>
     </div>
-    <div class="barra"><div class="quem"><b class="corta" id="bNome">NVKaraoke</b><span class="corta" id="bMusica" style="display:block"></span></div>
+    <div class="barra"><div class="quem"><div id="bPalmas" role="status" hidden><span class="maos" aria-hidden="true">👏</span><div class="t"><b class="corta" id="pQuem"></b><span class="corta" id="pDe"></span></div><span class="maos" aria-hidden="true">👏</span></div><b class="corta" id="bNome">NVKaraoke</b><span class="corta" id="bMusica" style="display:block"></span></div>
       <button id="bPausa" hidden>Pausar</button><button id="bPula" hidden>Pular</button><button id="bLetra" hidden>Sem letra</button><button id="bPonteiro" hidden>Ponteiro</button><button id="bPainel" hidden>Fila e músicas</button><button id="bCheia">Tela cheia</button></div>
   </section>
   <aside class="lado">
