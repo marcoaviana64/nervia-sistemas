@@ -281,13 +281,24 @@ function mudou() {
   guarda.gravar("tv", { sala: T.sala, fila: T.fila, hist: T.hist, atual: T.atual });
   publicar(); desenharTv();
 }
+const doDono = (m) => !!T.atual && T.atual.k === m.k && !!m.pid && m.pid === cantor();
+/** Palmas na faixa colada embaixo do vídeo por 5 s: o YouTube não deixa pôr nada por cima do player. */
+let somePalmas; const aplaudindo = new Set();
+function fimPalmas() { clearTimeout(somePalmas); aplaudindo.clear(); $("bPalmas").hidden = true; }
+function mostrarPalmas(nome) {
+  if (nome) aplaudindo.add(nome);
+  const ns = [...aplaudindo], q = ns.length > 3 ? `${ns.slice(0, 2).join(", ")} e mais ${ns.length - 2}` : ns.join(", ").replace(/, ([^,]*)$/, " e $1");
+  $("pQuem").textContent = `Palmas para ${T.atual.nome}!`; $("pDe").textContent = (q ? `De ${q} · ` : "") + (T.palmas === 1 ? "1 palma" : T.palmas + " palmas");
+  $("bPalmas").hidden = false; clearTimeout(somePalmas); somePalmas = setTimeout(fimPalmas, 5000);
+}
 function ouvirTv(m) {
   if (m.t === "oi") publicar();
   else if (m.t === "pedir") entrarNaFila(m);
   else if (m.t === "tirar") { const i = T.fila.findIndex((f) => f.k === m.k && f.pid === m.pid); if (i >= 0) { T.fila.splice(i, 1); mudou(); } }
-  else if (m.t === "pausa") pausar();
-  else if (m.t === "pular" && T.atual?.k === m.k) pular();
-  else if (m.t === "semletra" && T.atual?.k === m.k && tocando === m.id) semLetra();
+  // só a TV e o dono da música (quem pediu, ou quem ligou o microfone numa pedida pela TV) mexem no que está tocando
+  else if (m.t === "pausa") { if (doDono(m)) pausar(); }
+  else if (m.t === "pular") { if (doDono(m)) pular(); }
+  else if (m.t === "semletra") { if (doDono(m) && tocando === m.id) semLetra(); }
   else if (m.t === "voz" && T.atual?.k === m.k && (T.fase === "chamando" || T.fase === "cantando")) {
     const pid = txt(m.pid, 32); if (!pid || (T.atual.pid !== "tv" && T.atual.pid !== pid) || (T.voz && T.voz.pid !== pid)) return;
     const novo = !T.voz; T.voz = { pid, nota: Math.max(60, Math.min(100, Math.round(Number(m.nota)) || 60)), seg: Math.max(0, Number(m.seg) || 0) };
@@ -297,7 +308,7 @@ function ouvirTv(m) {
     const pid = txt(m.pid, 32), n = Number(m.n); if (!pid || pid === cantor() || ![1, 2, 3, 4, 5].includes(n) || T.votos.get(pid) === n || (T.votos.size >= 200 && !T.votos.has(pid))) return;
     T.votos.set(pid, n); if (T.fase === "nota") { T.hist.at(-1).plateia = plateia(); mostrarPlateia(); mudou(); }
   }
-  else if (m.t === "palmas" && T.fase === "cantando" && !palmasVistas.has(m.k)) { palmasVistas.add(m.k); T.palmas += Math.min(15, Math.max(0, Number(m.n) || 0)); barraTv(); }
+  else if (m.t === "palmas" && T.fase === "cantando" && (!m.musica || m.musica === T.atual.k) && !palmasVistas.has(m.k)) { palmasVistas.add(m.k); const n = Math.min(15, Math.max(0, Math.round(Number(m.n)) || 0)); if (n) { T.palmas += n; barraTv(); mostrarPalmas(txt(m.nome, 30)); } }
 }
 function entrarNaFila(m) {
   if (!idOk(m.id) || !/^[0-9a-f]{16}$/.test(m.k || "")) return;
@@ -319,7 +330,7 @@ function contar(seg, passo, fim) {
 }
 function proximo() {
   clearInterval(relogio); clearTimeout(vigia);
-  tocando = null; T.atual = T.fila.shift() || null; T.pausado = false; T.palmas = 0; T.voz = null; T.votos.clear(); palmasVistas.clear();
+  tocando = null; T.atual = T.fila.shift() || null; T.pausado = false; T.palmas = 0; T.voz = null; T.votos.clear(); palmasVistas.clear(); fimPalmas();
   if (!T.atual) { T.fase = "espera"; mostrar("aEspera"); return mudou(); }
   T.fase = "chamando"; mostrar("aChama");
   $("cNome").textContent = T.atual.nome; $("cMusica").textContent = T.atual.titulo;
@@ -446,6 +457,7 @@ $("trocaNome").onclick = () => pedirNome(true);
 function situacao(t) { $("celLig").textContent = t; }
 function ouvirCel(m) {
   if (m.t !== "estado") return;
+  if (m.atual?.k !== E?.atual?.k || m.fase !== "cantando") soltarPalmas();
   E = m; ultimoEstado = Date.now(); situacao("Ligado na TV"); clearTimeout(semTv); semTv = setTimeout(() => { situacao("A TV não está respondendo"); desligarMic(); }, 60000);
   if (mic && !(m.atual?.k === mic.k && (m.fase === "chamando" || m.fase === "cantando") && (!m.vozPid || m.vozPid === pid))) desligarMic();
   if (m.fase === "nota" && voto?.k === m.atual?.k && !voto.de) { voto.de = true; mandar({ t: "estrelas", k: voto.k, pid, n: voto.n }); }   // reforço: o voto dado durante a música pode ter se perdido
@@ -459,8 +471,15 @@ function pedirCel(v) {
   esperando.set(k, setTimeout(() => { mandar(m); esperando.set(k, setTimeout(() => { esperando.delete(k); avisar("A TV não respondeu. Veja se a tela do karaokê está aberta.", true); }, 4000)); }, 3000));
 }
 function baterPalma() {
-  palmas++; if (mandaPalmas) return;
-  mandaPalmas = setTimeout(() => { mandar({ t: "palmas", k: uid(), n: palmas }); palmas = 0; mandaPalmas = null; }, 1000);
+  const b = $("palma"), musica = E.atual.k;
+  palmas++; b.classList.add("on"); b.textContent = palmas === 1 ? "👏 1 palma" : `👏 ${palmas} palmas`;
+  if (mandaPalmas) return;
+  mandaPalmas = setTimeout(() => { mandar({ t: "palmas", k: uid(), musica, n: palmas, nome }); soltarPalmas(); }, 1000);
+}
+/** O botão volta ao normal depois de enviar e quando a música muda (palma não enviada não passa para a próxima). */
+function soltarPalmas() {
+  clearTimeout(mandaPalmas); mandaPalmas = null; palmas = 0;
+  const b = $("palma"); if (b) { b.classList.remove("on"); b.textContent = "👏 Bater palmas"; }
 }
 /* microfone de quem canta: a voz é medida aqui no celular (voz.js) e só os pontos vão para a TV */
 let mic = null, ligandoMic = false, voto = null, telaPresa;
@@ -508,7 +527,7 @@ function desenharCel() {
       else if (E.fase !== "nota" && (meu || (a.pid === "tv" && !E.vozPid))) c.append(el("div", { class: "mic" }, el("button", { id: "bMic", class: "forte", onclick: ligarMic }, meu ? "Ligar o microfone" : "Sou eu que vou cantar: ligar o microfone"), el("span", { class: "fraco pq" }, "Dá a nota da sua voz. O som não é gravado nem sai do celular.")));
       if (E.fase !== "chamando" && !meu) c.append(el("div", {}, el("span", { class: "fraco pq" }, "Quantas estrelas vale o cantor?"), el("div", { class: "estrelas" }, ...[1, 2, 3, 4, 5].map((n) => el("button", { "aria-label": n === 1 ? "1 estrela" : n + " estrelas", "aria-pressed": String(voto?.k === a.k && voto.n === n), class: voto?.k === a.k && n <= voto.n ? "on" : "", onclick: () => darEstrelas(n) }, "★")))));
       if (E.fase === "cantando") c.append(meu ? el("span", {}, "É você! Olhe para a TV e solte a voz.") : el("button", { id: "palma", onclick: baterPalma }, "👏 Bater palmas"),
-        el("div", { class: "linha" }, el("button", { onclick: () => mandar({ t: "pausa" }) }, E.pausado ? "Continuar" : "Pausar"), el("button", { onclick: () => { if (confirm(`Pular a música de ${a.nome}?`)) mandar({ t: "pular", k: a.k }); } }, "Pular"), el("button", { onclick: () => { if (confirm("O vídeo não mostra a letra? A TV troca por outra versão.")) mandar({ t: "semletra", k: a.k, id: a.video }); } }, "Sem letra")));
+        ...(meu ? [el("div", { class: "linha" }, el("button", { onclick: () => mandar({ t: "pausa", k: a.k, pid }) }, E.pausado ? "Continuar" : "Pausar"), el("button", { onclick: () => { if (confirm("Pular a sua música?")) mandar({ t: "pular", k: a.k, pid }); } }, "Pular"), el("button", { onclick: () => { if (confirm("O vídeo não mostra a letra? A TV troca por outra versão.")) mandar({ t: "semletra", k: a.k, pid, id: a.video }); } }, "Sem letra"))] : []));
     }
   }
   const nFila = E?.fila.length || 0;
