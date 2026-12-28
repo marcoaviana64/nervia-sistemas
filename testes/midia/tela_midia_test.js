@@ -229,15 +229,53 @@ const db = pg => pg.evaluate(() => window.__db);
     const csv = fs.readFileSync(await dl.path(), 'utf8');
     ok(csv.charCodeAt(0) === 0xfeff && csv.includes('Dia;TV;Mídia;Tipo;Exibições;Segundos;Tempo de tela') && csv.split('\r\n').length === 4 && csv.includes('Hall de entrada;01_black-friday.mp4;vídeo;100;3000;50 min 00 s'),
       'relatório: CSV por dia da TV escolhida, para o Excel');
+    await pg.unrouteAll();   // a interceptação do Playwright deixa pendente o logo da janela aberta por window.open
+    // sem a janela de impressão (no Chrome sem tela ela termina na hora e o relatório se fecha antes da conferência)
+    await pg.evaluate(() => { const abrir = window.open.bind(window); window.open = (...a) => { const w = abrir(...a); w.print = () => {}; w.close = () => {}; return w; }; });
     const [jan] = await Promise.all([pg.waitForEvent('popup'), pg.click('[data-acao=relImprimir]')]);
     await jan.waitForLoadState();
     const html = await jan.content(), txtJan = await jan.locator('body').innerText();
-    ok(txtJan.includes('Relatório de tempo de tela') && txtJan.includes('Hall de entrada') && txtJan.includes('1 h 31 min') && txtJan.includes('Tempo em que cada mídia ficou'),
+    ok(/relatório de tempo de tela/i.test(txtJan) && txtJan.includes('Hall de entrada') && txtJan.includes('1 h 31 min') && txtJan.includes('Como os números são medidos'),
       'relatório: impressão numa janela só com o relatório (cabeçalho, números e nota)');
-    ok(!/Mídia Indoor<\/b>|class="barra|data-v="telas"|Imprimir \/ PDF|<select|<button/.test(html) && /@page\{size:A4;margin:0\}/.test(html),
+    ok(!/class="barra fichario|data-v="telas"|Imprimir \/ PDF|<select|<button/.test(html) && /@page\{size:A4;margin:0\}/.test(html),
       'relatório: impressão sem o topo do site, sem menu e sem botões; margem da folha zero (sem cabeçalho do navegador)');
-    if (SAIDA) { await jan.setViewportSize({ width: 794, height: 1123 }); await jan.screenshot({ path: path.join(SAIDA, 'midia_relatorio_impressao.png'), fullPage: true }); }
+    ok(!txtJan.includes('.mp4') && txtJan.includes('01_black-friday'), 'relatório: PDF sem a extensão do arquivo no nome da mídia');
     await jan.close();
+    // mês cheio, 3 TVs e 30 mídias: cada folha com cabeçalho, conteúdo, rodapé e número; o PDF tem as mesmas folhas
+    const conferirPdf = async (nome, nMidias, nTelas) => {
+      await pg.evaluate(([nm, nt]) => {
+        REL.tela = nt === 1 ? 'tv0' : ''; REL.linhas = [];
+        const dias = diasPeriodo(REL.mes);
+        for (let d = 1; d <= dias; d++) for (let t = 0; t < nt; t++) for (let m = 0; m < nm; m++) if (d % 9 || t)
+          REL.linhas.push({ tela_id: 'tv' + t, tela_nome: ['Loja Centro', 'Loja Praia', 'Vitrine'][t], dia: REL.mes + '-' + String(d).padStart(2, '0'), drive_id: 'D' + m,
+            nome: m % 7 === 3 ? 'WhatsApp Video 2026-11-18 at 13.30.' + m + ' campanha de fim de ano.mp4' : 'Video' + String(m + 1).padStart(2, '0') + '.mp4', tipo: m % 5 ? 'video' : 'imagem', vezes: 40 + m, segundos: 600 + m * 37 + t * 50 });
+        render();
+      }, [nMidias, nTelas]);
+      const [j] = await Promise.all([pg.waitForEvent('popup'), pg.click('[data-acao=relImprimir]')]);
+      await j.waitForLoadState(); await j.waitForFunction(() => [...document.images].length && [...document.images].every(i => i.complete && i.naturalWidth), null, { polling: 100, timeout: 8000 });
+      const f = await j.evaluate(() => [...document.querySelectorAll('.folha')].map(x => {
+        const c = x.querySelector('.corpo'), fim = c.getBoundingClientRect().bottom;
+        return { topo: x.querySelector('.topo').innerText, pe: x.querySelector('.pe').innerText, linhas: x.querySelectorAll('tbody tr').length,
+          cheio: (c.lastElementChild.getBoundingClientRect().bottom - c.getBoundingClientRect().top) / c.clientHeight,
+          cabe: [...c.querySelectorAll('*')].every(e => e.getBoundingClientRect().bottom <= fim + 1),
+          semLinha: [...c.querySelectorAll('table')].some(t => !t.tHead || t.tBodies[0].rows.length < (/continuação/.test(t.parentNode.innerText) ? 3 : 1)) };
+      }));
+      const n = f.length, esperadas = nTelas === 1 ? nMidias + 1 : nTelas + nMidias + 1 + nTelas * nMidias;
+      ok(f.every((x, i) => /Relatório de tempo de tela/.test(x.topo) && /Loja Exemplo/.test(x.topo) && /gerado pela Nervia/.test(x.pe) && x.pe.includes(`Página ${i + 1} de ${n}`)), `PDF ${nome}: cabeçalho, rodapé e número em todas as ${n} folhas`);
+      ok(f.every(x => x.cabe && !x.semLinha) && f.reduce((a, x) => a + x.linhas, 0) === esperadas, `PDF ${nome}: nenhuma linha cortada, perdida ou repetida (${esperadas})`);
+      ok(f[0].cheio > .5, `PDF ${nome}: 1ª folha com conteúdo (${Math.round(f[0].cheio * 100)}%)`);
+      const pdf = await j.pdf({ preferCSSPageSize: true, printBackground: true });
+      const pp = (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
+      ok(pp === n, `PDF ${nome}: arquivo com ${pp} páginas, sem folha em branco`);
+      if (SAIDA) fs.writeFileSync(path.join(SAIDA, `relatorio_${nome}.pdf`), pdf);
+      await j.close();
+    };
+    await conferirPdf('3-tvs', 30, 3);
+    await conferirPdf('1-tv', 30, 1);
+    for (const n of [1, 9, 13, 14, 15, 16, 17, 18, 19]) await conferirPdf('2-tvs-' + n, n, 2);
+    await pg.evaluate(() => { REL.chave = ''; });
+    await pg.route('**/supabase-js@*/**', r => r.fulfill({ body: FALSO, contentType: 'text/javascript' }));
+    await pg.route('https://drive.google.com/**', r => r.fulfill({ body: '<html><body>player do Drive</body></html>', contentType: 'text/html' }));
     await pg.fill('#relMes', '2020-01'); await pg.dispatchEvent('#relMes', 'change'); await pg.waitForTimeout(200);
     ok((await pg.locator('#tela').innerText()).includes('Nenhuma exibição registrada em janeiro de 2020'), 'relatório: mês sem exibições avisa');
     await pg.click('.aba[data-v=telas]'); await pg.waitForTimeout(150);

@@ -94,14 +94,11 @@ dialog.largo{max-width:900px}
 /* aba Relatório (tempo de tela) */
 .filtros{display:flex;flex-wrap:wrap;gap:12px}.filtros>div{min-width:200px}
 tr.tot td{font-weight:700;border-top:2px solid var(--border)}
-.so-imp{display:none}
-.imp-topo{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;border-bottom:2px solid #107e99;padding-bottom:8px;margin-bottom:14px;font-size:15px}
 @media print{
   :root{--bg:#fff;--surface:#fff;--surface-2:#f1f4f6;--ink:#000;--ink-soft:#444;--border:#ccc;color-scheme:light}
   body{background:#fff}.casca{max-width:none;padding:0}
   .topo,.barra,#msg,.noprint{display:none!important}
-  .so-imp{display:block}p.so-imp{display:block}
-  .card{border:1px solid #ccc;break-inside:avoid}.kpi{border:1px solid #ccc}
+  .card{border:1px solid #ccc}tr{break-inside:avoid}.kpi{border:1px solid #ccc}
   .tw{overflow:visible}
 }
 @media (max-width:820px){.dois{grid-template-columns:1fr}.item{grid-template-columns:22px 48px 1fr}.item .tempo,.item .lado{grid-column:3}.esc-m{display:none}}
@@ -130,6 +127,7 @@ tr.tot td{font-weight:700;border-top:2px solid var(--border)}
 <script src="/moeda.js"></script>
 <script src="creditos.js"></script>
 <script src="atualizar.js"></script>   <!-- atualização do app da TV pelo painel -->   <!-- dias de uso por TV (créditos) -->
+<script src="relatorio-pdf.js"></script>   <!-- folhas A4 do relatório (Imprimir / PDF) -->
 <script src="relatorio.js"></script>   <!-- aba Relatório (tempo de tela); antes do script principal, que já desenha a tela -->
 
 <script>
