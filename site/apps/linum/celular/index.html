@@ -18,6 +18,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <script src="../perfil.js"></script>
 <script src="../videos.js"></script>
+<script src="../termica.js"></script>
 <style>
 /* Sistema Linum no celular (versão 3.3, pedido do Marco em 11/12/2026): página feita para o celular das vendedoras,
    instalável no Android (Chrome → Instalar app) e no iPhone (Safari → Adicionar à Tela de Início). Fase 1 = consulta:
@@ -114,6 +115,12 @@ dialog.vitrine:fullscreen .vplayer{max-height:none;aspect-ratio:auto;height:calc
 .pg select,.pg input{border:1px solid var(--border);border-radius:10px;padding:9px;background:#fff;font-size:16px;width:100%}
 .tot{display:flex;justify-content:space-between;align-items:center;padding:4px 0}.tot.g{font-size:19px;font-weight:700}
 .chk{display:flex;gap:8px;align-items:center}.chk input{width:20px;height:20px}
+/* extrato na térmica (termica.js, 3.31) */
+.tmprev{--col:48;margin:10px auto;background:#fff;color:#111;border:1px solid var(--border);border-radius:4px;padding:10px 8px;
+  font:11px/1.3 "Courier New",ui-monospace,monospace;width:calc(var(--col) * 1ch + 18px);max-width:100%;max-height:40vh;overflow:auto;white-space:pre}
+.tmprev .b{font-weight:700}.tmprev .g{font-size:22px;line-height:1.15}
+.acoes{display:flex;flex-direction:column;gap:0;margin-top:8px}
+details.campo summary{color:var(--accent);font-weight:600}
 /* leitor de código de barras */
 .scan{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column}
 .scan video{flex:1;width:100%;object-fit:cover;min-height:0}
@@ -164,6 +171,7 @@ dialog.vitrine:fullscreen .vplayer{max-height:none;aspect-ratio:auto;height:calc
   </nav>
 </div>
 <dialog id="dlg"><form method="dialog" id="dlgf"></form></dialog>
+<dialog id="dlg2"><form method="dialog" id="dlg2f"></form></dialog>
 <div id="scan" class="scan oculto"><video id="scanV" playsinline muted></video><div class="mira"></div>
   <div class="pe"><div id="scanTxt">Aponte a câmera para o código de barras da etiqueta.</div><button class="bt" type="button" id="scanX">Cancelar</button></div></div>
 
@@ -700,38 +708,84 @@ async function novaClienteVenda(t) {
   };
   $("dlg").showModal(); $("ncnome").focus();
 }
-async function registrarVenda() {
-  const erro = t => { $("verr").innerHTML = `<div class="msg err">${esc(t)}</div>`; $("verr").scrollIntoView({ block: "center" }); };
+// 3.31 (pedido do Marco em 28/12/2026): antes de registrar, pergunta se imprime o extrato na térmica. Sim = conecta a impressora
+// (se ainda não está, abre a busca do Bluetooth: tem de ser no toque, antes de esperar o servidor), registra e imprime sozinho.
+// Não = só registra e mostra o número. Sem Bluetooth (iPhone) = registra e abre o extrato para imprimir pelo navegador.
+function montarVenda() {
   $("verr").innerHTML = "";
-  if (!VENDA.itens.length) return erro("A sacola está vazia: ponha ao menos uma peça.");
+  if (!VENDA.itens.length) throw new Error("A sacola está vazia: ponha ao menos uma peça.");
   for (const it of VENDA.itens) { const [p, v] = acharVar(it.vid);
-    if (semPreco(p, v)) return erro(`${p.referencia} ${nomeVar(v)} está sem preço de venda: não pode ser vendida.`);
-    if (Number(it.q) > qtd(it.vid, VENDA.loja)) return erro(`${p.referencia} ${nomeVar(v)}: a loja tem só ${n(qtd(it.vid, VENDA.loja))}.`);
-    if (!(valorItem(it) > 0)) return erro(`Confira o valor de ${p.referencia} ${nomeVar(v)}.`); }
-  if (vTotal() <= 0) return erro("O total da venda tem de ser maior que zero (confira o desconto).");
+    if (semPreco(p, v)) throw new Error(`${p.referencia} ${nomeVar(v)} está sem preço de venda: não pode ser vendida.`);
+    if (Number(it.q) > qtd(it.vid, VENDA.loja)) throw new Error(`${p.referencia} ${nomeVar(v)}: a loja tem só ${n(qtd(it.vid, VENDA.loja))}.`);
+    if (!(valorItem(it) > 0)) throw new Error(`Confira o valor de ${p.referencia} ${nomeVar(v)}.`); }
+  if (vTotal() <= 0) throw new Error("O total da venda tem de ser maior que zero (confira o desconto).");
   const cu = vCred(), t = vPagar();
   const pags = VENDA.pags.filter(p => numV(p.valor) > 0).map(p => ({ forma: p.forma, valor: numV(p.valor), parcelas: Number(p.parcelas) || 1, ...(eCartao(p) ? { cv: soDig(p.cv) } : {}) }))
     .concat(cu > 0 ? [{ forma: "credito_loja", valor: cu, parcelas: 1 }] : []);
   const falta = r2(t - pags.filter(p => p.forma !== "credito_loja").reduce((s, p) => s + p.valor, 0));
-  if (Math.abs(falta) >= 0.01) return erro(falta > 0 ? `Falta ${brl(falta)} no pagamento.` : `O pagamento passou ${brl(-falta)} do total.`);
+  if (Math.abs(falta) >= 0.01) throw new Error(falta > 0 ? `Falta ${brl(falta)} no pagamento.` : `O pagamento passou ${brl(-falta)} do total.`);
+  return { cu, pv: { loja_id: VENDA.loja, vendedora_id: VENDA.vend, cliente_id: VENDA.cliente_id, data: hoje(), desconto: numV(VENDA.desconto), observacao: (VENDA.obs || "").trim(),
+    itens: VENDA.itens.map(it => { const tab = tabelaVar(it.vid), vu = valorItem(it);
+      return { variante_id: it.vid, quantidade: Number(it.q), valor_unitario: vu, desconto_pct: tab > 0 && vu < tab ? r2((1 - vu / tab) * 100) : 0 }; }),
+    pagamentos: pags } };
+}
+function registrarVenda() {
+  let m;
+  try { m = montarVenda(); } catch (e) { $("verr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("verr").scrollIntoView({ block: "center" }); return; }
+  const bt = termSuporta(), f = $("dlgf");
+  f.innerHTML = `<h3>Registrar a venda de ${brl(vTotal())}</h3>
+    <p style="margin:4px 0 0">Imprimir o extrato da venda na impressora térmica?</p>
+    ${bt ? `<div class="mut" style="font-size:13px;margin-top:4px">${termConectada() ? `Impressora conectada: ${esc(TERM.dev.name || "impressora")}.` : "Ligue a impressora. Se ela ainda não foi escolhida, o celular abre a lista do Bluetooth: escolha a <b>YY0808</b>."}</div>`
+      : '<div class="mut" style="font-size:13px;margin-top:4px">Neste celular a impressora Bluetooth não funciona (iPhone): o extrato abre para imprimir pelo navegador.</div>'}
+    <div id="vperr"></div>
+    <button type="button" class="bt pri" id="vpsim">Sim: registrar e imprimir o extrato</button>
+    <button type="button" class="bt" id="vpnao">Não: só registrar a venda</button>
+    <button type="button" class="bt" id="vpx">Voltar</button>`;
+  $("vpx").onclick = () => $("dlg").close();
+  $("vpnao").onclick = () => { $("dlg").close(); gravarVenda(m, false); };
+  $("vpsim").onclick = async () => {
+    $("vperr").innerHTML = "";
+    if (bt && !termConectada()) {
+      const b = $("vpsim"); b.disabled = true; b.textContent = "Procurando a impressora…";
+      try { await termConectar(false); }
+      catch (e) { b.disabled = false; b.textContent = "Tentar de novo: registrar e imprimir";
+        $("vperr").innerHTML = `<div class="msg err" style="margin-top:8px">${esc(e.message)}<br>A venda ainda NÃO foi registrada. Tente de novo ou toque em “Só registrar a venda”.</div>`; return; }
+    }
+    $("dlg").close(); gravarVenda(m, true);
+  };
+  $("dlg").showModal();
+}
+async function gravarVenda({ cu, pv }, imprimir) {
   const b = $("vok"); b.disabled = true; b.textContent = "Registrando…";
+  let id;
+  try { id = checar(await sb.rpc("lin_venda_registrar", { p: pv })); }
+  catch (e) { $("verr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("verr").scrollIntoView({ block: "center" }); b.disabled = false; totaisTexto(b); return; }
+  const lj = VENDA.loja, saldo = r2(CRED_SALDO - cu), cli = VENDA.cliente_id && CLIENTES ? CLIENTES.find(c => c.id === VENDA.cliente_id) || null : null;
+  VENDA = vendaNova(lj); CRED_SALDO = 0; CRED_DE = null; vendaGuardar();
+  $("tela").innerHTML = `<div class="card" style="text-align:center"><div style="font-size:40px;color:var(--ok)">✓</div><h2>Venda nº ${id} registrada</h2>
+    <div class="mut">${esc(loja(lj).nome)} · ${dataBR(hoje())}${cli ? " · " + esc(cli.nome) : ""}</div>
+    ${cu > 0 ? `<div style="margin-top:6px">Crédito usado: ${brl(cu)} · saldo da cliente: ${brl(saldo)}</div>` : ""}
+    <div id="vimp" style="margin-top:10px"></div>
+    <div class="mut" style="font-size:13px;margin-top:8px">O estoque da loja já foi atualizado. A nota fiscal sai pelo Sistema Linum completo.</div>
+    <button type="button" class="bt" id="vextrato">Imprimir o extrato</button>
+    <button type="button" class="bt pri" id="vnova">Nova venda</button><a class="bt" href="/apps/linum/">Abrir o Sistema Linum completo</a></div>`;
+  $("vnova").onclick = () => telaVenda();
+  window.scrollTo(0, 0);
+  try { ULTIMA = 0; await carregar(); } catch (e) { /* o estoque atualiza na próxima leitura */ }
+  // a venda como ficou gravada (valores, CV) para o extrato
+  let v = null, its = [];
   try {
-    const pv = { loja_id: VENDA.loja, vendedora_id: VENDA.vend, cliente_id: VENDA.cliente_id, data: hoje(), desconto: numV(VENDA.desconto), observacao: (VENDA.obs || "").trim(),
-      itens: VENDA.itens.map(it => { const tab = tabelaVar(it.vid), vu = valorItem(it);
-        return { variante_id: it.vid, quantidade: Number(it.q), valor_unitario: vu, desconto_pct: tab > 0 && vu < tab ? r2((1 - vu / tab) * 100) : 0 }; }),
-      pagamentos: pags };
-    const id = checar(await sb.rpc("lin_venda_registrar", { p: pv }));
-    const lj = VENDA.loja, saldo = r2(CRED_SALDO - cu), cliNome = VENDA.cliente_id && CLIENTES ? (CLIENTES.find(c => c.id === VENDA.cliente_id) || {}).nome : "";
-    VENDA = vendaNova(lj); CRED_SALDO = 0; CRED_DE = null; vendaGuardar();
-    try { ULTIMA = 0; await carregar(); } catch (e) { /* o estoque atualiza na próxima leitura */ }
-    $("tela").innerHTML = `<div class="card" style="text-align:center"><div style="font-size:40px;color:var(--ok)">✓</div><h2>Venda nº ${id} registrada</h2>
-      <div class="mut">${esc(loja(lj).nome)} · ${dataBR(hoje())}${cliNome ? " · " + esc(cliNome) : ""}</div>
-      ${cu > 0 ? `<div style="margin-top:6px">Crédito usado: ${brl(cu)} · saldo da cliente: ${brl(saldo)}</div>` : ""}
-      <div class="mut" style="font-size:13px;margin-top:8px">O estoque da loja já foi atualizado. Extrato na térmica e nota fiscal: abra a venda no Sistema Linum completo.</div>
-      <button type="button" class="bt pri" id="vnova">Nova venda</button><a class="bt" href="/apps/linum/">Abrir o Sistema Linum completo</a></div>`;
-    $("vnova").onclick = () => telaVenda();
-    window.scrollTo(0, 0);
-  } catch (e) { erro(e.message); b.disabled = false; totaisTexto(b); }
+    const [a, c] = await Promise.all([sb.from("lin_vendas").select("*").eq("id", id).maybeSingle(), sb.from("lin_venda_itens").select("*").eq("venda_id", id).order("id")]);
+    if (a.error || c.error) throw new Error((a.error || c.error).message);
+    v = a.data; its = c.data || [];
+  } catch (e) { $("vimp").innerHTML = `<div class="msg err">Venda registrada, mas não consegui ler o extrato: ${esc(e.message)}</div>`; }
+  const janela = () => v && extratoVenda(v, its, cli, `Extrato da venda nº ${id}`);
+  $("vextrato").onclick = () => v ? janela() : msg("err", "Não consegui ler a venda para o extrato. Abra pelo Sistema Linum completo.");
+  if (!imprimir || !v) return;
+  if (!termSuporta()) return janela();
+  $("vimp").innerHTML = '<div class="msg">Imprimindo o extrato…</div>';
+  try { const cfg = termCfg(); await termEnviar(termBytes(termExtrato(v, its, cli, cfg.colunas), cfg), false); $("vimp").innerHTML = '<div class="msg ok">Extrato impresso ✓</div>'; }
+  catch (e) { $("vimp").innerHTML = `<div class="msg err">O extrato não saiu: ${esc(e.message)} Toque em “Imprimir o extrato” para tentar de novo.</div>`; }
 }
 const totaisTexto = b => { b.textContent = `Registrar venda · ${brl(vTotal())}`; };
 

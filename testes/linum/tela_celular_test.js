@@ -27,11 +27,11 @@ const PERFIL = { c1: { compras: [
 
 const FALSO = `(() => {
   const S = window.__S = { D: ${JSON.stringify(DADOS)}, rpc: [], cli: ${JSON.stringify(CLI)}, perfil: ${JSON.stringify(PERFIL)}, logado: __LOGADO__,
-    contatos: [{ id: 1, cliente_id: 'c1', em: '${dia(-3)}T13:00:00Z', por: 'u-vendedora', por_nome: 'Silvana', canal: 'whatsapp', resultado: 'vai_a_loja', texto: 'Vem semana que vem' }] };
+    vendas: [], itens: [], contatos: [{ id: 1, cliente_id: 'c1', em: '${dia(-3)}T13:00:00Z', por: 'u-vendedora', por_nome: 'Silvana', canal: 'whatsapp', resultado: 'vai_a_loja', texto: 'Vem semana que vem' }] };
   S.D.papel = '__PAPEL__';
   const eu = 'u-' + S.D.papel;
   const ok = data => Promise.resolve({ data, error: null }), erro = m => Promise.resolve({ data: null, error: { message: m } });
-  const tabela = t => ({ lin_clientes: S.cli, lin_contatos: S.contatos }[t] || []);
+  const tabela = t => ({ lin_clientes: S.cli, lin_contatos: S.contatos, lin_vendas: S.vendas, lin_venda_itens: S.itens }[t] || []);
   const consulta = tab => { const f = []; let um = false;
     const q = { select: () => q, order: () => q, eq: (c, v) => { f.push(x => x[c] === v); return q; },
       maybeSingle: () => { if (tab === 'perfis') return ok({ admin: false }); um = true; return q; },
@@ -45,7 +45,11 @@ const FALSO = `(() => {
     lin_cliente_credito: ({ p_cliente }) => ok({ saldo: p_cliente === 'c1' ? 120 : 0, extrato: [] }),
     lin_cliente_perfil: ({ p_cliente }) => { const d = JSON.parse(JSON.stringify(S.perfil[p_cliente] || { compras: [], devolvidas: [], malinhas: [], ajustes: [], visitas: [] }));
       d.dono = S.D.papel === 'dono'; if (!d.dono) d.compras.forEach(v => { v.valor = null; v.formas = null; }); return ok(d); },
-    lin_venda_registrar: ({ p }) => p.itens.length ? ok(77) : erro('sem peças'),
+    lin_venda_registrar: ({ p }) => { if (!p.itens.length) return erro('sem peças'); const id = 77 + S.vendas.length;
+      S.vendas.push({ id, loja_id: p.loja_id, data: p.data, vendedora_nome: 'Silvana Costa', cliente_id: p.cliente_id, valor_bruto: 1189, valor_itens: 1150, desconto: 0, valor_total: 1150,
+        credito_usado: 120, valor_nf: 1030, pagamentos: p.pagamentos });
+      p.itens.forEach((i, k) => S.itens.push({ id: k, venda_id: id, referencia: 'REF' + k, descricao: 'Peça', cor: 'Natural', tamanho: 'M', quantidade: i.quantidade, valor_unitario: i.valor_unitario, valor_total: i.valor_unitario * i.quantidade, preco_tabela: i.valor_unitario, desconto_pct: i.desconto_pct }));
+      return ok(id); },
     lin_cliente_salvar: ({ p }) => { S.cli.push({ id: 'c9', nome: p.nome, telefone: p.telefone }); return ok('c9'); },
     lin_contato_registrar: ({ p }) => { S.contatos.unshift({ id: 9, cliente_id: p.cliente_id, em: new Date().toISOString(), por: eu, por_nome: 'Silvana', canal: p.canal, resultado: p.resultado, texto: p.texto }); return ok(9); },
   };
@@ -72,9 +76,15 @@ function servidor() {
 
 let falhas = 0, oks = 0;
 function ok(cond, nome) { if (cond) { oks++; console.log('ok  ' + nome); } else { falhas++; console.log('FALHOU  ' + nome); } }
-async function pagina(ctx, papel, logado = true) {
+async function pagina(ctx, papel, logado = true, bt = false) {
   const pg = await ctx.newPage(); const erros = [];
-  await pg.addInitScript(() => { window.LINUM_VIDEOS_LIGADO = true; });   // 3.18: vídeos desligados no app; o teste liga
+  await pg.addInitScript(() => { window.LINUM_VIDEOS_LIGADO = true; });
+  if (bt) await pg.addInitScript(() => {   // impressora Bluetooth imitada: guarda o que foi impresso
+    window.__imp = { escolhas: 0, bytes: [] };
+    const car = { properties: { write: true }, writeValueWithResponse: async b => { window.__imp.bytes.push(...b); } };
+    const dev = { name: 'YY0808', addEventListener() {}, gatt: { connected: false, connect: async () => { dev.gatt.connected = true; return { getPrimaryServices: async () => [{ getCharacteristics: async () => [car] }] }; }, disconnect() { dev.gatt.connected = false; } } };
+    Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => { window.__imp.escolhas++; return dev; } } });
+  });   // 3.18: vídeos desligados no app; o teste liga
   pg.on('pageerror', e => erros.push(String(e.stack || e).slice(0, 300)));
   await pg.route('**/supabase-js@*/**', r => r.fulfill({ body: FALSO.replace('__PAPEL__', papel).replace('__LOGADO__', String(logado)), contentType: 'text/javascript' }));
   await pg.goto(`http://127.0.0.1:${PORTA}/apps/linum/celular/`);
@@ -89,7 +99,7 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
     for (const [nomeAp, ap] of [['Android', devices['Pixel 7']], ['iPhone', devices['iPhone 13']]]) {
       const ctx = await b.newContext({ ...ap });
       // ---------------- login
-      const l = await pagina(ctx, 'vendedora', false);
+      const l = await pagina(ctx, 'vendedora', false, nomeAp === 'Android');
       await l.pg.waitForSelector('#vLogin:not(.oculto)');
       await l.pg.fill('#lEmail', 'silvana@exemplo.com'); await l.pg.fill('#lSenha', 'errada'); await l.pg.click('#lOk');
       await l.pg.waitForSelector('#lErr .msg');
@@ -187,12 +197,31 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       await pg.selectOption('[data-pg="0"][data-k="parcelas"]', '3'); await pg.fill('[data-pg="0"][data-k="cv"]', '189435334');
       if (SAIDA) await pg.screenshot({ path: path.join(SAIDA, `cel_${nomeAp}_venda.png`), fullPage: true });
       ok(await semRolagem(pg), `${nomeAp}: venda sem rolagem lateral`);
-      await pg.click('#vok'); await pg.waitForSelector('#vnova');
+      await pg.click('#vok'); await pg.waitForSelector('#vpsim');
+      ok((await pg.locator('#dlgf').innerText()).includes('Imprimir o extrato'), `${nomeAp}: antes de registrar, pergunta se imprime o extrato`);
+      ok(!(await pg.evaluate(() => window.__S.rpc.some(r => r[0] === 'lin_venda_registrar'))), `${nomeAp}: a pergunta ainda não registra a venda`);
+      await pg.click('#vpsim'); await pg.waitForSelector('#vnova');
+      if (nomeAp === 'Android') {
+        await pg.waitForSelector('#vimp .msg.ok', { timeout: 10000 });
+        const imp = await pg.evaluate(() => ({ e: window.__imp.escolhas, t: new TextDecoder('latin1').decode(new Uint8Array(window.__imp.bytes)) }));
+        ok(imp.e === 1 && imp.t.includes('EXTRATO DA VENDA') && imp.t.includes('189435334'), `${nomeAp}: escolheu a impressora uma vez e imprimiu o extrato sozinho (com o CV)`);
+      } else {
+        await pg.waitForSelector('#dlg2[open] #tmprev', { timeout: 10000 });
+        ok((await pg.locator('#tmprev').innerText()).includes('EXTRATO DA VENDA Nº 77'), `${nomeAp}: sem Bluetooth (iPhone), abre o extrato para imprimir pelo navegador`);
+        await pg.click('#tmfechar');
+      }
       const rv = await pg.evaluate(() => window.__S.rpc.find(r => r[0] === 'lin_venda_registrar')[1].p);
       ok(rv.loja_id === 'l-ipa' && rv.vendedora_id === 'u-vendedora' && rv.cliente_id === 'c1' && rv.data === hoje && rv.itens.length === 2
         && rv.itens[0].valor_unitario === 450 && rv.itens[0].desconto_pct === 7.98 && rv.itens[1].valor_unitario === 700, `${nomeAp}: venda gravada com loja, vendedora, cliente, peças e valores`);
       ok(JSON.stringify(rv.pagamentos) === JSON.stringify([{ forma: 'credito', valor: 1030, parcelas: 3, cv: '189435334' }, { forma: 'credito_loja', valor: 120, parcelas: 1 }]), `${nomeAp}: pagamento no crédito 3x com CV + crédito da cliente`);
       ok((await txt()).includes('Venda nº 77 registrada') && (await pg.locator('#nSac').innerText()) === '', `${nomeAp}: venda registrada e sacola vazia`);
+      // 2ª venda: não imprime; impressora já escolhida não pergunta de novo
+      await pg.click('#vnova'); await pg.evaluate(() => ir('#peca/p3')); await pg.waitForSelector('[data-addv="x1"]'); await pg.click('[data-addv="x1"]');
+      await pg.click('#nVenda'); await pg.waitForSelector('#vok'); await pg.click('#vok'); await pg.waitForSelector('#vpnao');
+      if (nomeAp === 'Android') ok((await pg.locator('#dlgf').innerText()).includes('conectada: YY0808') || (await pg.locator('#dlgf').innerText()).includes('Impressora conectada'), `${nomeAp}: 2ª venda já mostra a impressora conectada`);
+      const antes = nomeAp === 'Android' ? await pg.evaluate(() => window.__imp.bytes.length) : 0;
+      await pg.click('#vpnao'); await pg.waitForSelector('#vnova');
+      ok((await txt()).includes('Venda nº 78 registrada') && (nomeAp !== 'Android' || await pg.evaluate(() => window.__imp.bytes.length) === antes) && !(await pg.locator('#dlg2[open]').count()), `${nomeAp}: "Não" só registra e mostra o número`);
       await pg.click('#vnova'); await pg.waitForSelector('#vcq');
       await pg.fill('#vcq', 'Carla 21988887777'); await pg.waitForSelector('#vcnova'); await pg.click('#vcnova');
       ok((await pg.inputValue('#ncnome')) === 'Carla' && (await pg.inputValue('#nctel')) === '21988887777', `${nomeAp}: nova cliente já com nome e telefone separados`);
