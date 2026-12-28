@@ -11,6 +11,8 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -38,7 +40,6 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -73,7 +74,9 @@ class CelularActivity : ComponentActivity() {
     private lateinit var raiz: FrameLayout
     private lateinit var conteudo: FrameLayout
     private lateinit var player: ExoPlayer
-    private lateinit var playerView: PlayerView
+    private lateinit var videoFundo: FrameLayout
+    private lateinit var videoBox: AspectRatioFrameLayout
+    private lateinit var videoSurface: SurfaceView
     private lateinit var diag: TextView
     private var playerAberto = false
 
@@ -104,14 +107,21 @@ class CelularActivity : ComponentActivity() {
         // (em vez de ficar só no áudio). Causa comum de "som sem imagem" em alguns celulares.
         val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
         player = ExoPlayer.Builder(this, renderers).build().apply { addListener(ouvinte) }
-        playerView = (layoutInflater.inflate(R.layout.player_celular, raiz, false) as PlayerView).apply {
-            setPlayer(player)
-            setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
-            setShowSubtitleButton(true)
-            visibility = View.GONE
-            setBackgroundColor(Color.BLACK)
-        }
-        raiz.addView(playerView, mp())
+        // 1.5: superfície de vídeo gerenciada À MÃO (SurfaceView + holder → player.setVideoSurface), em vez de deixar
+        // o PlayerView cuidar disso. No Galaxy do Marco o PlayerView (SurfaceView e TextureView) tocava o áudio mas
+        // nunca entregava a superfície ao decodificador (vídeo H.264 suportado, sem tamanho nem 1º quadro = tela preta).
+        videoFundo = FrameLayout(this).apply { setBackgroundColor(Color.BLACK); visibility = View.GONE }
+        videoBox = AspectRatioFrameLayout(this).apply { setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
+        videoSurface = SurfaceView(this)
+        videoSurface.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) { player.setVideoSurface(h.surface) }
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) {}
+            override fun surfaceDestroyed(h: SurfaceHolder) { player.setVideoSurface(null) }
+        })
+        videoBox.addView(videoSurface, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        videoFundo.addView(videoBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+        videoFundo.setOnClickListener { player.playWhenReady = !player.playWhenReady }  // tocar/pausar no toque
+        raiz.addView(videoFundo, mp())
         diag = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 11f; setPadding(dp(8), dp(6), dp(8), dp(6))
             setBackgroundColor(Color.argb(170, 0, 0, 0)); visibility = View.GONE
@@ -673,7 +683,7 @@ class CelularActivity : ComponentActivity() {
         val item = MediaItem.Builder().setUri(c.url).apply { mimeDe(c.url)?.let { setMimeType(it) } }.build()
         val fonte = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).createMediaSource(item)
         player.setMediaSource(fonte, if (c.tipo == Tipo.AO_VIVO) C.TIME_UNSET else inicio)
-        playerView.visibility = View.VISIBLE
+        videoFundo.visibility = View.VISIBLE
         playerAberto = true
         primeiroFrame = false
         player.prepare(); player.playWhenReady = true
@@ -690,7 +700,7 @@ class CelularActivity : ComponentActivity() {
     private fun fecharPlayer() {
         salvarPosicaoAtual()
         player.stop(); player.clearMediaItems()
-        playerView.visibility = View.GONE
+        videoFundo.visibility = View.GONE
         diag.visibility = View.GONE
         playerAberto = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -737,7 +747,10 @@ class CelularActivity : ComponentActivity() {
         }
         override fun onPlaybackStateChanged(state: Int) = atualizarDiag()
         override fun onTracksChanged(tracks: Tracks) = atualizarDiag()
-        override fun onVideoSizeChanged(v: VideoSize) = atualizarDiag()
+        override fun onVideoSizeChanged(v: VideoSize) {
+            if (v.height > 0) videoBox.setAspectRatio(v.width * v.pixelWidthHeightRatio / v.height)
+            atualizarDiag()
+        }
         override fun onRenderedFirstFrame() { primeiroFrame = true; atualizarDiag() }
     }
 
