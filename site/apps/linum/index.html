@@ -1750,6 +1750,48 @@ function imprimirVenda(v, its, c) {
   w.document.close(); w.focus(); w.print();
 }
 
+// ficha da troca em A4, no mesmo molde da ficha da venda (3.29): comprovante da loja, assinada pela cliente
+function imprimirTroca(t, its, c, x) {
+  const w = window.open("", "_blank"); if (!w) return msg("err", "O navegador bloqueou a janela de impressão.");
+  const cpf = v => v && v.length === 11 ? `${v.slice(0, 3)}.${v.slice(3, 6)}.${v.slice(6, 9)}-${v.slice(9)}` : (v || "");
+  const cx = (rot, val, est = "") => `<div class="cx" style="${est}"><small>${rot}</small><div>${val || "&nbsp;"}</div></div>`;
+  const novas = its.filter(i => i.tipo === "nova"), tipo = novas.length ? "TROCA" : "DEVOLUÇÃO";
+  const tab = ls => `<table><thead><tr><th>Referência</th><th>Descrição</th><th>Cor</th><th>Tam.</th><th>Peça especial</th><th class="n">Qtd</th><th class="n">Valor unit.</th><th class="n">Total</th></tr></thead><tbody>
+    ${ls.map(i => `<tr><td>${esc(i.referencia)}</td><td>${esc(i.descricao)}</td><td>${esc(i.cor)}</td><td>${esc(i.tamanho)}</td><td>${esc(i.edicao)}</td><td class="n">${n(i.quantidade)}</td><td class="n">${brl(i.valor_unitario)}</td><td class="n">${brl(i.valor_total)}</td></tr>`).join("")}</tbody></table>`;
+  const usos = x.saiu.filter(s => s.venda || s.outro);
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${tipo === "TROCA" ? "Troca" : "Devolução"} T${t.id} — Linum</title>
+    <style>@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font:12px system-ui,sans-serif;margin:0;color:#111}
+    .lin{display:flex;gap:0;margin-top:-1px}.cx{border:1px solid #444;padding:3px 6px;flex:1;margin-left:-1px;min-height:34px}.cx:first-child{margin-left:0}
+    .cx small{display:block;font-size:9px;text-transform:uppercase;color:#555;letter-spacing:.3px}.cx div{font-size:12px}
+    .tit{font-size:10px;font-weight:700;text-transform:uppercase;margin:10px 0 2px}
+    .cab{display:flex;border:1px solid #444}.cab .emp{flex:2;padding:8px 10px}.cab .emp b{font-size:22px;letter-spacing:2px}.cab .doc{flex:1;border-left:1px solid #444;padding:8px 10px;text-align:center}
+    .cab .doc b{font-size:15px;display:block}.aviso{font-size:10px;color:#555}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #444;padding:3px 5px;vertical-align:top}th{font-size:9px;text-transform:uppercase;color:#333;text-align:left;font-weight:600}
+    .n{text-align:right;white-space:nowrap}.canc{position:fixed;top:40%;left:0;right:0;text-align:center;font-size:90px;font-weight:800;color:rgba(200,0,0,.18);transform:rotate(-25deg)}
+    .ass{margin-top:36px;display:flex;gap:40px}.ass div{flex:1;border-top:1px solid #444;padding-top:3px;text-align:center;font-size:10px}</style></head><body>
+    ${t.cancelada_em ? '<div class="canc">CANCELADA</div>' : ""}
+    <div class="cab"><div class="emp"><b>LINUM</b><div>Roupas de Linho · loja ${esc(loja(t.loja_id).nome)}</div></div>
+      <div class="doc"><span class="aviso">FICHA DA ${tipo}</span><b>Nº T${t.id}</b><span class="aviso">Comprovante para controle — não é documento fiscal</span></div></div>
+    <div class="lin">${cx("Data", dataBR(t.data))}${cx("Loja", esc(loja(t.loja_id).nome))}${cx("Atendente", esc(t.atendente_nome))}${cx("Registrada em", quando(t.criado_em) + (t.criado_nome && t.criado_nome !== t.atendente_nome ? " por " + esc(t.criado_nome) : ""))}</div>
+    <div class="tit">Cliente</div>
+    <div class="lin">${cx("Nome", c ? `<b>${esc(c.nome)}</b>` : "não informada", "flex:3")}${cx("CPF", esc(cpf(c && c.cpf)))}${cx("Telefone", c && c.telefone ? esc(fone(c.telefone)) : "")}</div>
+    <div class="tit">Peça devolvida (voltou ao estoque) — da ${esc(x.origem)}</div>${tab(its.filter(i => i.tipo === "devolvida"))}
+    ${novas.length ? `<div class="tit">Peça levada na troca (saiu do estoque)</div>${tab(novas)}` : ""}
+    <div class="tit">Valores</div>
+    <div class="lin">${cx("Valor devolvido", brl(t.valor_devolvido))}${novas.length ? cx("Peças levadas", brl(t.valor_novas)) : ""}${cx("Resultado", `<b>${esc(difTxt(t))}</b>`, "flex:2")}
+      ${(t.pagamentos || []).map(p => cx(esc(FORMAS[p.forma] || p.forma) + (p.forma === "credito" ? ` em ${p.parcelas}x` : ""), brl(p.valor))).join("")}</div>
+    ${x.credito ? `<div class="tit">Crédito na conta da cliente</div>
+      <div class="lin">${cx("Crédito gerado", brl(x.gerado))}${cx("Já usado", brl(x.usado))}${cx(t.cancelada_em ? "Situação" : "Saldo desta troca", t.cancelada_em ? "crédito desfeito" : `<b>${brl(x.resta)}</b>`)}</div>
+      ${usos.length ? `<table style="margin-top:4px"><thead><tr><th>Onde o crédito foi usado</th><th>Data</th><th>Peças que saíram</th><th class="n">Crédito</th></tr></thead><tbody>
+        ${usos.map(s => s.venda ? `<tr><td>Venda nº ${s.venda}${s.cancelada ? " (cancelada)" : ""}</td><td>${dataBR(s.data)}</td><td>${s.pecas.length ? s.pecas.map(esc).join("<br>") : "—"}</td><td class="n">${brl(s.valor)}</td></tr>`
+          : `<tr><td colspan="3">${esc(s.txt)}</td><td class="n">${brl(s.valor)}</td></tr>`).join("")}</tbody></table>` : '<div class="aviso">O crédito ainda não foi usado.</div>'}` : ""}
+    ${t.cancelada_em ? `<div class="tit">Cancelamento</div><div class="cx">Cancelada por ${esc(t.cancelada_nome || "")} em ${quando(t.cancelada_em)}: ${esc(t.motivo_cancelamento || "")}</div>` : ""}
+    <div class="ass"><div>Cliente</div><div>Atendente</div></div>
+    <div class="aviso" style="margin-top:10px">Emitida em ${quando(new Date().toISOString())} · Sistema Linum</div>
+    </body></html>`);
+  w.document.close(); w.focus(); w.print();
+}
+
 function imprimirAjustes(lista, evs) {
   const w = window.open("", "_blank"); if (!w) return msg("err", "O navegador bloqueou a janela de impressão.");
   const nome = c => c ? c.nome.split(" ")[0] : "—";
@@ -1982,8 +2024,10 @@ function verTroca(id) {
     <div class="mut campo">Registrada por ${esc(t.criado_nome)} em ${new Date(t.criado_em).toLocaleString("pt-BR", { timeZone: TZ })}. A devolução não muda a comissão da venda.${t.devolucao_forma === "credito_loja" ? " Cancelar tira o crédito da conta da cliente (não dá se ela já usou)." : ""}</div>
     ${t.cancelada_em ? `<div class="msg err">Cancelada por ${esc(t.cancelada_nome || "")} em ${new Date(t.cancelada_em).toLocaleString("pt-BR", { timeZone: TZ })}: ${esc(t.motivo_cancelamento)}</div>` : ""}
     <div id="terr"></div>
-    <div class="acoes">${dono() && !t.cancelada_em ? '<button type="button" class="bt" id="tcanc" style="color:var(--crit);border-color:var(--crit)">Cancelar troca</button>' : ""}<button type="button" class="bt pri" id="tfechar">Fechar</button></div>`;
+    <div class="acoes">${dono() && !t.cancelada_em ? '<button type="button" class="bt" id="tcanc" style="color:var(--crit);border-color:var(--crit)">Cancelar troca</button>' : ""}<button type="button" class="bt" id="tterm" title="Comprovante da troca na impressora térmica de 80 mm (2 vias)">Comprovante (térmica)</button><button type="button" class="bt" id="timp">Imprimir ficha</button><button type="button" class="bt pri" id="tfechar">Fechar</button></div>`;
   $("tfechar").onclick = () => $("dlg").close();
+  $("tterm").onclick = () => comprovanteTroca(t, its, c, trocaLinha(t, trocaCreditos()));
+  $("timp").onclick = () => imprimirTroca(t, its, c, trocaLinha(t, trocaCreditos()));
   if ($("tcanc")) $("tcanc").onclick = async () => {
     const motivo = prompt("Motivo do cancelamento (a peça devolvida sai de novo e a levada volta ao estoque):");
     if (motivo === null) return;

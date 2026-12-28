@@ -1,4 +1,4 @@
-// Teste de tela do EXTRATO DAS TROCAS do Sistema Linum (versão 3.28) com o Playwright do Node e um Supabase IMITADO no navegador.
+// Teste de tela do EXTRATO DAS TROCAS do Sistema Linum (versões 3.28 e 3.29) com o Playwright do Node e um Supabase IMITADO no navegador.
 // Dados FICTÍCIOS. Confere: para cada troca, o que voltou e de que venda, o que saiu (na própria troca ou na venda que usou o
 // crédito, com as peças), crédito gerado/usado/resta; crédito de duas trocas da mesma cliente gasto do mais antigo; venda cancelada
 // devolve o crédito à troca; troca cancelada; ficha da troca com o crédito; impressão; vendedora sem acesso à venda de outra.
@@ -115,6 +115,17 @@ const print = async (pg, nome) => { if (SAIDA) await pg.screenshot({ path: path.
     const f = (await pg.locator('#dlgf').innerText()).replace(/\u00a0/g, ' ');
     ok(f.includes('Crédito da troca') && f.includes('Venda nº 60') && f.includes('A45 Vestido Regata') && f.includes('resta R$ 1.008,00'), 'ficha da troca mostra o crédito e onde foi usado');
     await print(pg, 'trocas_ficha');
+    // 3.29: imprimir a troca (ficha A4 no molde da venda) e comprovante na térmica (2 vias)
+    const [fa] = await Promise.all([ctx.waitForEvent('page'), pg.click('#timp')]);
+    await fa.waitForLoadState(); const fx = (await fa.locator('body').innerText()).replace(/\u00a0/g, ' ');
+    ok(fx.includes('FICHA DA DEVOLUÇÃO') && fx.includes('Nº T2') && fx.includes('A13') && fx.includes('Venda nº 60') && fx.includes('R$ 1.008,00') && fx.includes('Cliente'), 'ficha A4 da troca: peças, venda que usou o crédito, saldo e assinatura');
+    if (SAIDA) await fa.pdf({ path: path.join(SAIDA, 'troca_ficha.pdf'), format: 'A4' }).catch(() => {});
+    await fa.close();
+    await pg.click('#tterm'); await pg.waitForSelector('#dlg2[open] #tmprev');
+    const tx = (await pg.locator('#tmprev').innerText()).replace(/\u00a0/g, ' ');
+    ok(tx.includes('DEVOLUÇÃO Nº T2') && tx.includes('VIA DA LOJA') && tx.includes('VIA DA CLIENTE') && tx.includes('Usado na venda nº 60') && tx.includes('Saldo desta troca') && tx.includes('Bia Teste'), 'térmica: 2 vias com o que voltou, o crédito usado na venda 60 e o saldo');
+    await print(pg, 'troca_termica');
+    await pg.click('#tmfechar');
     await pg.click('#tfechar');
     const [w] = await Promise.all([ctx.waitForEvent('page'), pg.evaluate(() => { window.__p = window.print; }).then(() => pg.click('#trimp'))]);
     await w.waitForLoadState(); const imp = await w.locator('body').innerText();

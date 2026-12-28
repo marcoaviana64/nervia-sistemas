@@ -201,6 +201,49 @@ function termCondicional(c, its, cli, w, via) {
   return m.L;
 }
 
+// comprovante da troca / devolução (3.29): o que voltou (de que venda), o que saiu, a diferença e o crédito (onde foi usado)
+// x = trocaLinha(t, …) do index (crédito gerado, usado em que venda, o que resta)
+function termTroca(t, its, cli, x, w, via) {
+  const m = termMontar(w), { linha, sep, quebra, par } = m, novas = its.filter(i => i.tipo === "nova");
+  m.cabecalho(loja(t.loja_id).nome);
+  if (t.cancelada_em) quebra("*** TROCA CANCELADA ***", { c: 1, b: 1 });
+  quebra(`${novas.length ? "TROCA" : "DEVOLUÇÃO"} Nº T${t.id}`, { c: 1, b: 1 });
+  m.via(via);
+  quebra("Não é documento fiscal", { c: 1 });
+  sep();
+  par("Data: " + dataBR(t.data), "Atendente: " + termPrimeiro(t.atendente_nome));
+  m.cliente(cli);
+  sep();
+  const pecas = (tit, ls) => { linha(tit, { b: 1 });
+    ls.forEach(i => { quebra(`${i.referencia || ""} ${i.descricao || ""}`.trim(), { b: 1 }); const d = [i.cor, i.tamanho, i.edicao].filter(Boolean).join(" - ");
+      if (d) quebra("  " + d); par(`  ${Number(i.quantidade)} x ${brl(i.valor_unitario)}`, brl(i.valor_total)); }); };
+  pecas("PEÇA DEVOLVIDA (voltou ao estoque)", its.filter(i => i.tipo === "devolvida"));
+  quebra("  da " + x.origem);
+  if (novas.length) { sep(); pecas("PEÇA LEVADA NA TROCA", novas); }
+  sep();
+  par("Valor devolvido", brl(t.valor_devolvido));
+  if (novas.length) par("Peças levadas", brl(t.valor_novas));
+  quebra("Resultado: " + difTxt(t), { b: 1 });
+  (t.pagamentos || []).forEach(p => par((FORMAS[p.forma] || p.forma) + (p.forma === "credito" ? ` em ${p.parcelas}x` : ""), brl(p.valor)));
+  if (x.credito) {
+    sep();
+    linha("CRÉDITO NA CONTA DA CLIENTE", { b: 1 });
+    par("Crédito gerado", brl(x.gerado));
+    x.saiu.filter(s => s.venda || s.outro).forEach(s => {
+      if (!s.venda) return par(s.txt, "- " + brl(s.valor));
+      par(`Usado na venda nº ${s.venda} (${dataBR(s.data)})${s.cancelada ? " - cancelada" : ""}`, "- " + brl(s.valor));
+      s.pecas.forEach(pc => quebra("  " + pc));
+    });
+    par(t.cancelada_em ? "Crédito desfeito" : "Saldo desta troca", t.cancelada_em ? "" : brl(x.resta), { b: 1 });
+  }
+  if (t.cancelada_em) quebra(`Cancelada em ${quando(t.cancelada_em)}: ${t.motivo_cancelamento || ""}`);
+  sep();
+  quebra(x.credito ? "Recebi o crédito acima na minha conta da loja, para usar em compras na Linum." : "Confirmo a troca / devolução acima.");
+  if (via !== "cliente") m.assinatura(cli && cli.nome);
+  m.rodape();
+  return m.L;
+}
+
 // comprovante do ajuste (2.57): ao deixar a peça (para a cliente retirar depois) e na entrega (a cliente assina)
 function termAjuste(a, cli, w, via) {
   const m = termMontar(w), { linha, sep, quebra, par } = m, entregue = a.situacao === "entregue";
@@ -444,6 +487,12 @@ function comprovanteCondicional(c, its, cli, titulo) {
     desc: c.tipo === "malinha" ? "Comprovante das peças que saíram com a cliente: ela assina a via da loja e leva a dela."
       : "Comprovante das peças separadas para a cliente: ela assina a via da loja e leva a dela.",
     linhas: (w, via) => termCondicional(c, its, cli || {}, w, via) });
+}
+function comprovanteTroca(t, its, cli, x, op = {}) {
+  const nome = `${its.some(i => i.tipo === "nova") ? "Troca" : "Devolução"} T${t.id}`;
+  termJanela(Object.assign({ titulo: `Comprovante · ${nome}`, nome, vias: true, viasTexto: "a da loja, assinada pela cliente, e a da cliente",
+    desc: "Comprovante da troca: o que voltou, o que saiu e o crédito. A cliente assina a via da loja e leva a dela.",
+    linhas: (w, via) => termTroca(t, its, cli || {}, x, w, via) }, op));
 }
 async function comprovanteAjuste(a, op = {}) {
   try { if (!CLIENTES.length) await carregarClientes(); } catch {}
