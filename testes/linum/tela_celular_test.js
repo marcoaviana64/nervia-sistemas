@@ -27,11 +27,11 @@ const PERFIL = { c1: { compras: [
 
 const FALSO = `(() => {
   const S = window.__S = { D: ${JSON.stringify(DADOS)}, rpc: [], cli: ${JSON.stringify(CLI)}, perfil: ${JSON.stringify(PERFIL)}, logado: __LOGADO__,
-    vendas: [], itens: [], nfce: [], contatos: [{ id: 1, cliente_id: 'c1', em: '${dia(-3)}T13:00:00Z', por: 'u-vendedora', por_nome: 'Silvana', canal: 'whatsapp', resultado: 'vai_a_loja', texto: 'Vem semana que vem' }] };
+    vendas: [], itens: [], nfce: [], pres: [], contatos: [{ id: 1, cliente_id: 'c1', em: '${dia(-3)}T13:00:00Z', por: 'u-vendedora', por_nome: 'Silvana', canal: 'whatsapp', resultado: 'vai_a_loja', texto: 'Vem semana que vem' }] };
   S.D.papel = '__PAPEL__';
   const eu = 'u-' + S.D.papel;
   const ok = data => Promise.resolve({ data, error: null }), erro = m => Promise.resolve({ data: null, error: { message: m } });
-  const tabela = t => ({ lin_clientes: S.cli, lin_contatos: S.contatos, lin_vendas: S.vendas, lin_venda_itens: S.itens, lin_nfce: S.D.papel === 'vendedora' ? [] : S.nfce }[t] || []);
+  const tabela = t => ({ lin_clientes: S.cli, lin_contatos: S.contatos, lin_vendas: S.vendas, lin_venda_itens: S.itens, lin_prevendas: S.pres, lin_nfce: S.D.papel === 'vendedora' ? [] : S.nfce }[t] || []);
   const consulta = tab => { const f = []; let um = false;
     const q = { select: () => q, order: () => q, limit: () => q, eq: (c, v) => { f.push(x => x[c] === v); return q; },
       gte: (c, v) => { f.push(x => x[c] >= v); return q; }, in: (c, l) => { f.push(x => l.includes(x[c])); return q; },
@@ -51,6 +51,12 @@ const FALSO = `(() => {
         credito_usado: 120, valor_nf: 1030, pagamentos: p.pagamentos });
       p.itens.forEach((i, k) => S.itens.push({ id: k, venda_id: id, referencia: 'REF' + k, descricao: 'Peça', cor: 'Natural', tamanho: 'M', quantidade: i.quantidade, valor_unitario: i.valor_unitario, valor_total: i.valor_unitario * i.quantidade, preco_tabela: i.valor_unitario, desconto_pct: i.desconto_pct }));
       return ok(id); },
+    lin_prevenda_salvar: ({ p }) => { if ((p.pendencia || '').length < 3) return erro('Escreva o que precisa ser conferido');
+      const x = p.id ? S.pres.find(y => y.id === p.id) : { id: 40 + S.pres.length, situacao: 'aberta', criado_por: 'u-' + S.D.papel, criado_nome: 'Silvana Costa', criado_em: new Date().toISOString() };
+      Object.assign(x, { loja_id: p.loja_id, vendedora_id: p.vendedora_id, cliente_id: p.cliente_id, pendencia: p.pendencia, total: p.total, dados: p.dados, pecas: p.dados.itens.reduce((a, i) => a + Number(i.q), 0) });
+      if (!p.id) S.pres.push(x); return ok(x.id); },
+    lin_prevenda_vender: ({ p_id, p }) => { const x = S.pres.find(y => y.id === p_id); const r = fns.lin_venda_registrar({ p }); x.situacao = 'vendida'; x.venda_id = r.data; return r; },
+    lin_prevenda_descartar: ({ p_id, p_motivo }) => { if ((p_motivo || '').length < 3) return erro('motivo'); S.pres.find(y => y.id === p_id).situacao = 'descartada'; return ok(null); },
     lin_cliente_salvar: ({ p }) => { S.cli.push({ id: 'c9', nome: p.nome, telefone: p.telefone }); return ok('c9'); },
     lin_nfce_da_venda: ({ p_venda }) => ok(S.nfce.filter(x => x.venda_id === p_venda)),
     lin_vendas_com_nf: ({ p_vendas }) => ok(S.nfce.filter(x => p_vendas.includes(x.venda_id) && x.situacao === 'autorizada').map(x => ({ venda_id: x.venda_id, ambiente: x.ambiente }))),
@@ -256,6 +262,30 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       t = await pg.locator('#tmprev').innerText();
       ok(t.includes('DANFE NFC-e') && t.includes('NFC-e nº 12'), `${nomeAp}: vendedora reimprime a nota fiscal da venda dela na térmica`);
       await pg.click('#tmfechar');
+      // ---------------- pré-venda (3.34): salvar, continuar e vender; descartar
+      await pg.evaluate(() => ir('#peca/p3')); await pg.waitForSelector('[data-addv="x1"]'); await pg.click('[data-addv="x1"]');
+      await pg.click('#nVenda'); await pg.waitForSelector('#vpre');
+      await pg.fill('.vv[data-vu="0"]', '300'); await pg.dispatchEvent('.vv[data-vu="0"]', 'change'); await pg.waitForTimeout(200);
+      await pg.click('#vpre'); await pg.waitForSelector('#pvok'); await pg.click('#pvok');
+      ok((await pg.locator('#pverr').innerText()).includes('conferido'), `${nomeAp}: pré-venda sem a pendência é recusada`);
+      await pg.fill('#pvpend', 'conferir o preço da calça'); await pg.click('#pvok'); await pg.waitForSelector('#vdpres');
+      t = await txt();
+      const pv = await pg.evaluate(() => window.__S.pres[0]);
+      ok(t.includes('Pré-vendas em aberto (1)') && t.includes('conferir o preço da calça') && (await pg.locator('#nSac').innerText()) === '' && pv.dados.itens[0].vu === '300,00' && pv.dados.itens[0].manual === true && !!pv.dados.itens[0].ref,
+        `${nomeAp}: pré-venda salva no formato do sistema completo e a sacola fica vazia`);
+      ok(!(await pg.evaluate(() => window.__S.rpc.some(r => r[0] === 'lin_venda_registrar' && r[1].p.itens.some(i => i.valor_unitario === 300)))), `${nomeAp}: salvar a pré-venda não registra venda`);
+      await pg.click(`[data-pvc="${pv.id}"]`); await pg.waitForSelector('#vpvinfo');
+      t = await txt();
+      ok(t.includes(`Pré-venda nº ${pv.id}`) && t.includes('Preços e estoque iguais') && (await pg.inputValue('.vv[data-vu="0"]')) === '300,00', `${nomeAp}: continuar abre a pré-venda na sacola com o valor digitado`);
+      await pg.click('#vok'); await pg.waitForSelector('#vpnao'); await pg.click('#vpnao'); await pg.waitForSelector('#vnova');
+      ok((await txt()).includes(`A pré-venda nº ${pv.id} virou esta venda`) && await pg.evaluate(i => window.__S.pres.find(x => x.id === i).situacao === 'vendida' && window.__S.rpc.some(r => r[0] === 'lin_prevenda_vender' && r[1].p_id === i), pv.id),
+        `${nomeAp}: registrar a pré-venda chama a venda da pré-venda e ela fecha`);
+      await pg.click('#vnova'); await pg.evaluate(() => ir('#peca/p3')); await pg.waitForSelector('[data-addv="x1"]'); await pg.click('[data-addv="x1"]');
+      await pg.click('#nVenda'); await pg.waitForSelector('#vpre'); await pg.click('#vpre'); await pg.fill('#pvpend', 'cliente volta amanhã'); await pg.click('#pvok'); await pg.waitForSelector('[data-pvd]');
+      const pv2 = await pg.evaluate(() => window.__S.pres.find(x => x.situacao === 'aberta').id);
+      await pg.click(`[data-pvd="${pv2}"]`); await pg.waitForSelector('#pvdok'); await pg.fill('#pvdmot', 'desistiu'); await pg.click('#pvdok');
+      await pg.waitForFunction(() => !document.querySelector('#vdpres'));
+      ok(await pg.evaluate(i => window.__S.pres.find(x => x.id === i).situacao === 'descartada', pv2), `${nomeAp}: descartar a pré-venda com o motivo`);
       await pg.goBack(); await pg.waitForTimeout(300);
       ok(l.erros.length === 0, `${nomeAp}: sem erro de JavaScript ` + l.erros.join(' | '));
       await ctx.close();

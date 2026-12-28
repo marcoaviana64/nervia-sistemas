@@ -576,7 +576,9 @@ async function telaVenda() {
   if (sumidos.length) { VENDA.itens = VENDA.itens.filter(it => acharVar(it.vid)[0]); vendaGuardar(); }
   const vendNome = (VENDEDORAS.find(u => u.user_id === VENDA.vend) || {}).nome || (VENDA.vend === EU ? MEU_NOME || "Eu" : "?");
   $("tela").innerHTML = `${sumidos.length ? '<div class="msg err">Uma peça da sacola não está mais à venda e saiu da lista.</div>' : ""}
-    <div class="card"><h2>Venda</h2>
+    ${VENDA.pv ? `<div class="msg" id="vpvinfo"><b>Pré-venda nº ${VENDA.pv.id}</b> · pendência: ${esc(VENDA.pv.pendencia || "")}<br><span class="mut" style="font-size:13px">Salva por ${esc(VENDA.pv.nome || "")}. Os preços e o estoque abaixo são os de agora: confira antes de registrar.</span>
+      ${(VENDA.pv.avisos || []).length ? `<ul style="margin:6px 0 0 18px;padding:0">${VENDA.pv.avisos.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}</div>` : ""}
+    <div class="card"><h2>${VENDA.pv ? `Pré-venda nº ${VENDA.pv.id}` : "Venda"}</h2>
       <div class="campo"><label for="vloja">Loja (o estoque sai daqui)</label><select id="vloja">${LOJAS.map(l => `<option value="${esc(l.id)}"${l.id === VENDA.loja ? " selected" : ""}>${esc(l.nome)}</option>`).join("")}</select></div>
       <div class="campo"><label for="vvend">Quem vendeu</label>${podeEscolherVend() ? `<select id="vvend">${VENDEDORAS.map(u => `<option value="${esc(u.user_id)}"${u.user_id === VENDA.vend ? " selected" : ""}>${esc(u.nome)}</option>`).join("")}${VENDEDORAS.some(u => u.user_id === VENDA.vend) ? "" : `<option value="${esc(VENDA.vend)}" selected>${esc(vendNome)}</option>`}</select>` : `<input id="vvend" readonly value="${esc(vendNome)}">`}</div>
       <div class="mut" style="font-size:13px;margin-top:6px">Data: hoje, ${dataBR(hoje())}</div></div>
@@ -607,7 +609,8 @@ async function telaVenda() {
     <div class="card"><div class="campo" style="margin-top:0"><label for="vobs">Observação (só para a loja)</label><input id="vobs" maxlength="500" value="${esc(VENDA.obs)}" placeholder="Ex.: ajuste na barra, troca combinada"></div></div>
     <div id="verr"></div>
     <button type="button" class="bt pri" id="vok">Registrar venda</button>
-    ${VENDA.itens.length || VENDA.cliente_id ? '<button type="button" class="bt" id="vlimpa">Limpar a sacola</button>' : ""}`;
+    ${VENDA.itens.length ? `<button type="button" class="bt" id="vpre">${VENDA.pv ? "Salvar a pré-venda" : "Salvar como pré-venda"}</button>` : ""}
+    ${VENDA.itens.length || VENDA.cliente_id ? `<button type="button" class="bt" id="vlimpa">${VENDA.pv ? "Fechar a pré-venda (continua guardada)" : "Limpar a sacola"}</button>` : ""}`;
   // pagamentos
   const desenharPags = () => {
     $("vpags").innerHTML = VENDA.pags.map((p, i) => `<div class="pg">
@@ -681,7 +684,8 @@ async function telaVenda() {
     $("vcredv").oninput = e => { VENDA.credValor = e.target.value; if (VENDA.pags.length === 1) VENDA.pags[0].auto = true; vendaGuardar(); totais(); }; }
   $("vmaispag").onclick = () => { VENDA.pags.forEach(p => p.auto = false); const falta = r2(vPagar() - VENDA.pags.reduce((s, p) => s + numV(p.valor), 0));
     VENDA.pags.push({ forma: "pix", valor: falta > 0 ? moeda(falta) : "", parcelas: "1", cv: "" }); vendaGuardar(); desenharPags(); };
-  if ($("vlimpa")) $("vlimpa").onclick = () => { if (!confirm("Tirar todas as peças e a cliente da sacola?")) return; VENDA = vendaNova(VENDA.loja); CRED_SALDO = 0; CRED_DE = null; vendaGuardar(); telaVenda(); };
+  if ($("vpre")) $("vpre").onclick = salvarPrevenda;
+  if ($("vlimpa")) $("vlimpa").onclick = () => { if (!confirm(VENDA.pv ? "Fechar a pré-venda? Ela continua guardada em Vendas → Pré-vendas em aberto." : "Tirar todas as peças e a cliente da sacola?")) return; VENDA = vendaNova(VENDA.loja); CRED_SALDO = 0; CRED_DE = null; vendaGuardar(); telaVenda(); };
   $("vok").onclick = registrarVenda;
   desenharCli(); desenharPags();
 }
@@ -761,12 +765,12 @@ function registrarVenda() {
 }
 async function gravarVenda({ cu, pv }, imprimir) {
   const b = $("vok"); b.disabled = true; b.textContent = "Registrando…";
-  let id;
-  try { id = checar(await sb.rpc("lin_venda_registrar", { p: pv })); }
+  let id; const pvId = VENDA.pv ? VENDA.pv.id : null;
+  try { id = checar(pvId ? await sb.rpc("lin_prevenda_vender", { p_id: pvId, p: pv }) : await sb.rpc("lin_venda_registrar", { p: pv })); }
   catch (e) { $("verr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("verr").scrollIntoView({ block: "center" }); b.disabled = false; totaisTexto(b); return; }
   const lj = VENDA.loja, saldo = r2(CRED_SALDO - cu), cli = VENDA.cliente_id && CLIENTES ? CLIENTES.find(c => c.id === VENDA.cliente_id) || null : null;
   VENDA = vendaNova(lj); CRED_SALDO = 0; CRED_DE = null; vendaGuardar();
-  $("tela").innerHTML = `<div class="card" style="text-align:center"><div style="font-size:40px;color:var(--ok)">✓</div><h2>Venda nº ${id} registrada</h2>
+  $("tela").innerHTML = `<div class="card" style="text-align:center"><div style="font-size:40px;color:var(--ok)">✓</div><h2>Venda nº ${id} registrada</h2>${pvId ? `<div class="mut">A pré-venda nº ${pvId} virou esta venda.</div>` : ""}
     <div class="mut">${esc(loja(lj).nome)} · ${dataBR(hoje())}${cli ? " · " + esc(cli.nome) : ""}</div>
     ${cu > 0 ? `<div style="margin-top:6px">Crédito usado: ${brl(cu)} · saldo da cliente: ${brl(saldo)}</div>` : ""}
     <div id="vimp" style="margin-top:10px"></div>
@@ -793,6 +797,76 @@ async function gravarVenda({ cu, pv }, imprimir) {
 }
 const totaisTexto = b => { b.textContent = `Registrar venda · ${brl(vTotal())}`; };
 
+// ------------------------------------------------ pré-vendas (3.34, pedido do Marco em 28/12/2026): as mesmas do sistema completo.
+// Guarda a sacola para conferir preço, estoque ou transferência, sem mexer no estoque; continua no celular ou no computador.
+// Os dados ficam no formato da pré-venda do sistema completo (itens {vid, ref, var, q, pct, vu, tab, manual}, pags, cred).
+function dadosPrevenda() {
+  return { dia: hoje(), data: hoje(), loja: VENDA.loja, vend: VENDA.vend, cliente_id: VENDA.cliente_id, desconto: VENDA.desconto, obs: VENDA.obs,
+    itens: VENDA.itens.map(it => { const [p, v] = acharVar(it.vid), tab = tabelaVar(it.vid), vu = valorItem(it);
+      return { vid: it.vid, ref: p ? p.referencia : "", var: v ? nomeVar(v) : "", q: String(it.q), pct: it.manual && tab > 0 && vu < tab ? String(r2((1 - vu / tab) * 100)).replace(".", ",") : "",
+        vu: moeda(vu), tab, manual: !!it.manual }; }),
+    pags: VENDA.pags.map(x => ({ forma: x.forma, valor: x.valor, parcelas: x.parcelas, cv: x.cv || "" })), cred: { usar: !!VENDA.usarCred, valor: VENDA.credValor } };
+}
+function salvarPrevenda() {
+  if (!VENDA.itens.length) return msg("err", "Ponha ao menos uma peça antes de salvar a pré-venda.");
+  const f = $("dlgf");
+  f.innerHTML = `<h3>${VENDA.pv ? `Salvar a pré-venda nº ${VENDA.pv.id}` : "Salvar como pré-venda"}</h3>
+    <p class="mut" style="margin-top:4px">A sacola fica guardada sem mexer no estoque e sem contar como venda. Depois de conferir, abra em Vendas → Pré-vendas em aberto → Continuar (aqui ou no sistema completo).</p>
+    <div class="campo"><label for="pvpend">O que precisa ser conferido? (obrigatório)</label><textarea id="pvpend" rows="3" maxlength="500" placeholder="Ex.: preço da A12 está errado; a C05 M está na Gávea">${esc(VENDA.pv ? VENDA.pv.pendencia || "" : "")}</textarea></div>
+    <div id="pverr"></div>
+    <button type="button" class="bt pri" id="pvok">Salvar pré-venda</button><button type="button" class="bt" id="pvx">Voltar</button>`;
+  $("pvx").onclick = () => $("dlg").close();
+  $("pvok").onclick = async () => {
+    const t = $("pvpend").value.trim();
+    if (t.length < 3) { $("pverr").innerHTML = '<div class="msg err">Escreva o que precisa ser conferido.</div>'; return; }
+    $("pvok").disabled = true;
+    try {
+      const id = checar(await sb.rpc("lin_prevenda_salvar", { p: { id: VENDA.pv ? VENDA.pv.id : null, loja_id: VENDA.loja, vendedora_id: VENDA.vend, cliente_id: VENDA.cliente_id, pendencia: t, total: vTotal(), dados: dadosPrevenda() } }));
+      $("dlg").close(); VENDA = vendaNova(VENDA.loja); CRED_SALDO = 0; CRED_DE = null; vendaGuardar();
+      ir("#vendas"); msg("ok", `Pré-venda nº ${id} salva. O estoque não mudou.`);
+    } catch (e) { $("pverr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("pvok").disabled = false; }
+  };
+  $("dlg").showModal(); $("pvpend").focus();
+}
+function continuarPrevenda(x) {
+  if (VENDA.itens.length && !(VENDA.pv && VENDA.pv.id === x.id) && !confirm("A sacola tem peças de outra venda. Trocar pela pré-venda? (as peças da sacola saem; a pré-venda continua guardada até registrar)")) return;
+  const d = x.dados || {}, avisos = [];
+  const lj = d.loja && LOJAS.some(l => l.id === d.loja) ? d.loja : x.loja_id;
+  const nv = vendaNova(lj);
+  nv.vend = d.vend || x.vendedora_id || EU; nv.cliente_id = x.cliente_id || null; nv.desconto = d.desconto || ""; nv.obs = d.obs || "";
+  if (Array.isArray(d.pags) && d.pags.length) nv.pags = d.pags.map(p => ({ forma: p.forma || "credito", valor: p.valor || "", parcelas: String(p.parcelas || "1"), cv: p.cv || "" }));
+  nv.usarCred = !!(d.cred && d.cred.usar); nv.credValor = (d.cred && d.cred.valor) || "";
+  (d.itens || []).forEach(i => {
+    const [p, v] = acharVar(i.vid);
+    if (!p) { avisos.push(`${i.ref || "Peça"} ${i.var || ""} não está mais à venda e saiu da lista.`); return; }
+    const tab = tabelaVar(i.vid), q = Math.max(1, Number(i.q) || 1);
+    nv.itens.push({ vid: i.vid, q, vu: i.manual ? i.vu : "", manual: !!i.manual });
+    if (Math.abs(tab - (Number(i.tab) || 0)) >= 0.005) avisos.push(`${p.referencia} ${nomeVar(v)}: o preço mudou de ${brl(Number(i.tab) || 0)} para ${brl(tab)}${i.manual ? " (o valor digitado foi mantido: confira)" : ""}.`);
+    if (q > qtd(i.vid, lj)) avisos.push(`${p.referencia} ${nomeVar(v)}: a loja tem ${n(qtd(i.vid, lj))} e a pré-venda tem ${q}.`);
+  });
+  if (!avisos.length) avisos.push("✓ Preços e estoque iguais aos da pré-venda.");
+  nv.pv = { id: x.id, pendencia: x.pendencia, nome: x.criado_nome || "", avisos };
+  VENDA = nv; CRED_SALDO = 0; CRED_DE = null; vendaGuardar(); ir("#venda");
+}
+function descartarPrevenda(x) {
+  const f = $("dlgf");
+  f.innerHTML = `<h3>Descartar a pré-venda nº ${x.id}</h3><div class="mut">${n(x.pecas)} peça(s) · ${brl(x.total)} · ${esc(x.pendencia)}</div>
+    <div class="campo"><label for="pvdmot">Motivo (obrigatório)</label><input id="pvdmot" maxlength="300" placeholder="Ex.: a cliente desistiu"></div>
+    <div id="pvderr"></div>
+    <button type="button" class="bt" id="pvdok" style="color:var(--crit);border-color:var(--crit)">Descartar</button><button type="button" class="bt" id="pvdx">Voltar</button>`;
+  $("pvdx").onclick = () => $("dlg").close();
+  $("pvdok").onclick = async () => {
+    const t = $("pvdmot").value.trim();
+    if (t.length < 3) { $("pvderr").innerHTML = '<div class="msg err">Escreva o motivo.</div>'; return; }
+    $("pvdok").disabled = true;
+    try { checar(await sb.rpc("lin_prevenda_descartar", { p_id: x.id, p_motivo: t }));
+      if (VENDA.pv && VENDA.pv.id === x.id) { VENDA = vendaNova(VENDA.loja); vendaGuardar(); }
+      $("dlg").close(); await telaVendas(); msg("ok", `Pré-venda nº ${x.id} descartada.`); }
+    catch (e) { $("pvderr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("pvdok").disabled = false; }
+  };
+  $("dlg").showModal(); $("pvdmot").focus();
+}
+
 // ------------------------------------------------ minhas vendas: reimprimir o extrato e a nota fiscal (3.32, pedido do Marco em 28/12/2026)
 // Lista pela mesma regra do sistema completo: quem vende vê as próprias (e as que digitou), a Dona vê todas.
 // A nota fiscal já emitida (DANFE na térmica): 3.33, também quem vendeu, pela lin_nfce_da_venda; emitir continua só da Dona.
@@ -800,15 +874,16 @@ const FVC = { dias: 0, num: "" };
 async function telaVendas() {
   $("tela").innerHTML = '<div class="dica">Carregando as vendas…</div>';
   const de = somaDias(hoje(), -FVC.dias);
-  let vs = [], its = [], nfs = [];
+  let vs = [], its = [], nfs = [], pres = [];
   try {
+    { const r = await sb.from("lin_prevendas").select("*").eq("situacao", "aberta").order("criado_em", { ascending: false }); pres = r.error ? [] : r.data || []; }
     let q = sb.from("lin_vendas").select("id, data, loja_id, vendedora_nome, cliente_id, valor_total, credito_usado, cancelada_em, criado_em");
     q = FVC.num ? q.eq("id", Number(FVC.num)) : q.gte("data", de);
     vs = checar(await q.order("id", { ascending: false }).limit(100));
     if (vs.length) {
       its = checar(await sb.from("lin_venda_itens").select("venda_id, referencia, descricao, cor, tamanho, quantidade").in("venda_id", vs.map(v => v.id)));
       const r = await sb.rpc("lin_vendas_com_nf", { p_vendas: vs.map(v => v.id) }); nfs = r.error ? [] : r.data || [];
-      if (vs.some(v => v.cliente_id)) { try { await garantirClientes(); } catch (e) { /* sem nomes */ } }
+      if (vs.some(v => v.cliente_id) || pres.some(x => x.cliente_id)) { try { await garantirClientes(); } catch (e) { /* sem nomes */ } }
     }
   } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   const nomeCli = id => (id && CLIENTES && (CLIENTES.find(c => c.id === id) || {}).nome) || "";
@@ -816,6 +891,13 @@ async function telaVendas() {
   $("tela").innerHTML = `<div class="card"><h2>Vendas</h2>
       <div class="pilulas">${[[0, "Hoje"], [7, "7 dias"], [30, "30 dias"]].map(([d, t]) => `<button type="button" class="pilula${!FVC.num && FVC.dias === d ? " on" : ""}" data-vd="${d}" style="${!FVC.num && FVC.dias === d ? "background:var(--accent);color:#fff;border-color:var(--accent)" : ""}">${t}</button>`).join("")}</div>
       <div class="campo"><input id="vdnum" type="search" inputmode="numeric" placeholder="Nº da venda" value="${esc(FVC.num)}" aria-label="Número da venda"></div></div>
+    ${pres.length ? `<div class="card" id="vdpres"><h3>Pré-vendas em aberto (${n(pres.length)})</h3>
+      <div class="mut" style="font-size:13px">Guardadas para conferir preço, estoque ou transferência. Não mexeram no estoque.</div>
+      ${pres.map(x => { const meu = ADMIN || PAPEL === "dono" || x.criado_por === EU;
+        return `<div class="it"><div><b>Nº ${x.id} · ${n(x.pecas)} peça${x.pecas === 1 ? "" : "s"} · ${brl(x.total)}</b><br>
+          <span class="mut" style="font-size:13px">${esc(loja(x.loja_id).nome)} · ${esc(String(x.criado_nome || "").split(" ")[0])}${nomeCli(x.cliente_id) ? " · " + esc(nomeCli(x.cliente_id)) : ""} · ${quando(x.atualizado_em || x.criado_em)}</span><br>
+          <span class="tag">pendência</span> ${esc(x.pendencia)}</div>
+          ${meu ? `<div class="l2" style="gap:8px;margin-top:6px"><button type="button" class="bt pri" style="margin:0;flex:1" data-pvc="${x.id}">Continuar</button><button type="button" class="bt" style="margin:0;flex:1" data-pvd="${x.id}">Descartar</button></div>` : ""}</div>`; }).join("")}</div>` : ""}
     ${vs.length ? vs.map(v => { const ps = its.filter(i => i.venda_id === v.id), q = ps.reduce((s, i) => s + Number(i.quantidade), 0);
       return `<button type="button" class="res" data-vda="${v.id}"><span class="inf"><b>Nº ${v.id} · ${brl(Number(v.valor_total) - Number(v.credito_usado || 0))}${v.cancelada_em ? ' <span class="tag fora">cancelada</span>' : ""}${temNf(v.id, 1) ? ' <span class="tag ok">NF</span>' : temNf(v.id) ? ' <span class="tag">NF teste</span>' : ""}</b>
         <span class="mut">${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(String(v.vendedora_nome || "").split(" ")[0])}${nomeCli(v.cliente_id) ? " · " + esc(nomeCli(v.cliente_id)) : ""}</span>
@@ -825,6 +907,8 @@ async function telaVendas() {
   let tNum = null;
   $("vdnum").oninput = e => { clearTimeout(tNum); tNum = setTimeout(() => { FVC.num = soDig(e.target.value); telaVendas().then(() => { const i = $("vdnum"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); };
   $("tela").querySelectorAll("[data-vda]").forEach(b => b.onclick = () => ir("#vd/" + b.dataset.vda));
+  $("tela").querySelectorAll("[data-pvc]").forEach(b => b.onclick = () => continuarPrevenda(pres.find(x => x.id === +b.dataset.pvc)));
+  $("tela").querySelectorAll("[data-pvd]").forEach(b => b.onclick = () => descartarPrevenda(pres.find(x => x.id === +b.dataset.pvd)));
 }
 async function telaVendaVer(id) {
   $("tela").innerHTML = '<div class="dica">Carregando a venda…</div>';
