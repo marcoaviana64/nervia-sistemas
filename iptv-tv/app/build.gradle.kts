@@ -39,6 +39,24 @@ android {
     }
     buildFeatures { buildConfig = true }
 
+    // Dois sabores da mesma base: "tv" (NVPlayer da TV, applicationId original) e "celular" (NVPlayer Lite, app de toque
+    // para celular — pedido do Marco em 27/11/2026). O Lite tem applicationId próprio, então os dois coexistem no mesmo
+    // aparelho. Toda a camada de dados (Xtream, M3U, Repositório, Rede, Licença, Telemetria, EPG) é compartilhada por
+    // src/main; cada sabor traz só a sua tela (MainActivity para a TV, CelularActivity para o Lite, em src/celular).
+    flavorDimensions += "tela"
+    productFlavors {
+        create("tv") {
+            dimension = "tela"
+            // applicationId herdado: app.iptv.player (instala por cima das versões anteriores da TV)
+        }
+        create("celular") {
+            dimension = "tela"
+            applicationId = "app.iptv.player.lite"
+            versionCode = 1
+            versionName = "1.0"
+        }
+    }
+
     signingConfigs {
         if (assinatura.isNotEmpty()) {
             create("propria") {

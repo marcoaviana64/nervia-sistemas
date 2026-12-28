@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  NVPlayer Lite (sabor "celular"): app de TOQUE para celular. Reaproveita o motor do NVPlayer da TV (src/main) e troca a
+  tela única da TV (MainActivity) pela CelularActivity, feita para telas em pé/deitadas e navegação por toque.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- celular/tablet (toque obrigatório; não é app de TV) -->
+    <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
+
+    <application>
+        <!-- a tela da TV não entra no Lite -->
+        <activity android:name=".MainActivity" tools:node="remove" />
+
+        <activity
+            android:name=".CelularActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|smallestScreenSize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
