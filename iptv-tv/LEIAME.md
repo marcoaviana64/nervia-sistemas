@@ -302,6 +302,8 @@ link direto para o APK. Na TV, permitir "Fontes desconhecidas" / "Instalar apps 
 
 **1.1 (28/12/2026, o Marco: "escolhi um canal e não aparece vídeo, aparece só áudio")**: o `PlayerView` do Lite passou a usar **TextureView** (`celular/res/layout/player_celular.xml`, `surface_type="texture_view"`, inflado no `onCreate` no lugar do `PlayerView(this)` que nascia `surface_view`). A SurfaceView padrão renderiza numa camada separada e abre um "buraco" na janela; sobreposta ao fundo temático do app, em alguns celulares esse buraco não compõe e o resultado é som sem imagem. A TextureView desenha na própria árvore de views e compõe certo (mesmo motivo da prévia da TV, 2.8). Na TV o vídeo em tela cheia continua em SurfaceView (mais leve; a 2.11 voltou a ela por travamento) — a troca é só no Lite.
 
+**1.2 (28/12/2026, a TextureView NÃO bastou — continuou só áudio no celular do Marco)**: duas coisas. (1) `setEnableDecoderFallback(true)` no `DefaultRenderersFactory` do player — se o 1º decodificador de vídeo falha ao iniciar, o ExoPlayer tenta outro em vez de ficar só no áudio. (2) **Diagnóstico no canto** da tela ao abrir o canal (TextView `diag`, pelos listeners do player): mostra "sem faixa de vídeo (só áudio)", "codec de vídeo não suportado: &lt;codec&gt;", "vídeo LxA", "✓ imagem LxA" (some em 4 s) ou "erro &lt;código&gt;". Serve para separar **problema do aparelho** (codec que o celular não decodifica — o mesmo stream toca na TV box porque o decodificador é outro) de **problema de tela** (tem vídeo e renderiza o 1º quadro, mas não pinta).
+
 Fase 1 ainda SEM atualização pelo próprio app: o Marco baixa o APK novo pelo navegador do celular e instala por cima (a mesma chave de produção garante que atualiza sem desinstalar).
 
 ## Assinatura

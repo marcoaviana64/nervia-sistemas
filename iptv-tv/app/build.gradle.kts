@@ -52,8 +52,8 @@ android {
         create("celular") {
             dimension = "tela"
             applicationId = "app.iptv.player.lite"
-            versionCode = 2
-            versionName = "1.1"
+            versionCode = 3
+            versionName = "1.2"
         }
     }
 
