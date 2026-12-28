@@ -31,6 +31,11 @@ const PDF_CSS = `
   .barra{display:block;height:7px;background:#eaf1f4;border-radius:4px}.barra i{display:block;height:7px;background:#107e99;border-radius:4px;min-width:1px}
   .nota{border-left:3px solid #107e99;padding:2px 0 2px 10px;color:#4f5f73;font-size:11px}.nota p{margin:0 0 4px}.nota b{color:#0f1b2d}`;
 
+// iPad, iPhone e Safari (WebKit; no iPad o Chrome também é WebKit): a impressão ignora a margem zero do @page e põe a do sistema.
+// Folha mais baixa, com folga, e margem interna menor (a do sistema soma): sem isso, cada folha passava do papel e saía uma em branco.
+const PDF_CSS_WEBKIT = ".folha{height:262mm;padding:3mm 7mm 2mm}";
+const ehWebkit = () => /^Apple/.test(navigator.vendor || "");
+
 const semExt = n => String(n || "").replace(/\.(mp4|m4v|jpe?g|png)$/i, "");
 const barraPdf = (v, max) => `<span class="barra"><i style="width:${max ? (v / max * 100).toFixed(1) : 0}%"></i></span>`;
 const plural = (n, um, varios) => `${numBR(n)} ${n === 1 ? um : varios}`;
@@ -141,7 +146,7 @@ async function relImprimir() {
   const periodo = `${c.dias === 1 ? "1º" : `1º a ${c.dias}`} de ${mes}${parcial ? " (mês em andamento)" : ""}`;
   const titulo = `Tempo de tela - ${CONTA.nome} - ${mes}${c.telaSel ? " - " + c.telaSel : ""}`;
   const gerado = new Date().toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${PDF_CSS}</style></head><body></body></html>`);
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${PDF_CSS}${ehWebkit() ? PDF_CSS_WEBKIT : ""}</style></head><body></body></html>`);
   w.document.close();
   montarFolhas(w.document, blocosRelatorio(c, periodo),
     `<img src="${location.origin}/img/nervia-logo.png" alt="Nervia Tecnologia"><div><b>Relatório de tempo de tela</b><br>${esc(CONTA.nome)} · ${esc(mes)}${c.telaSel ? " · " + esc(c.telaSel) : ""}</div>`,
