@@ -306,6 +306,8 @@ link direto para o APK. Na TV, permitir "Fontes desconhecidas" / "Instalar apps 
 
 **1.3 (28/12/2026, a 1.2 ficou presa em "abrindo…" com só áudio no Galaxy do Marco)**: o diagnóstico virou **vivo e completo** (`atualizarDiag`, chamado nos listeners `onPlaybackStateChanged`/`onTracksChanged`/`onVideoSizeChanged`/`onRenderedFirstFrame`/`onPlayerError`): mostra sempre o estado (carregando/tocando), o codec da faixa de vídeo, se está "NÃO-SUP" (sem decodificador) ou "não-sel" (não selecionada), o tamanho e "✓img" quando pinta o 1º quadro — numa foto só já dá para ver se é codec do aparelho ou tela. Além disso o `player.prepare()` passou para dentro de `playerView.post{}` (prepara depois do layout, com a TextureView já criada, dando mais chance à superfície).
 
+**1.4 (28/12/2026, a 1.3 ainda ficou em "abrindo…" no Galaxy)**: o diag passou a mostrar a **versão do app** ("v1.4 …", para a foto confirmar que o APK novo foi instalado, não um do cache do navegador) e a ser atualizado **por relógio a cada 1 s** (`agendarDiag`), além dos callbacks — o estado real aparece mesmo que nenhum evento do ExoPlayer dispare. O `prepare()` voltou a rodar direto (sem `post{}`).
+
 Fase 1 ainda SEM atualização pelo próprio app: o Marco baixa o APK novo pelo navegador do celular e instala por cima (a mesma chave de produção garante que atualiza sem desinstalar).
 
 ## Assinatura

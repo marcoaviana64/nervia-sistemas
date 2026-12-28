@@ -676,10 +676,15 @@ class CelularActivity : ComponentActivity() {
         playerView.visibility = View.VISIBLE
         playerAberto = true
         primeiroFrame = false
-        diag.text = "abrindo…"; diag.visibility = View.VISIBLE
-        // prepare depois do layout, para a superfície (TextureView) já existir quando o decodificador começa.
-        playerView.post { if (playerAberto) { player.prepare(); player.playWhenReady = true } }
+        player.prepare(); player.playWhenReady = true
+        diag.text = "abrindo… v${BuildConfig.VERSION_NAME}"; diag.visibility = View.VISIBLE
+        agendarDiag()   // atualiza o diagnóstico por relógio (1 s), além dos callbacks
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    // Atualiza o diag a cada 1 s enquanto o player está aberto, mesmo que nenhum callback do ExoPlayer dispare.
+    private fun agendarDiag() {
+        h.postDelayed({ if (playerAberto) { atualizarDiag(); agendarDiag() } }, 1000)
     }
 
     private fun fecharPlayer() {
@@ -703,7 +708,7 @@ class CelularActivity : ComponentActivity() {
     // Mostra TUDO sempre, para separar numa foto só: codec do aparelho × superfície/tela.
     private fun atualizarDiag(extra: String? = null) {
         if (!playerAberto) return
-        val sb = StringBuilder()
+        val sb = StringBuilder("v${BuildConfig.VERSION_NAME} ")
         sb.append(when (player.playbackState) {
             Player.STATE_IDLE -> "parado"; Player.STATE_BUFFERING -> "carregando"
             Player.STATE_READY -> "tocando"; Player.STATE_ENDED -> "fim"; else -> "?"
