@@ -304,6 +304,8 @@ link direto para o APK. Na TV, permitir "Fontes desconhecidas" / "Instalar apps 
 
 **1.2 (28/12/2026, a TextureView NÃO bastou — continuou só áudio no celular do Marco)**: duas coisas. (1) `setEnableDecoderFallback(true)` no `DefaultRenderersFactory` do player — se o 1º decodificador de vídeo falha ao iniciar, o ExoPlayer tenta outro em vez de ficar só no áudio. (2) **Diagnóstico no canto** da tela ao abrir o canal (TextView `diag`, pelos listeners do player): mostra "sem faixa de vídeo (só áudio)", "codec de vídeo não suportado: &lt;codec&gt;", "vídeo LxA", "✓ imagem LxA" (some em 4 s) ou "erro &lt;código&gt;". Serve para separar **problema do aparelho** (codec que o celular não decodifica — o mesmo stream toca na TV box porque o decodificador é outro) de **problema de tela** (tem vídeo e renderiza o 1º quadro, mas não pinta).
 
+**1.3 (28/12/2026, a 1.2 ficou presa em "abrindo…" com só áudio no Galaxy do Marco)**: o diagnóstico virou **vivo e completo** (`atualizarDiag`, chamado nos listeners `onPlaybackStateChanged`/`onTracksChanged`/`onVideoSizeChanged`/`onRenderedFirstFrame`/`onPlayerError`): mostra sempre o estado (carregando/tocando), o codec da faixa de vídeo, se está "NÃO-SUP" (sem decodificador) ou "não-sel" (não selecionada), o tamanho e "✓img" quando pinta o 1º quadro — numa foto só já dá para ver se é codec do aparelho ou tela. Além disso o `player.prepare()` passou para dentro de `playerView.post{}` (prepara depois do layout, com a TextureView já criada, dando mais chance à superfície).
+
 Fase 1 ainda SEM atualização pelo próprio app: o Marco baixa o APK novo pelo navegador do celular e instala por cima (a mesma chave de produção garante que atualiza sem desinstalar).
 
 ## Assinatura
