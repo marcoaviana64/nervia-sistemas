@@ -48,24 +48,41 @@ function somar(linhas, chave, extra) {
   return [...m.values()].sort((x, y) => y.segundos - x.segundos);
 }
 
-function vRelatorio() {
-  if (!CONTA) return avisoConta();
-  if (!REL.mes) REL.mes = hojeBR().slice(0, 7);
-  if (REL.chave !== CONTA.id + "|" + REL.mes) { carregarRelatorio(); }
+/** Nome atual de cada mídia: o que está hoje na pasta do Drive; se já saiu da pasta, o último nome registrado no mês. */
+function nomesAtuais(linhas) {
+  const m = new Map();
+  for (const l of linhas) m.set(l.drive_id, l.nome);   // as linhas vêm em ordem de dia
+  for (const x of MIDIAS) if (m.has(x.drive_id)) m.set(x.drive_id, x.nome);
+  return m;
+}
+
+/** Todos os números do relatório (mês, conta e TV escolhidos), usados na tela e no PDF. */
+function relCalcular() {
   const todas = REL.linhas || [];
   const telasDoMes = somar(todas, l => l.tela_id, l => ({ id: l.tela_id, nome: l.tela_nome }));
   // o nome mais recente de cada TV (a TV pode ter sido renomeada no mês)
   for (const t of telasDoMes) t.nome = (todas.filter(l => l.tela_id === t.id).pop() || {}).tela_nome || t.nome;
   if (REL.tela && !telasDoMes.some(t => t.id === REL.tela)) REL.tela = "";
   const linhas = REL.tela ? todas.filter(l => l.tela_id === REL.tela) : todas;
-  const dias = diasPeriodo(REL.mes);
-  const total = linhas.reduce((a, l) => a + Number(l.segundos), 0), vezes = linhas.reduce((a, l) => a + l.vezes, 0);
-  const porMidia = somar(linhas, l => l.drive_id, l => ({ nome: l.nome, tipo: l.tipo }));
-  const porTela = somar(linhas, l => l.tela_id, l => ({ id: l.tela_id, nome: (telasDoMes.find(t => t.id === l.tela_id) || {}).nome || l.tela_nome }));
-  const porTelaMidia = somar(linhas, l => l.tela_id + "|" + l.drive_id, l => ({ tela: l.tela_id, nome: l.nome, tipo: l.tipo }));
-  const nomeTela = id => (porTela.find(t => t.id === id) || {}).nome || "";
+  const nomes = nomesAtuais(todas);
+  const nomeTela = id => (telasDoMes.find(t => t.id === id) || {}).nome || "";
+  return {
+    telasDoMes, linhas, nomeTela, dias: diasPeriodo(REL.mes),
+    total: linhas.reduce((a, l) => a + Number(l.segundos), 0), vezes: linhas.reduce((a, l) => a + l.vezes, 0),
+    porMidia: somar(linhas, l => l.drive_id, l => ({ nome: nomes.get(l.drive_id), tipo: l.tipo })),
+    porTela: somar(linhas, l => l.tela_id, l => ({ id: l.tela_id, nome: nomeTela(l.tela_id) || l.tela_nome })),
+    porTelaMidia: somar(linhas, l => l.tela_id + "|" + l.drive_id, l => ({ tela: l.tela_id, nome: nomes.get(l.drive_id), tipo: l.tipo })),
+    porDia: somar(linhas, l => l.dia, l => ({ dia: l.dia })),
+    telaSel: REL.tela ? nomeTela(REL.tela) : "",
+  };
+}
+
+function vRelatorio() {
+  if (!CONTA) return avisoConta();
+  if (!REL.mes) REL.mes = hojeBR().slice(0, 7);
+  if (REL.chave !== CONTA.id + "|" + REL.mes) { carregarRelatorio(); }
+  const { telasDoMes, linhas, nomeTela, dias, total, vezes, porMidia, porTela, porTelaMidia, telaSel } = relCalcular();
   const totTela = id => (porTela.find(t => t.id === id) || {}).segundos || 0;
-  const telaSel = REL.tela ? nomeTela(REL.tela) : "";
 
   const controles = `<div class="card noprint"><h2>Tempo de tela<span class="dir">
       <button class="bt" data-acao="relImprimir" ${linhas.length ? "" : "disabled"}>Imprimir / PDF</button>
@@ -75,13 +92,11 @@ function vRelatorio() {
       <div><label for="relTela">TV</label><select id="relTela"><option value="">Todas as TVs</option>${telasDoMes.map(t => `<option value="${t.id}" ${t.id === REL.tela ? "selected" : ""}>${esc(t.nome)}</option>`).join("")}</select></div>
     </div>
     <p class="mut">Tempo em que cada mídia ficou de fato na tela (TV ligada, com o app aberto), anotado pela própria TV, inclusive sem internet, em horário de Brasília. Exibições de menos de 1 segundo não contam. <b>Os números de cada dia chegam no dia seguinte</b>: a TV manda uma vez por dia, depois da meia-noite (ou quando a internet voltar). A contagem começa quando a TV recebe o app 1.6 ou mais novo.</p></div>`;
-  const cabecalho = `<div class="so-imp"><div class="imp-topo"><div><b>Relatório de tempo de tela</b><br>${esc(CONTA.nome)} · ${esc(mesNome(REL.mes))}${telaSel ? " · " + esc(telaSel) : ""}</div>
-    <div class="mut">Mídia Indoor · Nervia Tecnologia<br>Gerado em ${new Date().toLocaleString("pt-BR", { timeZone: TZ, day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}</div></div></div>`;
   if (REL.erro) return controles + `<div class="aviso crit">Não foi possível carregar o relatório: ${esc(REL.erro)}</div>`;
   if (!REL.linhas) return controles + '<div class="vazio">Carregando…</div>';
   if (!linhas.length) return controles + `<div class="vazio">Nenhuma exibição registrada em ${esc(mesNome(REL.mes))}${telaSel ? " nesta TV" : ""}.${REL.mes === hojeBR().slice(0, 7) ? " Os números de hoje chegam amanhã." : ""}</div>`;
 
-  return controles + cabecalho + `<div class="kpis">
+  return controles + `<div class="kpis">
       <div class="kpi"><b>${tempoTxt(total)}</b><span>tempo de tela no período</span></div>
       <div class="kpi"><b>${numBR(vezes)}</b><span>exibições</span></div>
       <div class="kpi"><b>${porMidia.length}</b><span>mídias exibidas</span></div>
@@ -102,41 +117,7 @@ function vRelatorio() {
       <tr><th>TV</th><th>Mídia</th><th class="num">Exibições</th><th class="num">Tempo de tela</th><th class="num">% do tempo da TV</th></tr>
       ${porTelaMidia.sort((a, b) => nomeTela(a.tela).localeCompare(nomeTela(b.tela), "pt-BR") || b.segundos - a.segundos)
         .map(x => `<tr><td>${esc(nomeTela(x.tela))}</td><td>${esc(x.nome)}</td><td class="num">${numBR(x.vezes)}</td><td class="num">${tempoTxt(x.segundos)}</td><td class="num">${pctTxt(x.segundos, totTela(x.tela))}</td></tr>`).join("")}
-    </table></div></div>`}
-    <p class="mut so-imp">Tempo em que cada mídia ficou de fato na tela (TV ligada, com o app aberto), anotado pela própria TV, em horário de Brasília. Média por dia = tempo ÷ ${dias} dia(s) do período${REL.mes === hojeBR().slice(0, 7) ? " (até ontem)" : ""}.</p>`;
-}
-
-/** Impressão / PDF numa janela só com o relatório (pedido do Marco em 18/11/2026: impresso de dentro da Área do Cliente
- *  saía com o cabeçalho do site e o do navegador). Margem da folha zero (@page) = o navegador não tem onde pôr o cabeçalho
- *  e o rodapé dele (endereço, data, título); a margem fica no corpo da página. */
-function relImprimir() {
-  const copia = $("tela").cloneNode(true);
-  copia.querySelectorAll(".noprint, button, select, input").forEach(n => n.remove());
-  copia.querySelectorAll(".so-imp").forEach(n => n.classList.remove("so-imp"));
-  const titulo = `Tempo de tela - ${CONTA.nome} - ${mesNome(REL.mes)}`;
-  const w = window.open("", "_blank");
-  if (!w) { msg("err", "O navegador bloqueou a janela da impressão. Permita janelas deste site e tente de novo."); return; }
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
-    @page{size:A4;margin:0}
-    *{box-sizing:border-box}
-    body{margin:0;padding:14mm 13mm;font:12px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f1b2d;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .imp-topo{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;border-bottom:2px solid #107e99;padding-bottom:8px;margin-bottom:14px;font-size:14px}
-    .imp-topo b{font-size:17px}.mut{color:#4f5f73;font-size:11px}
-    .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
-    .kpi{border:1px solid #ccd6de;border-radius:8px;padding:8px 10px}.kpi b{font-size:17px;display:block}.kpi span{font-size:11px;color:#4f5f73}
-    .card{border:1px solid #ccd6de;border-radius:8px;padding:10px 12px;margin-bottom:12px;break-inside:avoid}
-    .card h2{font-size:13px;margin:0 0 6px}
-    table{width:100%;border-collapse:collapse;font-size:11.5px}
-    th,td{text-align:left;padding:5px 4px;border-bottom:1px solid #dde6ec;vertical-align:top}
-    th{color:#4f5f73;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
-    td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-    tr.tot td{font-weight:700;border-top:2px solid #ccd6de}
-    tr{break-inside:avoid}
-    .tag{display:inline-block;font-size:10px;padding:1px 6px;border-radius:999px;background:#eaf1f4;color:#4f5f73;font-weight:600}
-  </style></head><body>${copia.innerHTML}</body></html>`);
-  w.document.close();
-  w.addEventListener("afterprint", () => w.close());
-  setTimeout(() => { w.focus(); w.print(); }, 300);
+    </table></div></div>`}`;
 }
 
 /** CSV por dia (separado por ponto e vírgula, com BOM, para abrir certo no Excel). */

@@ -87,6 +87,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento: contas e licenças de cada unidade, mudanças entre exportações e licenças pagas sem uso."],
   ],
   "midia": [
+    ["2.15", "Relatório de tempo de tela pronto para mandar ao cliente: PDF novo, com capa, resumo do mês, gráfico por dia e um quadro para cada TV; toda página tem cabeçalho, rodapé e número, e os quadros compridos continuam na página seguinte sem deixar folha vazia. O nome da mídia é o que está hoje na pasta: renomeou o arquivo, o relatório acompanha."],
     ["2.14", "Rodapé mais fino e mais transparente, para não atrapalhar o vídeo, com a marca Mídia Indoor em letra pequena e um QR code que aparece só 15 segundos a cada 3 minutos: quem olha a TV aponta o celular e conhece o produto na página nervia.com.br/midia. (app da TV 1.17)"],
     ["2.13", "Painel: a versão do app de cada TV aparece em destaque (verde = versão mais nova) e cada TV mostra se o rodapé está ligado ou desligado."],
     ["2.12", "Atualização do app mais fácil: a tela de instalação fica 10 minutos na TV sem o app voltar por cima, e enquanto a atualização espera aparece um aviso no canto; apertar OK no controle abre a instalação. No painel, \"Atualizar app\" vale também para as TVs com pedido de uma versão anterior. (app da TV 1.16)"],
