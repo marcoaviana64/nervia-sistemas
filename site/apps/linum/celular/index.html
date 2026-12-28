@@ -122,6 +122,14 @@ dialog.vitrine:fullscreen .vplayer{max-height:none;aspect-ratio:auto;height:calc
 .tmprev .b{font-weight:700}.tmprev .g{font-size:22px;line-height:1.15}
 .acoes{display:flex;flex-direction:column;gap:0;margin-top:8px}
 details.campo summary{color:var(--accent);font-weight:600}
+/* 3.35: listas que abrem ao tocar (pré-vendas e vendas por dia) */
+details.dobra{padding:0;overflow:hidden}
+details.dobra>summary{list-style:none;cursor:pointer;padding:12px 14px;display:flex;align-items:center;gap:8px}
+details.dobra>summary::-webkit-details-marker{display:none}
+details.dobra>summary::before{content:"▸";color:var(--accent);font-size:14px;transition:transform .15s}
+details.dobra[open]>summary::before{transform:rotate(90deg)}
+details.dobra>summary .tot{margin:0 0 0 auto;font-weight:600}
+details.dobra .dentro{padding:0 10px 10px}
 /* leitor de código de barras */
 .scan{position:fixed;inset:0;z-index:20;background:#000;display:flex;flex-direction:column}
 .scan video{flex:1;width:100%;object-fit:cover;min-height:0}
@@ -871,6 +879,7 @@ function descartarPrevenda(x) {
 // Lista pela mesma regra do sistema completo: quem vende vê as próprias (e as que digitou), a Dona vê todas.
 // A nota fiscal já emitida (DANFE na térmica): 3.33, também quem vendeu, pela lin_nfce_da_venda; emitir continua só da Dona.
 const FVC = { dias: 0, num: "" };
+const VD_ABERTOS = new Set(), VD_MEXIDO = new Set();   // 3.35: o que a pessoa abriu/fechou fica assim ao voltar
 async function telaVendas() {
   $("tela").innerHTML = '<div class="dica">Carregando as vendas…</div>';
   const de = somaDias(hoje(), -FVC.dias);
@@ -887,26 +896,30 @@ async function telaVendas() {
     }
   } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   const nomeCli = id => (id && CLIENTES && (CLIENTES.find(c => c.id === id) || {}).nome) || "";
+  const dias = []; vs.forEach(v => { const g = dias.find(x => x[0] === v.data); if (g) g[1].push(v); else dias.push([v.data, [v]]); });
+  dias.sort((a, b) => a[0] < b[0] ? 1 : -1);
   const temNf = (id, amb) => nfs.some(x => x.venda_id === id && (!amb || x.ambiente === amb));
   $("tela").innerHTML = `<div class="card"><h2>Vendas</h2>
       <div class="pilulas">${[[0, "Hoje"], [7, "7 dias"], [30, "30 dias"]].map(([d, t]) => `<button type="button" class="pilula${!FVC.num && FVC.dias === d ? " on" : ""}" data-vd="${d}" style="${!FVC.num && FVC.dias === d ? "background:var(--accent);color:#fff;border-color:var(--accent)" : ""}">${t}</button>`).join("")}</div>
       <div class="campo"><input id="vdnum" type="search" inputmode="numeric" placeholder="Nº da venda" value="${esc(FVC.num)}" aria-label="Número da venda"></div></div>
-    ${pres.length ? `<div class="card" id="vdpres"><h3>Pré-vendas em aberto (${n(pres.length)})</h3>
+    ${pres.length ? `<details class="card dobra" id="vdpres" data-dobra="pres"${VD_ABERTOS.has("pres") ? " open" : ""}><summary><b>Pré-vendas em aberto (${n(pres.length)})</b><span class="tot">${brl(pres.reduce((a, x) => a + Number(x.total || 0), 0))}</span></summary><div class="dentro">
       <div class="mut" style="font-size:13px">Guardadas para conferir preço, estoque ou transferência. Não mexeram no estoque.</div>
       ${pres.map(x => { const meu = ADMIN || PAPEL === "dono" || x.criado_por === EU;
         return `<div class="it"><div><b>Nº ${x.id} · ${n(x.pecas)} peça${x.pecas === 1 ? "" : "s"} · ${brl(x.total)}</b><br>
           <span class="mut" style="font-size:13px">${esc(loja(x.loja_id).nome)} · ${esc(String(x.criado_nome || "").split(" ")[0])}${nomeCli(x.cliente_id) ? " · " + esc(nomeCli(x.cliente_id)) : ""} · ${quando(x.atualizado_em || x.criado_em)}</span><br>
           <span class="tag">pendência</span> ${esc(x.pendencia)}</div>
-          ${meu ? `<div class="l2" style="gap:8px;margin-top:6px"><button type="button" class="bt pri" style="margin:0;flex:1" data-pvc="${x.id}">Continuar</button><button type="button" class="bt" style="margin:0;flex:1" data-pvd="${x.id}">Descartar</button></div>` : ""}</div>`; }).join("")}</div>` : ""}
-    ${vs.length ? vs.map(v => { const ps = its.filter(i => i.venda_id === v.id), q = ps.reduce((s, i) => s + Number(i.quantidade), 0);
+          ${meu ? `<div class="l2" style="gap:8px;margin-top:6px"><button type="button" class="bt pri" style="margin:0;flex:1" data-pvc="${x.id}">Continuar</button><button type="button" class="bt" style="margin:0;flex:1" data-pvd="${x.id}">Descartar</button></div>` : ""}</div>`; }).join("")}</div></details>` : ""}
+    ${vs.length ? dias.map(([d, l], k) => `<details class="card dobra" data-dobra="${d}"${FVC.num || (VD_ABERTOS.has(d) ? true : !VD_MEXIDO.has(d) && k === 0) ? " open" : ""}><summary><b>${d === hoje() ? "Hoje, " : ""}${dataBR(d)}</b> <span class="mut">${n(l.length)} venda${l.length === 1 ? "" : "s"}</span><span class="tot">${brl(l.filter(v => !v.cancelada_em).reduce((a, v) => a + Number(v.valor_total) - Number(v.credito_usado || 0), 0))}</span></summary><div class="dentro">
+      ${l.map(v => { const ps = its.filter(i => i.venda_id === v.id), q = ps.reduce((s, i) => s + Number(i.quantidade), 0);
       return `<button type="button" class="res" data-vda="${v.id}"><span class="inf"><b>Nº ${v.id} · ${brl(Number(v.valor_total) - Number(v.credito_usado || 0))}${v.cancelada_em ? ' <span class="tag fora">cancelada</span>' : ""}${temNf(v.id, 1) ? ' <span class="tag ok">NF</span>' : temNf(v.id) ? ' <span class="tag">NF teste</span>' : ""}</b>
         <span class="mut">${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(String(v.vendedora_nome || "").split(" ")[0])}${nomeCli(v.cliente_id) ? " · " + esc(nomeCli(v.cliente_id)) : ""}</span>
-        <span class="mut" style="font-size:13px">${n(q)} peça${q === 1 ? "" : "s"}: ${esc(ps.slice(0, 2).map(i => `${i.referencia} ${i.tamanho || ""}`.trim()).join(", "))}${ps.length > 2 ? "…" : ""}</span></span><span class="seta" aria-hidden="true">›</span></button>`; }).join("")
+        <span class="mut" style="font-size:13px">${n(q)} peça${q === 1 ? "" : "s"}: ${esc(ps.slice(0, 2).map(i => `${i.referencia} ${i.tamanho || ""}`.trim()).join(", "))}${ps.length > 2 ? "…" : ""}</span></span><span class="seta" aria-hidden="true">›</span></button>`; }).join("")}</div></details>`).join("")
       : `<div class="dica">${FVC.num ? `Venda nº ${esc(FVC.num)} não encontrada (ou não é sua).` : "Nenhuma venda no período."}</div>`}`;
   $("tela").querySelectorAll("[data-vd]").forEach(b => b.onclick = () => { FVC.dias = +b.dataset.vd; FVC.num = ""; telaVendas(); });
   let tNum = null;
   $("vdnum").oninput = e => { clearTimeout(tNum); tNum = setTimeout(() => { FVC.num = soDig(e.target.value); telaVendas().then(() => { const i = $("vdnum"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); };
   $("tela").querySelectorAll("[data-vda]").forEach(b => b.onclick = () => ir("#vd/" + b.dataset.vda));
+  $("tela").querySelectorAll("details[data-dobra]").forEach(d => d.ontoggle = () => { const k = d.dataset.dobra; VD_MEXIDO.add(k); if (d.open) VD_ABERTOS.add(k); else VD_ABERTOS.delete(k); });
   $("tela").querySelectorAll("[data-pvc]").forEach(b => b.onclick = () => continuarPrevenda(pres.find(x => x.id === +b.dataset.pvc)));
   $("tela").querySelectorAll("[data-pvd]").forEach(b => b.onclick = () => descartarPrevenda(pres.find(x => x.id === +b.dataset.pvd)));
 }

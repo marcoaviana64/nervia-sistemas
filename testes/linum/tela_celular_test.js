@@ -240,7 +240,10 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       // ---------------- vendas: lista e reimpressão (3.32)
       await pg.click('#nVendas'); await pg.waitForSelector('[data-vda="78"]');
       t = await txt();
-      ok(t.includes('Nº 78') && t.includes('Nº 77') && t.includes('Ana Souza'), `${nomeAp}: Vendas lista as vendas de hoje com a cliente`);
+      ok(t.includes('Nº 78') && t.includes('Nº 77') && t.includes('Ana Souza') && t.includes('Hoje,') && await pg.locator('details[data-dobra][open]').count() === 1, `${nomeAp}: Vendas por dia, o dia de hoje aberto, com a cliente`);
+      await pg.click('details[data-dobra] summary'); await pg.waitForTimeout(150);
+      ok(!(await pg.locator('[data-vda="78"]').isVisible()), `${nomeAp}: tocar no dia fecha a lista`);
+      await pg.click('details[data-dobra] summary'); await pg.waitForSelector('[data-vda="78"]', { state: 'visible' });
       await pg.fill('#vdnum', '77'); await pg.waitForTimeout(700);
       ok(await pg.locator('[data-vda]').count() === 1, `${nomeAp}: busca pelo nº da venda`);
       await pg.click('[data-vda="77"]'); await pg.waitForSelector('#vdext');
@@ -269,6 +272,8 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       await pg.click('#vpre'); await pg.waitForSelector('#pvok'); await pg.click('#pvok');
       ok((await pg.locator('#pverr').innerText()).includes('conferido'), `${nomeAp}: pré-venda sem a pendência é recusada`);
       await pg.fill('#pvpend', 'conferir o preço da calça'); await pg.click('#pvok'); await pg.waitForSelector('#vdpres');
+      ok(!(await pg.locator('#vdpres').getAttribute('open')) && !(await pg.locator('[data-pvc]').first().isVisible()), `${nomeAp}: pré-vendas começam fechadas`);
+      await pg.click('#vdpres summary'); await pg.waitForSelector('[data-pvc]', { state: 'visible' });
       t = await txt();
       const pv = await pg.evaluate(() => window.__S.pres[0]);
       ok(t.includes('Pré-vendas em aberto (1)') && t.includes('conferir o preço da calça') && (await pg.locator('#nSac').innerText()) === '' && pv.dados.itens[0].vu === '300,00' && pv.dados.itens[0].manual === true && !!pv.dados.itens[0].ref,
@@ -281,7 +286,7 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       ok((await txt()).includes(`A pré-venda nº ${pv.id} virou esta venda`) && await pg.evaluate(i => window.__S.pres.find(x => x.id === i).situacao === 'vendida' && window.__S.rpc.some(r => r[0] === 'lin_prevenda_vender' && r[1].p_id === i), pv.id),
         `${nomeAp}: registrar a pré-venda chama a venda da pré-venda e ela fecha`);
       await pg.click('#vnova'); await pg.evaluate(() => ir('#peca/p3')); await pg.waitForSelector('[data-addv="x1"]'); await pg.click('[data-addv="x1"]');
-      await pg.click('#nVenda'); await pg.waitForSelector('#vpre'); await pg.click('#vpre'); await pg.fill('#pvpend', 'cliente volta amanhã'); await pg.click('#pvok'); await pg.waitForSelector('[data-pvd]');
+      await pg.click('#nVenda'); await pg.waitForSelector('#vpre'); await pg.click('#vpre'); await pg.fill('#pvpend', 'cliente volta amanhã'); await pg.click('#pvok'); await pg.waitForSelector('[data-pvd]', { state: 'visible' });
       const pv2 = await pg.evaluate(() => window.__S.pres.find(x => x.situacao === 'aberta').id);
       await pg.click(`[data-pvd="${pv2}"]`); await pg.waitForSelector('#pvdok'); await pg.fill('#pvdmot', 'desistiu'); await pg.click('#pvdok');
       await pg.waitForFunction(() => !document.querySelector('#vdpres'));
