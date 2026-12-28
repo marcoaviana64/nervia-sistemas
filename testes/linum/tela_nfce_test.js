@@ -77,6 +77,8 @@ const FALSO = `(() => {
     lin_venda_registrar: ({ p }) => { const id = 10 + S.vendas.length; S.vendas.push(Object.assign(${JSON.stringify(venda(0, 'x', []))}, { id, vendedora_id: p.vendedora_id || eu, data: p.data, pagamentos: p.pagamentos })); return ok(id); },
     lin_venda_comprovante: ({ p_venda, p_cvs }) => { const v = S.vendas.find(x => x.id === p_venda);
       v.pagamentos = v.pagamentos.map((p, i) => (p.forma === 'credito' || p.forma === 'debito') && p_cvs[i] ? { ...p, cv: p_cvs[i].replace(/^0+/, '') } : p); return ok(null); },
+    lin_nfce_da_venda: ({ p_venda }) => { const v = S.vendas.find(x => x.id === p_venda); if (!v || !pode(v)) return erro('Você só imprime a nota fiscal das suas vendas');
+      return ok(S.nfce.filter(n => n.venda_id === p_venda && ['autorizada', 'cancelada'].includes(n.situacao))); },
     lin_vendas_com_nf: ({ p_vendas }) => ok(S.nfce.filter(n => n.situacao === 'autorizada' && p_vendas.includes(n.venda_id))
       .filter(n => S.D.papel === 'dono' || (S.vendas.find(v => v.id === n.venda_id) || {}).vendedora_id === eu).map(n => ({ venda_id: n.venda_id, ambiente: n.ambiente }))),
     lin_ibpt_importar: ({ p }) => { if (p.uf !== 'RJ') return erro('A tabela tem de ser a do RJ');
@@ -288,6 +290,11 @@ async function abrirBoleta(pg, id) {
     await abrirBoleta(pg, 5);
     { const v2 = await pagina(ctx, 'vendedora'); await v2.pg.evaluate(n => { window.__S.nfce = n; }, await pg.evaluate(() => window.__S.nfce)); await vendas(v2.pg);
       ok((await v2.pg.locator('.vrow[data-v="5"] td').first().innerText()).includes('NF teste'), '2.78: a vendedora também vê a etiqueta NF na venda dela');
+      await v2.pg.route('**/qrcode-generator/**', r => r.fulfill({ body: QR_FALSO, contentType: 'text/javascript' }));
+      await abrirBoleta(v2.pg, 5); await v2.pg.waitForSelector('#vnfce [data-nfst]', { timeout: 5000 }).catch(() => {});
+      ok(await v2.pg.locator('#vnfce [data-nfst]').count() >= 1 && await v2.pg.locator('#nfemitir').count() === 0, '3.33: na boleta a vendedora reimprime a nota emitida, sem emitir');
+      if (await v2.pg.locator('#vnfce [data-nfst]').count()) { await v2.pg.locator('#vnfce [data-nfst]').first().click(); await v2.pg.waitForSelector('#dlg2[open] #tmprev', { timeout: 8000 }).catch(() => {});
+        ok((await v2.pg.locator('#tmprev').innerText().catch(() => '')).includes('DANFE NFC-e'), '3.33: a vendedora abre o DANFE na térmica'); }
       await v2.pg.close(); }
     // 2.74: DANFE na impressora térmica (Bluetooth), como o extrato
     await pg.evaluate(BT_FALSO);

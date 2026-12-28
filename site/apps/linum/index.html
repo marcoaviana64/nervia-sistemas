@@ -1224,7 +1224,8 @@ function verVenda(id, abrirCv) {
   $("vfechar").onclick = () => $("dlg").close();
   $("vimp").onclick = () => imprimirVenda(v, its, c);
   $("vterm").onclick = () => extratoVenda(v, its, c);
-  if (controla() && window.nfcePainel) nfcePainel(v, c, $("vnfce"), () => verVenda(id));   // NFC-e (2.72): Dona/admin; 2.98: Estoque também emite
+  if (controla() && window.nfcePainel) nfcePainel(v, c, $("vnfce"), () => verVenda(id));
+  else if (window.nfceSoImprimir) nfceSoImprimir(v, $("vnfce"));   // 3.33: quem vendeu reimprime a nota já emitida   // NFC-e (2.72): Dona/admin; 2.98: Estoque também emite
   f.querySelectorAll("[data-ajuste]").forEach(b => b.onclick = () => novoAjuste(v, its.find(i => i.id === +b.dataset.ajuste), () => verVenda(id)));
   sb.from("lin_ajustes").select("*").eq("venda_id", v.id).order("id").then(({ data }) => {
     if (!data || !data.length || !$("vajustes")) return;

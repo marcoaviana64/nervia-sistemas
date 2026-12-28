@@ -5175,6 +5175,21 @@ select pg_temp.ok((select count(*) = 0 from lin_nfce), 'nfce 2.78: vendedora con
 reset role;
 select pg_temp.erro2($$set role anon; select * from lin_vendas_com_nf(array[1::bigint])$$, 'permission', 'nfce 2.78: sem login não consulta');
 reset role;
+-- Linum 3.33: a vendedora reimprime a nota das próprias vendas (sem ler a tabela)
+create temp table nf_dela as select (select id from lin_vendas where vendedora_id = '00000000-0000-0000-0000-00000000000c' and cancelada_em is null order by id desc limit 1) as venda,
+  (select id from lin_vendas where vendedora_id <> '00000000-0000-0000-0000-00000000000c' and coalesce(criado_por, '00000000-0000-0000-0000-000000000000') <> '00000000-0000-0000-0000-00000000000c' order by id desc limit 1) as outra;
+grant select on nf_dela to authenticated;
+select pg_temp.ok((select venda is not null and outra is not null from nf_dela), 'nfce 3.33: preparo do teste (venda da vendedora e de outra pessoa)');
+set role authenticated; select pg_temp.como('00000000-0000-0000-0000-00000000000b');
+select pg_temp.ok((select jsonb_array_length(lin_nfce_da_venda((select venda from nfce_ids))) >= 1
+  and lin_nfce_da_venda((select venda from nfce_ids)) -> 0 ? 'xml' and not (lin_nfce_da_venda((select venda from nfce_ids)) -> 0 ? 'obs_interna')), 'nfce 3.33: a nota da venda sai com o XML e sem a observação interna');
+select pg_temp.como('00000000-0000-0000-0000-00000000000c');
+select pg_temp.ok((select jsonb_typeof(lin_nfce_da_venda((select venda from nf_dela))) = 'array'), 'nfce 3.33: vendedora lê as notas da própria venda');
+select pg_temp.erro2($$select lin_nfce_da_venda((select outra from nf_dela))$$, 'suas vendas', 'nfce 3.33: vendedora não lê a nota da venda de outra');
+select pg_temp.ok((select count(*) = 0 from lin_nfce), 'nfce 3.33: a tabela das notas continua fechada para a vendedora');
+reset role;
+select pg_temp.erro2($$set role anon; select lin_nfce_da_venda(1)$$, 'permission', 'nfce 3.33: sem login não lê');
+reset role;
 -- ======================================================== Linum 2.79: troca de presente e transferência de crédito
 insert into lin_clientes (id, nome, telefone, criado_nome) values ('c0000000-0000-0000-0000-0000000000a1', 'Compradora Presente', '21900000001', 't'),
   ('c0000000-0000-0000-0000-0000000000a2', 'Ganhou Presente', '21900000002', 't');
