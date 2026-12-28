@@ -27,13 +27,14 @@ const PERFIL = { c1: { compras: [
 
 const FALSO = `(() => {
   const S = window.__S = { D: ${JSON.stringify(DADOS)}, rpc: [], cli: ${JSON.stringify(CLI)}, perfil: ${JSON.stringify(PERFIL)}, logado: __LOGADO__,
-    vendas: [], itens: [], contatos: [{ id: 1, cliente_id: 'c1', em: '${dia(-3)}T13:00:00Z', por: 'u-vendedora', por_nome: 'Silvana', canal: 'whatsapp', resultado: 'vai_a_loja', texto: 'Vem semana que vem' }] };
+    vendas: [], itens: [], nfce: [], contatos: [{ id: 1, cliente_id: 'c1', em: '${dia(-3)}T13:00:00Z', por: 'u-vendedora', por_nome: 'Silvana', canal: 'whatsapp', resultado: 'vai_a_loja', texto: 'Vem semana que vem' }] };
   S.D.papel = '__PAPEL__';
   const eu = 'u-' + S.D.papel;
   const ok = data => Promise.resolve({ data, error: null }), erro = m => Promise.resolve({ data: null, error: { message: m } });
-  const tabela = t => ({ lin_clientes: S.cli, lin_contatos: S.contatos, lin_vendas: S.vendas, lin_venda_itens: S.itens }[t] || []);
+  const tabela = t => ({ lin_clientes: S.cli, lin_contatos: S.contatos, lin_vendas: S.vendas, lin_venda_itens: S.itens, lin_nfce: S.D.papel === 'vendedora' ? [] : S.nfce }[t] || []);
   const consulta = tab => { const f = []; let um = false;
-    const q = { select: () => q, order: () => q, eq: (c, v) => { f.push(x => x[c] === v); return q; },
+    const q = { select: () => q, order: () => q, limit: () => q, eq: (c, v) => { f.push(x => x[c] === v); return q; },
+      gte: (c, v) => { f.push(x => x[c] >= v); return q; }, in: (c, l) => { f.push(x => l.includes(x[c])); return q; },
       maybeSingle: () => { if (tab === 'perfis') return ok({ admin: false }); um = true; return q; },
       range: (a, b) => ok(tabela(tab).filter(x => f.every(g => g(x))).slice(a, b + 1)),
       then: (r, j) => { const l = tabela(tab).filter(x => f.every(g => g(x))); return Promise.resolve({ data: um ? (l[0] || null) : l, error: null }).then(r, j); } };
@@ -51,6 +52,7 @@ const FALSO = `(() => {
       p.itens.forEach((i, k) => S.itens.push({ id: k, venda_id: id, referencia: 'REF' + k, descricao: 'Peça', cor: 'Natural', tamanho: 'M', quantidade: i.quantidade, valor_unitario: i.valor_unitario, valor_total: i.valor_unitario * i.quantidade, preco_tabela: i.valor_unitario, desconto_pct: i.desconto_pct }));
       return ok(id); },
     lin_cliente_salvar: ({ p }) => { S.cli.push({ id: 'c9', nome: p.nome, telefone: p.telefone }); return ok('c9'); },
+    lin_vendas_com_nf: ({ p_vendas }) => ok(S.nfce.filter(x => p_vendas.includes(x.venda_id) && x.situacao === 'autorizada').map(x => ({ venda_id: x.venda_id, ambiente: x.ambiente }))),
     lin_contato_registrar: ({ p }) => { S.contatos.unshift({ id: 9, cliente_id: p.cliente_id, em: new Date().toISOString(), por: eu, por_nome: 'Silvana', canal: p.canal, resultado: p.resultado, texto: p.texto }); return ok(9); },
   };
   window.supabase = { createClient: () => ({
@@ -85,6 +87,7 @@ async function pagina(ctx, papel, logado = true, bt = false) {
     const dev = { name: 'YY0808', addEventListener() {}, gatt: { connected: false, connect: async () => { dev.gatt.connected = true; return { getPrimaryServices: async () => [{ getCharacteristics: async () => [car] }] }; }, disconnect() { dev.gatt.connected = false; } } };
     Object.defineProperty(navigator, 'bluetooth', { value: { requestDevice: async () => { window.__imp.escolhas++; return dev; } } });
   });   // 3.18: vídeos desligados no app; o teste liga
+  await pg.route('**/qrcode-generator/**', r => r.fulfill({ contentType: 'text/javascript', body: 'window.qrcode=()=>({addData(){},make(){},getModuleCount:()=>21,isDark:(y,x)=>(x+y)%2===0,createDataURL:()=>""})' }));
   pg.on('pageerror', e => erros.push(String(e.stack || e).slice(0, 300)));
   await pg.route('**/supabase-js@*/**', r => r.fulfill({ body: FALSO.replace('__PAPEL__', papel).replace('__LOGADO__', String(logado)), contentType: 'text/javascript' }));
   await pg.goto(`http://127.0.0.1:${PORTA}/apps/linum/celular/`);
@@ -227,6 +230,28 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       ok((await pg.inputValue('#ncnome')) === 'Carla' && (await pg.inputValue('#nctel')) === '21988887777', `${nomeAp}: nova cliente já com nome e telefone separados`);
       await pg.click('#ncok'); await pg.waitForSelector('#vctroca');
       ok((await txt()).includes('Carla'), `${nomeAp}: nova cliente cadastrada e escolhida na venda`);
+      // ---------------- vendas: lista e reimpressão (3.32)
+      await pg.click('#nVendas'); await pg.waitForSelector('[data-vda="78"]');
+      t = await txt();
+      ok(t.includes('Nº 78') && t.includes('Nº 77') && t.includes('Ana Souza'), `${nomeAp}: Vendas lista as vendas de hoje com a cliente`);
+      await pg.fill('#vdnum', '77'); await pg.waitForTimeout(700);
+      ok(await pg.locator('[data-vda]').count() === 1, `${nomeAp}: busca pelo nº da venda`);
+      await pg.click('[data-vda="77"]'); await pg.waitForSelector('#vdext');
+      t = await txt();
+      ok(t.includes('Venda nº 77') && t.includes('CV 189435334') && t.includes('Sem nota fiscal'), `${nomeAp}: ficha da venda com pagamentos e sem nota`);
+      await pg.click('#vdext'); await pg.waitForSelector('#dlg2[open] #tmprev');
+      ok((await pg.locator('#tmprev').innerText()).includes('EXTRATO DA VENDA Nº 77'), `${nomeAp}: reimprime o extrato da venda`);
+      if (nomeAp === 'Android') {
+        const a0 = await pg.evaluate(() => window.__imp.bytes.length);
+        await pg.click('#tmimp'); await pg.waitForFunction(a => window.__imp.bytes.length > a, a0);
+        ok(true, `${nomeAp}: extrato reimpresso na térmica`);
+      }
+      await pg.click('#tmfechar');
+      // vendedora: venda com nota não mostra o botão da nota
+      await pg.evaluate(() => { window.__S.nfce.push({ id: 5, venda_id: 77, numero: 12, serie: 1, ambiente: 1, situacao: 'autorizada', xml: '' }); return telaVendaVer(77); });
+      await pg.waitForSelector('#vdext');
+      ok((await txt()).includes('peça à Dona ou ao Estoque') && await pg.locator('[data-nf]').count() === 0, `${nomeAp}: vendedora vê que tem nota, mas não imprime a nota`);
+      await pg.goBack(); await pg.waitForTimeout(300);
       ok(l.erros.length === 0, `${nomeAp}: sem erro de JavaScript ` + l.erros.join(' | '));
       await ctx.close();
     }

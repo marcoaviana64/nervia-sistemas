@@ -19,6 +19,7 @@
 <script src="../perfil.js"></script>
 <script src="../videos.js"></script>
 <script src="../termica.js"></script>
+<script src="../nfce.js"></script>
 <style>
 /* Sistema Linum no celular (versão 3.3, pedido do Marco em 11/12/2026): página feita para o celular das vendedoras,
    instalável no Android (Chrome → Instalar app) e no iPhone (Safari → Adicionar à Tela de Início). Fase 1 = consulta:
@@ -167,6 +168,7 @@ details.campo summary{color:var(--accent);font-weight:600}
   <nav class="nav">
     <button type="button" data-ir="buscar" id="nBuscar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Estoque</button>
     <button type="button" data-ir="clientes" id="nClientes"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Clientes</button>
+    <button type="button" data-ir="vendas" id="nVendas"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 3h10v18l-2.5-1.5L12 21l-2.5-1.5L7 21z"/><path d="M10 8h4M10 12h4"/></svg>Vendas</button>
     <button type="button" data-ir="venda" id="nVenda"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span>Vender <b id="nSac" class="sac"></b></span></button>
   </nav>
 </div>
@@ -266,10 +268,12 @@ window.addEventListener("hashchange", rota);
 function rota() {
   if ($("vApp").classList.contains("oculto")) return;
   const [v, id] = (location.hash.slice(1) || "buscar").split("/");
-  const cli = v === "clientes" || v === "cliente";
-  $("topoBusca").classList.toggle("oculto", cli || v === "peca" || v === "venda");
+  const cli = v === "clientes" || v === "cliente", vds = v === "vendas" || v === "vd";
+  $("topoBusca").classList.toggle("oculto", cli || vds || v === "peca" || v === "venda");
   $("topoCli").classList.toggle("oculto", v !== "clientes");
-  $("nBuscar").classList.toggle("on", !cli && v !== "venda"); $("nClientes").classList.toggle("on", cli); $("nVenda").classList.toggle("on", v === "venda");
+  $("nBuscar").classList.toggle("on", !cli && !vds && v !== "venda"); $("nClientes").classList.toggle("on", cli); $("nVenda").classList.toggle("on", v === "venda"); $("nVendas").classList.toggle("on", vds);
+  if (v === "vendas") return telaVendas();
+  if (v === "vd") return telaVendaVer(Number(id));
   if (v === "venda") return telaVenda();
   if (v === "peca") return telaPeca(decodeURIComponent(id || ""));
   if (v === "clientes") return telaClientes();
@@ -788,6 +792,79 @@ async function gravarVenda({ cu, pv }, imprimir) {
   catch (e) { $("vimp").innerHTML = `<div class="msg err">O extrato não saiu: ${esc(e.message)} Toque em “Imprimir o extrato” para tentar de novo.</div>`; }
 }
 const totaisTexto = b => { b.textContent = `Registrar venda · ${brl(vTotal())}`; };
+
+// ------------------------------------------------ minhas vendas: reimprimir o extrato e a nota fiscal (3.32, pedido do Marco em 28/12/2026)
+// Lista pela mesma regra do sistema completo: quem vende vê as próprias (e as que digitou), a Dona vê todas.
+// A nota fiscal (DANFE na térmica) só para quem lê as notas: Dona e Estoque; para os outros aparece só a etiqueta "NF".
+const FVC = { dias: 0, num: "" };
+async function telaVendas() {
+  $("tela").innerHTML = '<div class="dica">Carregando as vendas…</div>';
+  const de = somaDias(hoje(), -FVC.dias);
+  let vs = [], its = [], nfs = [];
+  try {
+    let q = sb.from("lin_vendas").select("id, data, loja_id, vendedora_nome, cliente_id, valor_total, credito_usado, cancelada_em, criado_em");
+    q = FVC.num ? q.eq("id", Number(FVC.num)) : q.gte("data", de);
+    vs = checar(await q.order("id", { ascending: false }).limit(100));
+    if (vs.length) {
+      its = checar(await sb.from("lin_venda_itens").select("venda_id, referencia, descricao, cor, tamanho, quantidade").in("venda_id", vs.map(v => v.id)));
+      const r = await sb.rpc("lin_vendas_com_nf", { p_vendas: vs.map(v => v.id) }); nfs = r.error ? [] : r.data || [];
+      if (vs.some(v => v.cliente_id)) { try { await garantirClientes(); } catch (e) { /* sem nomes */ } }
+    }
+  } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  const nomeCli = id => (id && CLIENTES && (CLIENTES.find(c => c.id === id) || {}).nome) || "";
+  const temNf = (id, amb) => nfs.some(x => x.venda_id === id && (!amb || x.ambiente === amb));
+  $("tela").innerHTML = `<div class="card"><h2>Vendas</h2>
+      <div class="pilulas">${[[0, "Hoje"], [7, "7 dias"], [30, "30 dias"]].map(([d, t]) => `<button type="button" class="pilula${!FVC.num && FVC.dias === d ? " on" : ""}" data-vd="${d}" style="${!FVC.num && FVC.dias === d ? "background:var(--accent);color:#fff;border-color:var(--accent)" : ""}">${t}</button>`).join("")}</div>
+      <div class="campo"><input id="vdnum" type="search" inputmode="numeric" placeholder="Nº da venda" value="${esc(FVC.num)}" aria-label="Número da venda"></div></div>
+    ${vs.length ? vs.map(v => { const ps = its.filter(i => i.venda_id === v.id), q = ps.reduce((s, i) => s + Number(i.quantidade), 0);
+      return `<button type="button" class="res" data-vda="${v.id}"><span class="inf"><b>Nº ${v.id} · ${brl(Number(v.valor_total) - Number(v.credito_usado || 0))}${v.cancelada_em ? ' <span class="tag fora">cancelada</span>' : ""}${temNf(v.id, 1) ? ' <span class="tag ok">NF</span>' : temNf(v.id) ? ' <span class="tag">NF teste</span>' : ""}</b>
+        <span class="mut">${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(String(v.vendedora_nome || "").split(" ")[0])}${nomeCli(v.cliente_id) ? " · " + esc(nomeCli(v.cliente_id)) : ""}</span>
+        <span class="mut" style="font-size:13px">${n(q)} peça${q === 1 ? "" : "s"}: ${esc(ps.slice(0, 2).map(i => `${i.referencia} ${i.tamanho || ""}`.trim()).join(", "))}${ps.length > 2 ? "…" : ""}</span></span><span class="seta" aria-hidden="true">›</span></button>`; }).join("")
+      : `<div class="dica">${FVC.num ? `Venda nº ${esc(FVC.num)} não encontrada (ou não é sua).` : "Nenhuma venda no período."}</div>`}`;
+  $("tela").querySelectorAll("[data-vd]").forEach(b => b.onclick = () => { FVC.dias = +b.dataset.vd; FVC.num = ""; telaVendas(); });
+  let tNum = null;
+  $("vdnum").oninput = e => { clearTimeout(tNum); tNum = setTimeout(() => { FVC.num = soDig(e.target.value); telaVendas().then(() => { const i = $("vdnum"); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); };
+  $("tela").querySelectorAll("[data-vda]").forEach(b => b.onclick = () => ir("#vd/" + b.dataset.vda));
+}
+async function telaVendaVer(id) {
+  $("tela").innerHTML = '<div class="dica">Carregando a venda…</div>';
+  let v, its = [], notas = [], nfs = [];
+  try {
+    v = checar(await sb.from("lin_vendas").select("*").eq("id", id).maybeSingle());
+    if (!v) { $("tela").innerHTML = '<button type="button" class="voltar" id="vdvolta">‹ Voltar</button><div class="dica">Venda não encontrada (ou não é sua).</div>'; $("vdvolta").onclick = () => ir("#vendas"); return; }
+    its = checar(await sb.from("lin_venda_itens").select("*").eq("venda_id", id).order("id"));
+    const r = await sb.rpc("lin_vendas_com_nf", { p_vendas: [id] }); nfs = r.error ? [] : r.data || [];
+    const n2 = await sb.from("lin_nfce").select("id, numero, serie, ambiente, situacao").eq("venda_id", id).in("situacao", ["autorizada", "cancelada"]).order("id", { ascending: false });
+    notas = n2.error ? [] : n2.data || [];   // só a Dona e o Estoque leem as notas
+    if (v.cliente_id) { try { await garantirClientes(); } catch (e) { /* sem nome */ } }
+  } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  const cli = v.cliente_id && CLIENTES ? CLIENTES.find(c => c.id === v.cliente_id) || null : null;
+  const aut = notas.filter(x => x.situacao === "autorizada").sort((a, b) => a.ambiente - b.ambiente);
+  $("tela").innerHTML = `<button type="button" class="voltar" id="vdvolta">‹ Voltar</button>
+    <div class="card"><h2>Venda nº ${v.id}${v.cancelada_em ? ' <span class="tag fora">cancelada</span>' : ""}</h2>
+      <div class="mut">${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(v.vendedora_nome || "")}</div>
+      <div style="margin-top:6px"><b>Cliente:</b> ${cli ? esc(cli.nome) : '<span class="mut">não informada</span>'}</div>
+      ${its.map(i => `<div class="it"><div class="l1"><span><b>${esc(i.referencia)}</b> ${esc(i.descricao)}<br><span class="mut">${esc([i.tamanho, i.cor, i.edicao].filter(Boolean).join(" · "))}${Number(i.quantidade) > 1 ? ` · ${n(i.quantidade)} peças` : ""}</span></span><b>${brl(i.valor_total)}</b></div></div>`).join("")}
+      ${Number(v.desconto) ? `<div class="tot"><span>Desconto geral</span><span>− ${brl(v.desconto)}</span></div>` : ""}
+      <div class="tot g"><span>Total</span><span>${brl(v.valor_total)}</span></div>
+      ${Number(v.credito_usado) ? `<div class="tot"><span>Crédito da cliente usado</span><span>− ${brl(v.credito_usado)}</span></div>` : ""}
+      ${(v.pagamentos || []).map(p => `<div class="tot"><span>${esc(FORMAS[p.forma] || p.forma)}${p.forma === "credito" ? ` ${p.parcelas}x` : ""}${p.cv ? ` · CV ${esc(p.cv)}` : ""}</span><span>${brl(p.valor)}</span></div>`).join("")}
+    </div>
+    <div class="card"><h3>Imprimir</h3>
+      <button type="button" class="bt pri" id="vdext">Extrato da venda (térmica)</button>
+      ${aut.map(x => `<button type="button" class="bt" data-nf="${x.id}">Nota fiscal nº ${x.numero}${x.ambiente === 2 ? " (teste, sem valor fiscal)" : ""} (térmica)</button>`).join("")}
+      ${!aut.length && nfs.length ? '<div class="mut" style="font-size:13px;margin-top:8px">Esta venda tem nota fiscal. Para imprimir a nota, peça à Dona ou ao Estoque.</div>' : ""}
+      ${!aut.length && !nfs.length ? '<div class="mut" style="font-size:13px;margin-top:8px">Sem nota fiscal emitida. A nota sai pelo Sistema Linum completo.</div>' : ""}
+      <div id="vderr"></div></div>`;
+  $("vdvolta").onclick = () => history.length > 1 ? history.back() : ir("#vendas");
+  $("vdext").onclick = () => extratoVenda(v, its, cli, `Extrato da venda nº ${v.id}`);
+  $("tela").querySelectorAll("[data-nf]").forEach(b => b.onclick = async () => {
+    $("vderr").innerHTML = ""; b.disabled = true;
+    try { await nfceTermica(Number(b.dataset.nf)); } catch (e) { $("vderr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+    finally { b.disabled = false; }
+  });
+  window.scrollTo(0, 0);
+}
 
 // ------------------------------------------------ menu, login, sair
 $("bMenu").onclick = () => {
