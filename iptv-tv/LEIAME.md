@@ -308,6 +308,8 @@ link direto para o APK. Na TV, permitir "Fontes desconhecidas" / "Instalar apps 
 
 **1.4 (28/12/2026, a 1.3 ainda ficou em "abrindo…" no Galaxy)**: o diag passou a mostrar a **versão do app** ("v1.4 …", para a foto confirmar que o APK novo foi instalado, não um do cache do navegador) e a ser atualizado **por relógio a cada 1 s** (`agendarDiag`), além dos callbacks — o estado real aparece mesmo que nenhum evento do ExoPlayer dispare. O `prepare()` voltou a rodar direto (sem `post{}`).
 
+**1.5 (28/12/2026, a CORREÇÃO)**: o diag da 1.3/1.4 mostrou `tocando · avc1.640028` **sem tamanho nem 1º quadro** — ou seja, vídeo H.264 suportado e selecionado, mas o `PlayerView` **nunca entregava a superfície ao decodificador** nesse Galaxy (tela preta com áudio), nem com SurfaceView nem com TextureView. O Lite abandonou o `PlayerView` e passou a gerenciar a superfície **à mão**: um `SurfaceView` (`videoSurface`) dentro de um `AspectRatioFrameLayout` (`videoBox`, `RESIZE_MODE_FIT`) sobre fundo preto (`videoFundo`), e um `SurfaceHolder.Callback` entrega a superfície direto ao player (`player.setVideoSurface(holder.surface)` em `surfaceCreated`, `null` em `surfaceDestroyed`); `onVideoSizeChanged` aplica a proporção. Toque no vídeo = tocar/pausar. Removido `res/layout/player_celular.xml`. Perde a UI de legenda do PlayerView (fase futura com controles próprios).
+
 Fase 1 ainda SEM atualização pelo próprio app: o Marco baixa o APK novo pelo navegador do celular e instala por cima (a mesma chave de produção garante que atualiza sem desinstalar).
 
 ## Assinatura
