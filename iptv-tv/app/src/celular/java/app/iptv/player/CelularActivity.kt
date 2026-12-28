@@ -674,9 +674,11 @@ class CelularActivity : ComponentActivity() {
         val fonte = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).createMediaSource(item)
         player.setMediaSource(fonte, if (c.tipo == Tipo.AO_VIVO) C.TIME_UNSET else inicio)
         playerView.visibility = View.VISIBLE
-        player.prepare(); player.playWhenReady = true
         playerAberto = true
+        primeiroFrame = false
         diag.text = "abrindo…"; diag.visibility = View.VISIBLE
+        // prepare depois do layout, para a superfície (TextureView) já existir quando o decodificador começa.
+        playerView.post { if (playerAberto) { player.prepare(); player.playWhenReady = true } }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -695,33 +697,43 @@ class CelularActivity : ComponentActivity() {
             repo.salvarPosicao(c.url, player.currentPosition, player.duration)
     }
 
+    private var primeiroFrame = false
+
+    // Diagnóstico vivo no canto (1.3): estado + faixa de vídeo (codec, suportada, selecionada) + tamanho + 1º quadro.
+    // Mostra TUDO sempre, para separar numa foto só: codec do aparelho × superfície/tela.
+    private fun atualizarDiag(extra: String? = null) {
+        if (!playerAberto) return
+        val sb = StringBuilder()
+        sb.append(when (player.playbackState) {
+            Player.STATE_IDLE -> "parado"; Player.STATE_BUFFERING -> "carregando"
+            Player.STATE_READY -> "tocando"; Player.STATE_ENDED -> "fim"; else -> "?"
+        })
+        val vg = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+        if (vg.isEmpty()) sb.append(" · sem vídeo")
+        else {
+            val g = vg.first(); val f = g.getTrackFormat(0)
+            val sup = (0 until g.length).any { g.isTrackSupported(it) }
+            sb.append(" · ${f.codecs ?: f.sampleMimeType}")
+            if (!sup) sb.append(" NÃO-SUP")
+            if (!g.isSelected) sb.append(" não-sel")
+        }
+        val v = player.videoSize
+        if (v.width > 0) sb.append(" ${v.width}x${v.height}")
+        if (primeiroFrame) sb.append(" ✓img")
+        if (extra != null) sb.append(" · $extra")
+        diag.text = sb.toString(); diag.visibility = View.VISIBLE
+    }
+
     private val ouvinte = object : Player.Listener {
         override fun onPlayerError(e: PlaybackException) {
             if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { player.seekToDefaultPosition(); player.prepare(); return }
-            diag.text = "erro ${e.errorCodeName}"; diag.visibility = View.VISIBLE
+            atualizarDiag("erro ${e.errorCodeName}")
             Toast.makeText(this@CelularActivity, "Falha ao abrir: ${Rede.explicar(e)}", Toast.LENGTH_LONG).show()
         }
-        // Diagnóstico de vídeo no canto (1.2): distingue "sem faixa/codec não suportado" de "pinta, mas tela preta".
-        override fun onTracksChanged(tracks: Tracks) {
-            val grupos = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
-            val msg = when {
-                grupos.isEmpty() -> "sem faixa de vídeo (só áudio)"
-                grupos.none { g -> (0 until g.length).any { g.isTrackSupported(it) } } -> {
-                    val f = grupos.first().getTrackFormat(0)
-                    "codec de vídeo não suportado: ${f.codecs ?: f.sampleMimeType}"
-                }
-                else -> null
-            }
-            if (msg != null) { diag.text = msg; diag.visibility = View.VISIBLE }
-        }
-        override fun onVideoSizeChanged(v: VideoSize) {
-            if (v.width > 0) { diag.text = "vídeo ${v.width}x${v.height}"; diag.visibility = View.VISIBLE }
-        }
-        override fun onRenderedFirstFrame() {
-            val v = player.videoSize
-            diag.text = "✓ imagem ${v.width}x${v.height}"
-            h.postDelayed({ if (playerAberto) diag.visibility = View.GONE }, 4000)
-        }
+        override fun onPlaybackStateChanged(state: Int) = atualizarDiag()
+        override fun onTracksChanged(tracks: Tracks) = atualizarDiag()
+        override fun onVideoSizeChanged(v: VideoSize) = atualizarDiag()
+        override fun onRenderedFirstFrame() { primeiroFrame = true; atualizarDiag() }
     }
 
     // ---------------------------------------------------------------- continuar assistindo
