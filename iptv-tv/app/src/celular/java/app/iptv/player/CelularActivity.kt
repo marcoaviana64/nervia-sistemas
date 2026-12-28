@@ -29,9 +29,12 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -71,6 +74,7 @@ class CelularActivity : ComponentActivity() {
     private lateinit var conteudo: FrameLayout
     private lateinit var player: ExoPlayer
     private lateinit var playerView: PlayerView
+    private lateinit var diag: TextView
     private var playerAberto = false
 
     private var cat: Catalogo? = null
@@ -96,7 +100,10 @@ class CelularActivity : ComponentActivity() {
         conteudo = FrameLayout(this)
         raiz.addView(conteudo, mp())
 
-        player = ExoPlayer.Builder(this).build().apply { addListener(ouvinte) }
+        // setEnableDecoderFallback: se o 1º decodificador de vídeo falha ao iniciar, o ExoPlayer tenta outro
+        // (em vez de ficar só no áudio). Causa comum de "som sem imagem" em alguns celulares.
+        val renderers = DefaultRenderersFactory(this).setEnableDecoderFallback(true)
+        player = ExoPlayer.Builder(this, renderers).build().apply { addListener(ouvinte) }
         playerView = (layoutInflater.inflate(R.layout.player_celular, raiz, false) as PlayerView).apply {
             setPlayer(player)
             setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
@@ -105,6 +112,13 @@ class CelularActivity : ComponentActivity() {
             setBackgroundColor(Color.BLACK)
         }
         raiz.addView(playerView, mp())
+        diag = TextView(this).apply {
+            setTextColor(Color.WHITE); textSize = 11f; setPadding(dp(8), dp(6), dp(8), dp(6))
+            setBackgroundColor(Color.argb(170, 0, 0, 0)); visibility = View.GONE
+        }
+        raiz.addView(diag, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.TOP or Gravity.START; topMargin = dp(8); leftMargin = dp(8)
+        })
         setContentView(raiz)
 
         onBackPressedDispatcher.addCallback(this) {
@@ -659,9 +673,10 @@ class CelularActivity : ComponentActivity() {
         val item = MediaItem.Builder().setUri(c.url).apply { mimeDe(c.url)?.let { setMimeType(it) } }.build()
         val fonte = DefaultMediaSourceFactory(DefaultDataSource.Factory(this, http)).createMediaSource(item)
         player.setMediaSource(fonte, if (c.tipo == Tipo.AO_VIVO) C.TIME_UNSET else inicio)
-        player.prepare(); player.playWhenReady = true
         playerView.visibility = View.VISIBLE
+        player.prepare(); player.playWhenReady = true
         playerAberto = true
+        diag.text = "abrindo…"; diag.visibility = View.VISIBLE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -669,6 +684,7 @@ class CelularActivity : ComponentActivity() {
         salvarPosicaoAtual()
         player.stop(); player.clearMediaItems()
         playerView.visibility = View.GONE
+        diag.visibility = View.GONE
         playerAberto = false
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -682,7 +698,29 @@ class CelularActivity : ComponentActivity() {
     private val ouvinte = object : Player.Listener {
         override fun onPlayerError(e: PlaybackException) {
             if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { player.seekToDefaultPosition(); player.prepare(); return }
+            diag.text = "erro ${e.errorCodeName}"; diag.visibility = View.VISIBLE
             Toast.makeText(this@CelularActivity, "Falha ao abrir: ${Rede.explicar(e)}", Toast.LENGTH_LONG).show()
+        }
+        // Diagnóstico de vídeo no canto (1.2): distingue "sem faixa/codec não suportado" de "pinta, mas tela preta".
+        override fun onTracksChanged(tracks: Tracks) {
+            val grupos = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+            val msg = when {
+                grupos.isEmpty() -> "sem faixa de vídeo (só áudio)"
+                grupos.none { g -> (0 until g.length).any { g.isTrackSupported(it) } } -> {
+                    val f = grupos.first().getTrackFormat(0)
+                    "codec de vídeo não suportado: ${f.codecs ?: f.sampleMimeType}"
+                }
+                else -> null
+            }
+            if (msg != null) { diag.text = msg; diag.visibility = View.VISIBLE }
+        }
+        override fun onVideoSizeChanged(v: VideoSize) {
+            if (v.width > 0) { diag.text = "vídeo ${v.width}x${v.height}"; diag.visibility = View.VISIBLE }
+        }
+        override fun onRenderedFirstFrame() {
+            val v = player.videoSize
+            diag.text = "✓ imagem ${v.width}x${v.height}"
+            h.postDelayed({ if (playerAberto) diag.visibility = View.GONE }, 4000)
         }
     }
 
