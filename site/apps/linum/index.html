@@ -1142,7 +1142,6 @@ async function telaVendas() {
   if ($("vfluxo")) $("vfluxo").onclick = () => irPara("fluxo");
   $("vtroca").onclick = () => novaTroca();
   document.querySelectorAll(".trow").forEach(r => r.onclick = () => verTroca(Number(r.dataset.t)));
-  if ($("trimp")) $("trimp").onclick = imprimirTrocas;
   $("fvde").onchange = e => { FV.de = e.target.value || FV.de; telaVendas(); };
   $("fvate").onchange = e => { FV.ate = e.target.value || FV.ate; telaVendas(); };
   if ($("fvloja")) { $("fvloja").onchange = e => { FV.loja = e.target.value; telaVendas(); }; $("fvvend").onchange = e => { FV.vend = e.target.value; telaVendas(); }; }
@@ -1974,7 +1973,7 @@ function htmlTrocas() {
   const cr = trocaCreditos(), ls = TROCAS.map(t => trocaLinha(t, cr));
   const saiuHtml = x => x.saiu.length ? x.saiu.map(s => s.venda ? `<div><b>venda nº ${s.venda}</b> <span class="mut">${dataBR(s.data)} · crédito ${brl(s.valor)}${s.cancelada ? " · cancelada" : ""}</span>${s.pecas.length ? s.pecas.map(p => `<div class="mut">${esc(p)}</div>`).join("") : '<div class="mut">peças: só quem fez a venda vê</div>'}</div>`
     : `<div>${esc(s.txt)} <span class="mut">${esc(s.onde)}${s.valor ? " " + brl(s.valor) : ""}</span></div>`).join("") : '<span class="mut">ainda nada</span>';
-  return `<div class="card"><div class="filtros" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">Trocas e devoluções do período</h2><button type="button" class="bt" id="trimp">Imprimir extrato das trocas</button></div>
+  return `<div class="card"><h2>Trocas e devoluções do período</h2>
     <div class="mut" style="margin-bottom:6px">O que voltou e de que venda, o que saiu (na própria troca ou na venda que usou o crédito) e o crédito. Clique na linha para a ficha.</div>
     <div class="tw"><table><thead><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Voltou</th><th>Saiu</th><th>Crédito</th></tr></thead><tbody>
     ${ls.map(x => { const t = x.t, c = cliente(t.cliente_id);
@@ -1984,22 +1983,6 @@ function htmlTrocas() {
         <td>${saiuHtml(x)}</td>
         <td>${t.cancelada_em ? '<span class="tag">cancelada</span> ' : ""}${esc(creditoTxt(x))}</td></tr>`; }).join("")}
   </tbody></table></div></div>`;
-}
-function imprimirTrocas() {
-  const cr = trocaCreditos(), ls = TROCAS.map(t => trocaLinha(t, cr));
-  const w = window.open("", "_blank"); if (!w) return msg("err", "O navegador bloqueou a janela de impressão.");
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Extrato das trocas — Linum</title>
-    <style>body{font:12px system-ui,sans-serif;margin:18px;color:#111}h1{font-size:18px;margin:0 0 2px}.mut{color:#555}table{width:100%;border-collapse:collapse;margin-top:10px}
-    th,td{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left}th{background:#eee}tr{page-break-inside:avoid}.canc{color:#888;text-decoration:line-through}@page{size:A4 landscape;margin:12mm}</style></head><body>
-    <h1>LINUM · Extrato das trocas e devoluções</h1><div class="mut">Período ${dataBR(FV.de)} a ${dataBR(FV.ate)}${FV.loja ? " · loja " + esc(loja(FV.loja).nome) : ""} · emitido em ${dataBR(hoje())}</div>
-    <table><thead><tr><th>Nº</th><th>Data · loja · quem atendeu</th><th>Cliente</th><th>Voltou (de que venda)</th><th>Saiu (em que venda)</th><th>Crédito</th></tr></thead><tbody>
-    ${ls.map(x => { const t = x.t, c = cliente(t.cliente_id);
-      return `<tr class="${t.cancelada_em ? "canc" : ""}"><td>T${t.id}</td><td>${dataBR(t.data)}<br>${esc(loja(t.loja_id).nome)} · ${esc(t.atendente_nome)}</td><td>${c ? esc(c.nome) : "—"}</td>
-        <td>${x.voltou.map(esc).join("<br>")}<br><i>da ${esc(x.origem)}</i></td>
-        <td>${x.saiu.length ? x.saiu.map(s => s.venda ? `<b>venda nº ${s.venda}</b> (${dataBR(s.data)}, crédito ${brl(s.valor)}${s.cancelada ? ", cancelada" : ""})<br>${s.pecas.map(esc).join("<br>")}` : `${esc(s.txt)} ${esc(s.onde)}${s.valor ? " " + brl(s.valor) : ""}`).join("<br>") : "ainda nada"}</td>
-        <td>${t.cancelada_em ? "cancelada · " : ""}${esc(creditoTxt(x))}</td></tr>`; }).join("")}
-    </tbody></table></body></html>`);
-  w.document.close(); w.focus(); w.print();
 }
 function verTroca(id) {
   $("dlg").classList.add("largo");
