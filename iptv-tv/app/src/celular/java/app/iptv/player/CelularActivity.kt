@@ -2,6 +2,7 @@ package app.iptv.player
 
 import android.app.AlertDialog
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -31,7 +32,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
-import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -77,7 +77,6 @@ class CelularActivity : ComponentActivity() {
     private lateinit var videoFundo: FrameLayout
     private lateinit var videoBox: AspectRatioFrameLayout
     private lateinit var videoSurface: SurfaceView
-    private lateinit var diag: TextView
     private var playerAberto = false
 
     private var cat: Catalogo? = null
@@ -122,13 +121,6 @@ class CelularActivity : ComponentActivity() {
         videoFundo.addView(videoBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER))
         videoFundo.setOnClickListener { player.playWhenReady = !player.playWhenReady }  // tocar/pausar no toque
         raiz.addView(videoFundo, mp())
-        diag = TextView(this).apply {
-            setTextColor(Color.WHITE); textSize = 11f; setPadding(dp(8), dp(6), dp(8), dp(6))
-            setBackgroundColor(Color.argb(170, 0, 0, 0)); visibility = View.GONE
-        }
-        raiz.addView(diag, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            gravity = Gravity.TOP or Gravity.START; topMargin = dp(8); leftMargin = dp(8)
-        })
         setContentView(raiz)
 
         onBackPressedDispatcher.addCallback(this) {
@@ -685,24 +677,18 @@ class CelularActivity : ComponentActivity() {
         player.setMediaSource(fonte, if (c.tipo == Tipo.AO_VIVO) C.TIME_UNSET else inicio)
         videoFundo.visibility = View.VISIBLE
         playerAberto = true
-        primeiroFrame = false
         player.prepare(); player.playWhenReady = true
-        diag.text = "abrindo… v${BuildConfig.VERSION_NAME}"; diag.visibility = View.VISIBLE
-        agendarDiag()   // atualiza o diagnóstico por relógio (1 s), além dos callbacks
+        // libera a rotação enquanto assiste (deita o vídeo ao virar o celular, mesmo com a autorrotação do sistema desligada)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-    }
-
-    // Atualiza o diag a cada 1 s enquanto o player está aberto, mesmo que nenhum callback do ExoPlayer dispare.
-    private fun agendarDiag() {
-        h.postDelayed({ if (playerAberto) { atualizarDiag(); agendarDiag() } }, 1000)
     }
 
     private fun fecharPlayer() {
         salvarPosicaoAtual()
         player.stop(); player.clearMediaItems()
         videoFundo.visibility = View.GONE
-        diag.visibility = View.GONE
         playerAberto = false
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED   // volta ao padrão (retrato) ao sair do vídeo
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
@@ -712,46 +698,14 @@ class CelularActivity : ComponentActivity() {
             repo.salvarPosicao(c.url, player.currentPosition, player.duration)
     }
 
-    private var primeiroFrame = false
-
-    // Diagnóstico vivo no canto (1.3): estado + faixa de vídeo (codec, suportada, selecionada) + tamanho + 1º quadro.
-    // Mostra TUDO sempre, para separar numa foto só: codec do aparelho × superfície/tela.
-    private fun atualizarDiag(extra: String? = null) {
-        if (!playerAberto) return
-        val sb = StringBuilder("v${BuildConfig.VERSION_NAME} ")
-        sb.append(when (player.playbackState) {
-            Player.STATE_IDLE -> "parado"; Player.STATE_BUFFERING -> "carregando"
-            Player.STATE_READY -> "tocando"; Player.STATE_ENDED -> "fim"; else -> "?"
-        })
-        val vg = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
-        if (vg.isEmpty()) sb.append(" · sem vídeo")
-        else {
-            val g = vg.first(); val f = g.getTrackFormat(0)
-            val sup = (0 until g.length).any { g.isTrackSupported(it) }
-            sb.append(" · ${f.codecs ?: f.sampleMimeType}")
-            if (!sup) sb.append(" NÃO-SUP")
-            if (!g.isSelected) sb.append(" não-sel")
-        }
-        val v = player.videoSize
-        if (v.width > 0) sb.append(" ${v.width}x${v.height}")
-        if (primeiroFrame) sb.append(" ✓img")
-        if (extra != null) sb.append(" · $extra")
-        diag.text = sb.toString(); diag.visibility = View.VISIBLE
-    }
-
     private val ouvinte = object : Player.Listener {
         override fun onPlayerError(e: PlaybackException) {
             if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { player.seekToDefaultPosition(); player.prepare(); return }
-            atualizarDiag("erro ${e.errorCodeName}")
             Toast.makeText(this@CelularActivity, "Falha ao abrir: ${Rede.explicar(e)}", Toast.LENGTH_LONG).show()
         }
-        override fun onPlaybackStateChanged(state: Int) = atualizarDiag()
-        override fun onTracksChanged(tracks: Tracks) = atualizarDiag()
         override fun onVideoSizeChanged(v: VideoSize) {
             if (v.height > 0) videoBox.setAspectRatio(v.width * v.pixelWidthHeightRatio / v.height)
-            atualizarDiag()
         }
-        override fun onRenderedFirstFrame() { primeiroFrame = true; atualizarDiag() }
     }
 
     // ---------------------------------------------------------------- continuar assistindo

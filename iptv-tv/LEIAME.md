@@ -310,6 +310,8 @@ link direto para o APK. Na TV, permitir "Fontes desconhecidas" / "Instalar apps 
 
 **1.5 (28/12/2026, a CORREÇÃO)**: o diag da 1.3/1.4 mostrou `tocando · avc1.640028` **sem tamanho nem 1º quadro** — ou seja, vídeo H.264 suportado e selecionado, mas o `PlayerView` **nunca entregava a superfície ao decodificador** nesse Galaxy (tela preta com áudio), nem com SurfaceView nem com TextureView. O Lite abandonou o `PlayerView` e passou a gerenciar a superfície **à mão**: um `SurfaceView` (`videoSurface`) dentro de um `AspectRatioFrameLayout` (`videoBox`, `RESIZE_MODE_FIT`) sobre fundo preto (`videoFundo`), e um `SurfaceHolder.Callback` entrega a superfície direto ao player (`player.setVideoSurface(holder.surface)` em `surfaceCreated`, `null` em `surfaceDestroyed`); `onVideoSizeChanged` aplica a proporção. Toque no vídeo = tocar/pausar. Removido `res/layout/player_celular.xml`. Perde a UI de legenda do PlayerView (fase futura com controles próprios).
 
+**1.6 (28/12/2026, o vídeo apareceu; o Marco: "não gira a tela e ainda tem o texto em cima")**: tirado o diagnóstico `diag` da tela (toda a instrumentação das 1.2–1.5; erro agora só no Toast) e **liberada a rotação ao assistir** — `tocar()` faz `requestedOrientation = SCREEN_ORIENTATION_SENSOR` (deita ao virar o celular mesmo com a autorrotação do sistema desligada) e `fecharPlayer()` volta a `SCREEN_ORIENTATION_UNSPECIFIED` (retrato na navegação). O vídeo (`videoFundo` match-parent + `videoBox` FIT) preenche a tela deitada.
+
 Fase 1 ainda SEM atualização pelo próprio app: o Marco baixa o APK novo pelo navegador do celular e instala por cima (a mesma chave de produção garante que atualiza sem desinstalar).
 
 ## Assinatura
