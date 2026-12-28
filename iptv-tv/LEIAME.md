@@ -292,13 +292,15 @@ baixar os `android-all-instrumented` 14 e 15 desse espelho numa pasta e rodar co
 Link para a TV: **https://nervia.com.br/nvplayer.apk** (o antigo nervia.com.br/player.apk leva ao novo, por `site/_redirects`) (digitar no app Downloader ou no navegador da TV). Ao gerar APK novo, copiar
 `app/build/outputs/apk/tv/release/app-tv-release.apk` para `site/nvplayer.apk` (subir `versionCode` antes).
 
-O **NVPlayer Lite** (celular) será publicado em `site/nvplayer-lite.apk` (`app/build/outputs/apk/celular/release/app-celular-release.apk`). **Ainda NÃO publicado** (Fase 1): como é um app novo, a 1ª publicação FIXA a chave de assinatura — gerar o APK a publicar com a chave de PRODUÇÃO (`assinatura.properties`, a mesma do app da TV) para poder atualizar depois, não com a chave de depuração do container (que muda a cada sessão). Instala no celular por download direto ("Instalar apps desconhecidos") ou `adb install -r`.
+O **NVPlayer Lite** (celular): link **https://nervia.com.br/nvplayer-lite.apk** (digitar no navegador do celular e baixar; `noindex` em `site/_headers`, sem link em nenhuma página). **Publicado em 28/12/2026** assinado com a chave de PRODUÇÃO (`assinatura.properties`, a mesma do app da TV/Mídia Indoor, SHA-256 `40bee7d8…3ef4`) — a 1ª publicação FIXOU essa chave, então toda versão nova do Lite tem de usar a mesma para atualizar por cima (senão o Android recusa e é preciso desinstalar e reinstalar). Ao gerar APK novo, subir o `versionCode` do sabor `celular` e copiar `app/build/outputs/apk/celular/release/app-celular-release.apk` para `site/nvplayer-lite.apk`. Instala no celular por download direto ("Instalar apps desconhecidos") ou `adb install -r`.
 
 ## NVPlayer Lite (celular) — Fase 1
 App de TOQUE para celular, no estilo do Smarters Player Lite, reusando todo o motor do app da TV. Telas: **login** (Xtream/servidor·usuário·senha ou link M3U; link `get.php` vira Xtream), **início** com blocos **TV ao vivo / Filmes / Séries** + Continuar assistindo + rodapé com validade e lista, **TV ao vivo** (categorias TODOS/FAVORITOS/grupos com contagem + coração de favorito + busca), **Filmes** e **Séries** em grade de pôster (pílulas de grupo + busca; série abre a ficha com temporadas e episódios), **busca geral** e **Ajustes** (tema Clássico/Premium, controle dos pais — esconder/ligar/liberar com senha —, trocar de lista, licença, diagnóstico de rede). Player em tela cheia por toque (controles do próprio Media3), continua de onde parou em filmes/episódios. Mantém a **licença** e o **resumo de uso** (`nv_sinal`, com `lista.app = "lite"`): aparece no painel e respeita a cobrança igual ao da TV. Próximas fases: EPG "agora/depois" na TV ao vivo, legendas, atualização pelo app.
 
 Sem Play Store: pelo ADB (`adb install -r app-release.apk`), por um app de enviar arquivos para a TV, ou pelo Downloader com um
 link direto para o APK. Na TV, permitir "Fontes desconhecidas" / "Instalar apps desconhecidos" para o app usado.
+
+Fase 1 ainda SEM atualização pelo próprio app: o Marco baixa o APK novo pelo navegador do celular e instala por cima (a mesma chave de produção garante que atualiza sem desinstalar).
 
 ## Assinatura
 `assinatura.properties` (fora do git: `arquivo`, `senha`, `apelido`, `senha_chave`). Sem ele sai com a chave de depuração da
