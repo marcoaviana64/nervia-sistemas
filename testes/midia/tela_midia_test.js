@@ -242,7 +242,10 @@ const db = pg => pg.evaluate(() => window.__db);
     ok(!txtJan.includes('.mp4') && txtJan.includes('01_black-friday'), 'relatório: PDF sem a extensão do arquivo no nome da mídia');
     await jan.close();
     // mês cheio, 3 TVs e 30 mídias: cada folha com cabeçalho, conteúdo, rodapé e número; o PDF tem as mesmas folhas
-    const conferirPdf = async (nome, nMidias, nTelas) => {
+    // ios = iPad/iPhone (todo navegador lá é WebKit): o sistema ignora o @page e põe a margem dele (medida na foto do Marco,
+    // 28/12/2026: ~7 mm nos lados e ~14 mm em cima e embaixo, com a folha reduzida a 93%); a folha alta demais virava página em branco
+    const conferirPdf = async (nome, nMidias, nTelas, ios) => {
+      await pg.evaluate(v => Object.defineProperty(navigator, 'vendor', { value: v, configurable: true }), ios ? 'Apple Computer, Inc.' : 'Google Inc.');
       await pg.evaluate(([nm, nt]) => {
         REL.tela = nt === 1 ? 'tv0' : ''; REL.linhas = [];
         const dias = diasPeriodo(REL.mes);
@@ -264,7 +267,8 @@ const db = pg => pg.evaluate(() => window.__db);
       ok(f.every((x, i) => /Relatório de tempo de tela/.test(x.topo) && /Loja Exemplo/.test(x.topo) && /gerado pela Nervia/.test(x.pe) && x.pe.includes(`Página ${i + 1} de ${n}`)), `PDF ${nome}: cabeçalho, rodapé e número em todas as ${n} folhas`);
       ok(f.every(x => x.cabe && !x.semLinha) && f.reduce((a, x) => a + x.linhas, 0) === esperadas, `PDF ${nome}: nenhuma linha cortada, perdida ou repetida (${esperadas})`);
       ok(f[0].cheio > .5, `PDF ${nome}: 1ª folha com conteúdo (${Math.round(f[0].cheio * 100)}%)`);
-      const pdf = await j.pdf({ preferCSSPageSize: true, printBackground: true });
+      if (ios) await j.evaluate(() => { const s = document.querySelector('style'); s.textContent = s.textContent.replace(/@page\{[^}]*\}/, ''); });
+      const pdf = await j.pdf(ios ? { format: 'A4', scale: .93, margin: { top: '14mm', bottom: '14mm', left: '7mm', right: '7mm' }, printBackground: true } : { preferCSSPageSize: true, printBackground: true });
       const pp = (pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
       ok(pp === n, `PDF ${nome}: arquivo com ${pp} páginas, sem folha em branco`);
       if (SAIDA) fs.writeFileSync(path.join(SAIDA, `relatorio_${nome}.pdf`), pdf);
@@ -272,6 +276,8 @@ const db = pg => pg.evaluate(() => window.__db);
     };
     await conferirPdf('3-tvs', 30, 3);
     await conferirPdf('1-tv', 30, 1);
+    await conferirPdf('ipad-3-tvs', 30, 3, true);
+    await conferirPdf('ipad-1-tv', 12, 1, true);
     for (const n of [1, 9, 13, 14, 15, 16, 17, 18, 19]) await conferirPdf('2-tvs-' + n, n, 2);
     await pg.evaluate(() => { REL.chave = ''; });
     await pg.route('**/supabase-js@*/**', r => r.fulfill({ body: FALSO, contentType: 'text/javascript' }));
