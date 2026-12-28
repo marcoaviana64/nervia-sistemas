@@ -97,7 +97,7 @@ class CelularActivity : ComponentActivity() {
         raiz.addView(conteudo, mp())
 
         player = ExoPlayer.Builder(this).build().apply { addListener(ouvinte) }
-        playerView = PlayerView(this).apply {
+        playerView = (layoutInflater.inflate(R.layout.player_celular, raiz, false) as PlayerView).apply {
             setPlayer(player)
             setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT)
             setShowSubtitleButton(true)
