@@ -133,6 +133,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.32", "Linum no celular: menu Vendas para rever as vendas e imprimir de novo o extrato e a nota fiscal na térmica."],
     ["3.31", "Linum no celular: ao registrar a venda, pergunta se imprime o extrato na térmica; se sim, procura a impressora Bluetooth quando precisa e imprime sozinho."],
     ["3.30", "Linum no celular: venda rápida, com sacola, cliente, crédito da cliente e pagamento com CV, registrada direto no celular. Na tela de trocas saiu o botão de imprimir o período."],
     ["3.29", "Trocas: imprimir a troca na ficha em A4, no mesmo molde da venda, e o comprovante na térmica em 2 vias (a da loja, assinada pela cliente), com o que voltou, o que saiu e o crédito."],
