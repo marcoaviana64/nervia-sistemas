@@ -133,6 +133,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.30", "Linum no celular: venda rápida, com sacola, cliente, crédito da cliente e pagamento com CV, registrada direto no celular. Na tela de trocas saiu o botão de imprimir o período."],
     ["3.29", "Trocas: imprimir a troca na ficha em A4, no mesmo molde da venda, e o comprovante na térmica em 2 vias (a da loja, assinada pela cliente), com o que voltou, o que saiu e o crédito."],
     ["3.28", "Vendas: extrato das trocas, com a peça que voltou e de que venda, a venda que usou o crédito e as peças que saíram, e quanto do crédito ainda resta; dá para imprimir."],
     ["3.27", "Vendas: botão Trocar vendedora na venda, só para a Dona e a equipe Nervia, com motivo; a comissão é recalculada pela regra de quem vendeu."],

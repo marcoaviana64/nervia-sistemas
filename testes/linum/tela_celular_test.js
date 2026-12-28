@@ -45,6 +45,8 @@ const FALSO = `(() => {
     lin_cliente_credito: ({ p_cliente }) => ok({ saldo: p_cliente === 'c1' ? 120 : 0, extrato: [] }),
     lin_cliente_perfil: ({ p_cliente }) => { const d = JSON.parse(JSON.stringify(S.perfil[p_cliente] || { compras: [], devolvidas: [], malinhas: [], ajustes: [], visitas: [] }));
       d.dono = S.D.papel === 'dono'; if (!d.dono) d.compras.forEach(v => { v.valor = null; v.formas = null; }); return ok(d); },
+    lin_venda_registrar: ({ p }) => p.itens.length ? ok(77) : erro('sem peças'),
+    lin_cliente_salvar: ({ p }) => { S.cli.push({ id: 'c9', nome: p.nome, telefone: p.telefone }); return ok('c9'); },
     lin_contato_registrar: ({ p }) => { S.contatos.unshift({ id: 9, cliente_id: p.cliente_id, em: new Date().toISOString(), por: eu, por_nome: 'Silvana', canal: p.canal, resultado: p.resultado, texto: p.texto }); return ok(9); },
   };
   window.supabase = { createClient: () => ({
@@ -158,7 +160,44 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       await pg.waitForSelector('.msg.ok');
       const rc = await pg.evaluate(() => window.__S.rpc.find(r => r[0] === 'lin_contato_registrar'));
       ok(rc && rc[1].p.resultado === 'conversou' && rc[1].p.proximo_contato > rc[1].p.proximo_contato.slice(0, 0) && (await pg.locator('#tela').innerText()).includes('Mostrei a bata nova'), `${nomeAp}: registrar contato grava e aparece na ficha`);
-      ok(!(await pg.evaluate(() => window.__S.rpc.some(r => /venda_registrar|movimentar/.test(r[0])))), `${nomeAp}: fase 1 só consulta (não registra venda nem mexe no estoque)`);
+      // ---------------- venda rápida (3.30)
+      await pg.evaluate(() => ir('#venda')); await pg.waitForSelector('#vok');
+      await pg.click('#vok'); await pg.waitForSelector('#verr .msg');
+      ok((await pg.locator('#verr').innerText()).includes('vazia'), `${nomeAp}: venda sem peça é recusada na tela`);
+      ok(await pg.locator('#vvend').evaluate(e => e.readOnly), `${nomeAp}: vendedora vende só em nome próprio`);
+      await pg.evaluate(() => ir('#peca/p1')); await pg.waitForSelector('#pvolta');
+      ok(await pg.locator('[data-addv="v3"]').count() === 0 && await pg.locator('[data-addv="v1"]').count() === 1, `${nomeAp}: na peça, só o tamanho com peça na loja da venda põe na sacola`);
+      await pg.click('[data-addv="v1"]'); await pg.waitForSelector('.msg.ok');
+      ok((await pg.locator('#nSac').innerText()) === '1', `${nomeAp}: sacola com 1 peça no menu`);
+      await pg.click('#nVenda'); await pg.waitForSelector('#vpq');
+      await pg.fill('#vpq', 'calca'); await pg.waitForSelector('[data-add]');
+      await pg.click('[data-add]'); await pg.waitForSelector('[data-vu="1"]');
+      const txt = async () => (await pg.locator('#tela').innerText()).replace(/\u00a0/g, ' ');
+      t = await txt();
+      ok(t.includes('A16') && t.includes('C04') && t.includes('R$ 1.189,00'), `${nomeAp}: sacola com as duas peças e o total`);
+      await pg.evaluate(() => { VENDA = { loja: null }; vendaAbrir(); return telaVenda(); }); await pg.waitForSelector('[data-vu="1"]');   // como ao abrir de novo: relê do aparelho
+      ok((await txt()).includes('R$ 1.189,00'), `${nomeAp}: a sacola fica guardada no aparelho`);
+      await pg.fill('[data-vu="0"]', '450'); await pg.waitForTimeout(100);
+      t = await txt();
+      ok(t.includes('R$ 1.150,00') && t.includes('−7,98%'), `${nomeAp}: desconto na peça pelo valor (mostra o %)`);
+      await pg.fill('#vcq', 'an'); await pg.waitForSelector('[data-cli="c1"]');
+      await pg.click('[data-cli="c1"]'); await pg.waitForSelector('#vcred');
+      await pg.check('#vcred'); await pg.waitForTimeout(100);
+      ok((await txt()).includes('R$ 1.030,00'), `${nomeAp}: crédito da cliente desconta do a pagar`);
+      await pg.selectOption('[data-pg="0"][data-k="parcelas"]', '3'); await pg.fill('[data-pg="0"][data-k="cv"]', '189435334');
+      if (SAIDA) await pg.screenshot({ path: path.join(SAIDA, `cel_${nomeAp}_venda.png`), fullPage: true });
+      ok(await semRolagem(pg), `${nomeAp}: venda sem rolagem lateral`);
+      await pg.click('#vok'); await pg.waitForSelector('#vnova');
+      const rv = await pg.evaluate(() => window.__S.rpc.find(r => r[0] === 'lin_venda_registrar')[1].p);
+      ok(rv.loja_id === 'l-ipa' && rv.vendedora_id === 'u-vendedora' && rv.cliente_id === 'c1' && rv.data === hoje && rv.itens.length === 2
+        && rv.itens[0].valor_unitario === 450 && rv.itens[0].desconto_pct === 7.98 && rv.itens[1].valor_unitario === 700, `${nomeAp}: venda gravada com loja, vendedora, cliente, peças e valores`);
+      ok(JSON.stringify(rv.pagamentos) === JSON.stringify([{ forma: 'credito', valor: 1030, parcelas: 3, cv: '189435334' }, { forma: 'credito_loja', valor: 120, parcelas: 1 }]), `${nomeAp}: pagamento no crédito 3x com CV + crédito da cliente`);
+      ok((await txt()).includes('Venda nº 77 registrada') && (await pg.locator('#nSac').innerText()) === '', `${nomeAp}: venda registrada e sacola vazia`);
+      await pg.click('#vnova'); await pg.waitForSelector('#vcq');
+      await pg.fill('#vcq', 'Carla 21988887777'); await pg.waitForSelector('#vcnova'); await pg.click('#vcnova');
+      ok((await pg.inputValue('#ncnome')) === 'Carla' && (await pg.inputValue('#nctel')) === '21988887777', `${nomeAp}: nova cliente já com nome e telefone separados`);
+      await pg.click('#ncok'); await pg.waitForSelector('#vctroca');
+      ok((await txt()).includes('Carla'), `${nomeAp}: nova cliente cadastrada e escolhida na venda`);
       ok(l.erros.length === 0, `${nomeAp}: sem erro de JavaScript ` + l.erros.join(' | '));
       await ctx.close();
     }

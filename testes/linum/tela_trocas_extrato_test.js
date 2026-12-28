@@ -85,7 +85,7 @@ async function pagina(ctx, papel) {
   await pg.goto(`http://127.0.0.1:${PORTA}/apps/linum/?aba=estoque`);
   await pg.waitForSelector('#app:not(.oculto)');
   await pg.click('.barra .grupo[data-g="vendas"]'); await pg.waitForTimeout(150);
-  await pg.click('#abaVendas'); await pg.waitForSelector('#trimp'); await pg.waitForTimeout(200);
+  await pg.click('#abaVendas'); await pg.waitForSelector('.trow'); await pg.waitForTimeout(200);
   return { pg, erros };
 }
 const linha = async (pg, n) => (await pg.locator(`.trow[data-t="${n}"]`).innerText()).replace(/\u00a0/g, ' ');
@@ -127,10 +127,7 @@ const print = async (pg, nome) => { if (SAIDA) await pg.screenshot({ path: path.
     await print(pg, 'troca_termica');
     await pg.click('#tmfechar');
     await pg.click('#tfechar');
-    const [w] = await Promise.all([ctx.waitForEvent('page'), pg.evaluate(() => { window.__p = window.print; }).then(() => pg.click('#trimp'))]);
-    await w.waitForLoadState(); const imp = await w.locator('body').innerText();
-    ok(imp.includes('Extrato das trocas') && imp.includes('venda nº 38') && imp.includes('N27 Blusa Chemise') && imp.includes('T6'), 'impressão do extrato com as trocas e as peças');
-    if (SAIDA) await w.pdf({ path: path.join(SAIDA, 'trocas_extrato.pdf'), landscape: true }).catch(() => {});
+    ok(await pg.locator('#trimp').count() === 0, 'sem o botão de imprimir o extrato do período (3.30)');
     ok(erros.length === 0, 'sem erro de JavaScript (Dona) ' + erros.join(' | '));
 
     const v = await pagina(await b.newContext({ viewport: { width: 1280, height: 900 } }), 'vendedora');
