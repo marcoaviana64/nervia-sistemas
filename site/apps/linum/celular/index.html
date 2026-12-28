@@ -795,7 +795,7 @@ const totaisTexto = b => { b.textContent = `Registrar venda · ${brl(vTotal())}`
 
 // ------------------------------------------------ minhas vendas: reimprimir o extrato e a nota fiscal (3.32, pedido do Marco em 28/12/2026)
 // Lista pela mesma regra do sistema completo: quem vende vê as próprias (e as que digitou), a Dona vê todas.
-// A nota fiscal (DANFE na térmica) só para quem lê as notas: Dona e Estoque; para os outros aparece só a etiqueta "NF".
+// A nota fiscal já emitida (DANFE na térmica): 3.33, também quem vendeu, pela lin_nfce_da_venda; emitir continua só da Dona.
 const FVC = { dias: 0, num: "" };
 async function telaVendas() {
   $("tela").innerHTML = '<div class="dica">Carregando as vendas…</div>';
@@ -834,12 +834,11 @@ async function telaVendaVer(id) {
     if (!v) { $("tela").innerHTML = '<button type="button" class="voltar" id="vdvolta">‹ Voltar</button><div class="dica">Venda não encontrada (ou não é sua).</div>'; $("vdvolta").onclick = () => ir("#vendas"); return; }
     its = checar(await sb.from("lin_venda_itens").select("*").eq("venda_id", id).order("id"));
     const r = await sb.rpc("lin_vendas_com_nf", { p_vendas: [id] }); nfs = r.error ? [] : r.data || [];
-    const n2 = await sb.from("lin_nfce").select("id, numero, serie, ambiente, situacao").eq("venda_id", id).in("situacao", ["autorizada", "cancelada"]).order("id", { ascending: false });
-    notas = n2.error ? [] : n2.data || [];   // só a Dona e o Estoque leem as notas
+    try { notas = await nfceNotasDaVenda(id); } catch (e) { notas = []; }   // 3.33: quem vendeu também reimprime a nota
     if (v.cliente_id) { try { await garantirClientes(); } catch (e) { /* sem nome */ } }
   } catch (e) { $("tela").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   const cli = v.cliente_id && CLIENTES ? CLIENTES.find(c => c.id === v.cliente_id) || null : null;
-  const aut = notas.filter(x => x.situacao === "autorizada").sort((a, b) => a.ambiente - b.ambiente);
+  const aut = notas;
   $("tela").innerHTML = `<button type="button" class="voltar" id="vdvolta">‹ Voltar</button>
     <div class="card"><h2>Venda nº ${v.id}${v.cancelada_em ? ' <span class="tag fora">cancelada</span>' : ""}</h2>
       <div class="mut">${dataBR(v.data)} · ${esc(loja(v.loja_id).nome)} · ${esc(v.vendedora_nome || "")}</div>
@@ -853,14 +852,13 @@ async function telaVendaVer(id) {
     <div class="card"><h3>Imprimir</h3>
       <button type="button" class="bt pri" id="vdext">Extrato da venda (térmica)</button>
       ${aut.map(x => `<button type="button" class="bt" data-nf="${x.id}">Nota fiscal nº ${x.numero}${x.ambiente === 2 ? " (teste, sem valor fiscal)" : ""} (térmica)</button>`).join("")}
-      ${!aut.length && nfs.length ? '<div class="mut" style="font-size:13px;margin-top:8px">Esta venda tem nota fiscal. Para imprimir a nota, peça à Dona ou ao Estoque.</div>' : ""}
       ${!aut.length && !nfs.length ? '<div class="mut" style="font-size:13px;margin-top:8px">Sem nota fiscal emitida. A nota sai pelo Sistema Linum completo.</div>' : ""}
       <div id="vderr"></div></div>`;
   $("vdvolta").onclick = () => history.length > 1 ? history.back() : ir("#vendas");
   $("vdext").onclick = () => extratoVenda(v, its, cli, `Extrato da venda nº ${v.id}`);
   $("tela").querySelectorAll("[data-nf]").forEach(b => b.onclick = async () => {
     $("vderr").innerHTML = ""; b.disabled = true;
-    try { await nfceTermica(Number(b.dataset.nf)); } catch (e) { $("vderr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+    try { await nfceTermica(aut.find(x => x.id === Number(b.dataset.nf))); } catch (e) { $("vderr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
     finally { b.disabled = false; }
   });
   window.scrollTo(0, 0);

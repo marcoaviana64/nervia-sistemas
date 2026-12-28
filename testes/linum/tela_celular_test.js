@@ -52,6 +52,7 @@ const FALSO = `(() => {
       p.itens.forEach((i, k) => S.itens.push({ id: k, venda_id: id, referencia: 'REF' + k, descricao: 'Peça', cor: 'Natural', tamanho: 'M', quantidade: i.quantidade, valor_unitario: i.valor_unitario, valor_total: i.valor_unitario * i.quantidade, preco_tabela: i.valor_unitario, desconto_pct: i.desconto_pct }));
       return ok(id); },
     lin_cliente_salvar: ({ p }) => { S.cli.push({ id: 'c9', nome: p.nome, telefone: p.telefone }); return ok('c9'); },
+    lin_nfce_da_venda: ({ p_venda }) => ok(S.nfce.filter(x => x.venda_id === p_venda)),
     lin_vendas_com_nf: ({ p_vendas }) => ok(S.nfce.filter(x => p_vendas.includes(x.venda_id) && x.situacao === 'autorizada').map(x => ({ venda_id: x.venda_id, ambiente: x.ambiente }))),
     lin_contato_registrar: ({ p }) => { S.contatos.unshift({ id: 9, cliente_id: p.cliente_id, em: new Date().toISOString(), por: eu, por_nome: 'Silvana', canal: p.canal, resultado: p.resultado, texto: p.texto }); return ok(9); },
   };
@@ -247,10 +248,14 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
         ok(true, `${nomeAp}: extrato reimpresso na térmica`);
       }
       await pg.click('#tmfechar');
-      // vendedora: venda com nota não mostra o botão da nota
-      await pg.evaluate(() => { window.__S.nfce.push({ id: 5, venda_id: 77, numero: 12, serie: 1, ambiente: 1, situacao: 'autorizada', xml: '' }); return telaVendaVer(77); });
-      await pg.waitForSelector('#vdext');
-      ok((await txt()).includes('peça à Dona ou ao Estoque') && await pg.locator('[data-nf]').count() === 0, `${nomeAp}: vendedora vê que tem nota, mas não imprime a nota`);
+      // 3.33: a vendedora reimprime a nota já emitida da venda dela
+      await pg.evaluate(() => { window.__S.nfce.push({ id: 5, venda_id: 77, numero: 12, serie: 1, ambiente: 1, situacao: 'autorizada', chave: '33261200000000000000650010000000121000000012',
+        xml: '<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe><ide><nNF>12</nNF><serie>1</serie><tpAmb>1</tpAmb><dhEmi>2026-12-28T10:00:00-03:00</dhEmi></ide><emit><CNPJ>11222333000181</CNPJ><xNome>LINUM TESTE</xNome><IE>1</IE><enderEmit><xLgr>Rua</xLgr><xMun>Rio</xMun><UF>RJ</UF></enderEmit></emit><det><prod><cProd>A1</cProd><xProd>Blusa</xProd><qCom>1</qCom><uCom>UN</uCom><vUnCom>100.00</vUnCom><vProd>100.00</vProd></prod></det><total><ICMSTot><vProd>100.00</vProd><vDesc>0</vDesc><vNF>100.00</vNF></ICMSTot></total><pag><detPag><tPag>03</tPag><vPag>100.00</vPag></detPag></pag></infNFe><infNFeSupl><qrCode>https://x/?p=1</qrCode><urlChave>www.fazenda.rj.gov.br/nfce/consulta</urlChave></infNFeSupl></NFe><protNFe><infProt><chNFe>33261200000000000000650010000000121000000012</chNFe><nProt>333</nProt><dhRecbto>2026-12-28T10:00:01-03:00</dhRecbto></infProt></protNFe></nfeProc>' }); return telaVendaVer(77); });
+      await pg.waitForSelector('[data-nf="5"]');
+      await pg.click('[data-nf="5"]'); await pg.waitForSelector('#dlg2[open] #tmprev');
+      t = await pg.locator('#tmprev').innerText();
+      ok(t.includes('DANFE NFC-e') && t.includes('NFC-e nº 12'), `${nomeAp}: vendedora reimprime a nota fiscal da venda dela na térmica`);
+      await pg.click('#tmfechar');
       await pg.goBack(); await pg.waitForTimeout(300);
       ok(l.erros.length === 0, `${nomeAp}: sem erro de JavaScript ` + l.erros.join(' | '));
       await ctx.close();

@@ -424,9 +424,10 @@ function nfceQrLib() {
 }
 
 // lê a nota guardada (XML autorizado) para o DANFE da página e o da térmica
+// 3.33: aceita também a nota já lida pela lin_nfce_da_venda (a vendedora não lê a tabela)
 async function nfceLer(id) {
-  const { data: r, error } = await sb.from("lin_nfce").select("*").eq("id", id).single();
-  if (error) throw new Error(error.message);
+  let r = id;
+  if (typeof id !== "object") { const x = await sb.from("lin_nfce").select("*").eq("id", id).single(); if (x.error) throw new Error(x.error.message); r = x.data; }
   const doc = new DOMParser().parseFromString(r.xml || "", "application/xml");
   const t = (el, tag) => { const x = (el || doc).getElementsByTagName(tag)[0]; return x ? x.textContent.trim() : ""; };
   const todos = tag => [...doc.getElementsByTagName(tag)];
@@ -484,6 +485,27 @@ function termNfce(n, w) {
   m.L.push({ qr: t(null, "qrCode"), t: "" });
   if (t(null, "infCpl")) { linha(""); quebra(t(null, "infCpl"), { c: 1 }); }
   return m.L;
+}
+
+// 3.33 (pedido do Marco em 28/12/2026): quem vendeu reimprime a nota já emitida (térmica ou DANFE); emitir continua da Dona
+async function nfceNotasDaVenda(vendaId) {
+  const { data, error } = await sb.rpc("lin_nfce_da_venda", { p_venda: vendaId });
+  if (error) throw new Error(error.message);
+  return (data || []).filter(x => x.situacao === "autorizada").sort((a, b) => a.ambiente - b.ambiente);
+}
+async function nfceSoImprimir(v, el) {
+  if (!el) return;
+  let notas = [];
+  try { notas = await nfceNotasDaVenda(v.id); } catch (e) { el.innerHTML = ""; return; }   // sem a migração: o quadro só não aparece
+  if (!notas.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<div class="campo"><b>Nota fiscal</b>${notas.map(x => `<div class="acoes" style="justify-content:flex-start;margin-top:6px">
+      <span>NFC-e nº ${x.numero}${x.ambiente === 2 ? ' <span class="tag">teste, sem valor fiscal</span>' : ""}</span>
+      <button type="button" class="bt" data-nfst="${x.id}">Imprimir na térmica</button><button type="button" class="bt" data-nfsd="${x.id}">DANFE (página)</button></div>`).join("")}
+    <div id="nfserr"></div></div>`;
+  const nota = id => notas.find(x => x.id === +id);
+  const erro = t => { const e = el.querySelector("#nfserr"); if (e) e.innerHTML = `<div class="msg err">${esc(t)}</div>`; };
+  el.querySelectorAll("[data-nfst]").forEach(b => b.onclick = () => nfceTermica(nota(b.dataset.nfst)).catch(e => erro(e.message)));
+  el.querySelectorAll("[data-nfsd]").forEach(b => b.onclick = () => nfceDanfe(nota(b.dataset.nfsd)).catch(e => erro(e.message)));
 }
 
 async function nfceTermica(id) {
