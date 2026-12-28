@@ -1142,6 +1142,7 @@ async function telaVendas() {
   if ($("vfluxo")) $("vfluxo").onclick = () => irPara("fluxo");
   $("vtroca").onclick = () => novaTroca();
   document.querySelectorAll(".trow").forEach(r => r.onclick = () => verTroca(Number(r.dataset.t)));
+  if ($("trimp")) $("trimp").onclick = imprimirTrocas;
   $("fvde").onchange = e => { FV.de = e.target.value || FV.de; telaVendas(); };
   $("fvate").onchange = e => { FV.ate = e.target.value || FV.ate; telaVendas(); };
   if ($("fvloja")) { $("fvloja").onchange = e => { FV.loja = e.target.value; telaVendas(); }; $("fvvend").onchange = e => { FV.vend = e.target.value; telaVendas(); }; }
@@ -1863,18 +1864,100 @@ async function carregarTrocas() {
     if (FV.loja) x = x.eq("loja_id", FV.loja); if (FV.vend) x = x.eq("atendente_id", FV.vend); return x; };
   TROCAS = await todas(q);
   TITENS = TROCAS.length ? await todas(() => sb.from("lin_troca_itens").select("*").in("troca_id", TROCAS.map(t => t.id)).order("id")) : [];
+  // extrato: o crédito das clientes das trocas e as vendas onde ele foi usado (o que a pessoa não pode ler fica de fora, sem erro)
+  TCRED = []; TVEND = {}; TVITENS = [];
+  try {
+    const cls = [...new Set(TROCAS.map(t => t.cliente_id).filter(Boolean))];
+    if (cls.length) TCRED = await todas(() => sb.from("lin_creditos").select("*").in("cliente_id", cls).order("id"));
+    const vids = [...new Set([...TCRED.map(c => c.venda_id), ...TROCAS.map(t => t.venda_id)].filter(Boolean))];
+    if (vids.length) {
+      (await todas(() => sb.from("lin_vendas").select("id, data, loja_id, vendedora_nome, valor_total, credito_usado, cancelada_em").in("id", vids))).forEach(v => TVEND[v.id] = v);
+      TVITENS = await todas(() => sb.from("lin_venda_itens").select("venda_id, referencia, descricao, cor, tamanho, edicao, quantidade").in("venda_id", vids).order("id"));
+    }
+  } catch (e) { TCRED = TCRED || []; }
+}
+let TCRED = [], TVEND = {}, TVITENS = [];
+// O crédito é da cliente (um saldo só): para dizer onde o crédito de CADA troca foi usado, o extrato dela é lido em ordem e
+// cada uso gasta o crédito mais antigo primeiro; a devolução cancelada gasta o da própria troca; a venda cancelada devolve o que usou.
+function trocaCreditos() {
+  const r = {}, porCli = {};
+  TCRED.forEach(c => (porCli[c.cliente_id] = porCli[c.cliente_id] || []).push(c));
+  Object.values(porCli).forEach(ls => {
+    const lotes = [], daVenda = {};
+    ls.sort((a, b) => a.id - b.id).forEach(c => {
+      const v = Number(c.valor);
+      if (v > 0) {
+        if (c.tipo === "venda_cancelada" && daVenda[c.venda_id]) {
+          daVenda[c.venda_id].forEach(x => { x.lote.resta += x.v; x.lote.usos = x.lote.usos.filter(u => u.venda_id !== c.venda_id); });
+          delete daVenda[c.venda_id]; return;
+        }
+        lotes.push({ troca_id: c.troca_id, tipo: c.tipo, gerado: v, resta: v, usos: [] }); return;
+      }
+      let falta = -v;
+      const ordem = c.troca_id ? [...lotes.filter(l => l.troca_id === c.troca_id), ...lotes.filter(l => l.troca_id !== c.troca_id)] : lotes;
+      for (const l of ordem) {
+        if (falta < 0.005) break;
+        const u = Math.min(l.resta, falta); if (u < 0.005) continue;
+        l.resta = Math.round((l.resta - u) * 100) / 100; falta = Math.round((falta - u) * 100) / 100;
+        l.usos.push({ tipo: c.tipo, venda_id: c.venda_id, valor: u, quando: c.criado_em, obs: c.observacao });
+        if (c.tipo === "venda") (daVenda[c.venda_id] = daVenda[c.venda_id] || []).push({ lote: l, v: u });
+      }
+    });
+    lotes.filter(l => l.troca_id && l.tipo === "devolucao").forEach(l => r[l.troca_id] = l);
+  });
+  return r;
+}
+const pecaTrc = i => `${i.quantidade > 1 ? i.quantidade + "× " : ""}${i.referencia} ${i.descricao || ""} · ${[i.cor, i.tamanho, i.edicao].filter(Boolean).join(" · ")}`;
+const USO_TXT = { devolucao_cancelada: "troca cancelada", transferencia: "transferido para outra cliente", ajuste: "ajuste da Dona" };
+// uma troca no extrato: o que voltou (e de que venda), o que saiu (na própria troca ou na venda que usou o crédito) e o crédito
+function trocaLinha(t, cr) {
+  const its = TITENS.filter(i => i.troca_id === t.id), vo = t.venda_id && TVEND[t.venda_id], l = cr[t.id];
+  const saiu = its.filter(i => i.tipo === "nova").map(i => ({ txt: pecaTrc(i), onde: "na própria troca" }));
+  (l ? l.usos : []).forEach(u => {
+    if (u.tipo !== "venda") return saiu.push({ txt: `${USO_TXT[u.tipo] || u.tipo}${u.obs ? ": " + u.obs : ""}`, onde: "", valor: u.valor, outro: true });
+    const v = TVEND[u.venda_id], ps = TVITENS.filter(i => i.venda_id === u.venda_id);
+    saiu.push({ venda: u.venda_id, data: v ? v.data : String(u.quando).slice(0, 10), valor: u.valor, pecas: ps.map(pecaTrc), cancelada: v && v.cancelada_em });
+  });
+  return { t, voltou: its.filter(i => i.tipo === "devolvida").map(pecaTrc), origem: t.venda_id ? `venda nº ${t.venda_id}${vo ? " de " + dataBR(vo.data) : ""}` : "compra sem venda no sistema",
+    saiu, gerado: l ? l.gerado : 0, usado: l ? l.gerado - l.resta : 0, resta: l ? l.resta : 0, credito: t.devolucao_forma === "credito_loja" };
+}
+function creditoTxt(x) {
+  if (!x.credito) return difTxt(x.t);
+  if (x.t.cancelada_em) return `crédito de ${brl(x.gerado)} desfeito`;
+  return `gerou ${brl(x.gerado)} · usou ${brl(x.usado)} · ${x.resta > 0.004 ? "resta " + brl(x.resta) : "sem saldo"}`;
 }
 const difTxt = t => Number(t.diferenca) > 0 ? `cliente pagou ${brl(t.diferenca)}` : Number(t.diferenca) < 0 ? (t.devolucao_forma === "credito_loja" ? `crédito de ${brl(-t.diferenca)}` : `devolvido ${brl(-t.diferenca)} (${DEVOLUCAO[t.devolucao_forma] || "—"})`) : "sem diferença";
 function htmlTrocas() {
   if (!TROCAS.length) return "";
-  const pecas = (id, tipo) => TITENS.filter(i => i.troca_id === id && i.tipo === tipo).map(i => `${i.quantidade > 1 ? i.quantidade + "× " : ""}${i.referencia} ${i.cor} ${i.tamanho}`).join(", ");
-  return `<div class="card"><h2>Trocas e devoluções do período</h2><div class="tw"><table><thead><tr><th>Nº</th><th>Data</th><th>Loja</th><th>Atendente</th><th>Cliente</th><th>Devolveu</th><th>Levou</th><th class="num">Resultado</th></tr></thead><tbody>
-    ${TROCAS.map(t => { const c = cliente(t.cliente_id);
-      return `<tr class="trow ${t.cancelada_em ? "cancelada" : ""}" data-t="${t.id}" style="cursor:pointer"><td>T${t.id}</td><td>${dataBR(t.data)}</td><td>${esc(loja(t.loja_id).nome)}</td>
-        <td>${esc(t.atendente_nome)}</td><td>${c ? esc(c.nome) : '<span class="mut">—</span>'}${t.venda_id ? `<br><span class="mut">venda nº ${t.venda_id}</span>` : ""}</td>
-        <td>${esc(pecas(t.id, "devolvida"))}</td><td>${esc(pecas(t.id, "nova"))}</td>
-        <td class="num">${t.cancelada_em ? '<span class="tag">cancelada</span> ' : ""}${esc(difTxt(t))}</td></tr>`; }).join("")}
+  const cr = trocaCreditos(), ls = TROCAS.map(t => trocaLinha(t, cr));
+  const saiuHtml = x => x.saiu.length ? x.saiu.map(s => s.venda ? `<div><b>venda nº ${s.venda}</b> <span class="mut">${dataBR(s.data)} · crédito ${brl(s.valor)}${s.cancelada ? " · cancelada" : ""}</span>${s.pecas.length ? s.pecas.map(p => `<div class="mut">${esc(p)}</div>`).join("") : '<div class="mut">peças: só quem fez a venda vê</div>'}</div>`
+    : `<div>${esc(s.txt)} <span class="mut">${esc(s.onde)}${s.valor ? " " + brl(s.valor) : ""}</span></div>`).join("") : '<span class="mut">ainda nada</span>';
+  return `<div class="card"><div class="filtros" style="justify-content:space-between;margin:0 0 6px"><h2 style="margin:0">Trocas e devoluções do período</h2><button type="button" class="bt" id="trimp">Imprimir extrato das trocas</button></div>
+    <div class="mut" style="margin-bottom:6px">O que voltou e de que venda, o que saiu (na própria troca ou na venda que usou o crédito) e o crédito. Clique na linha para a ficha.</div>
+    <div class="tw"><table><thead><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Voltou</th><th>Saiu</th><th>Crédito</th></tr></thead><tbody>
+    ${ls.map(x => { const t = x.t, c = cliente(t.cliente_id);
+      return `<tr class="trow ${t.cancelada_em ? "cancelada" : ""}" data-t="${t.id}" style="cursor:pointer"><td>T${t.id}</td><td>${dataBR(t.data)}<br><span class="mut">${esc(loja(t.loja_id).nome)} · ${esc(t.atendente_nome)}</span></td>
+        <td>${c ? esc(c.nome) : '<span class="mut">—</span>'}</td>
+        <td>${x.voltou.map(p => `<div>${esc(p)}</div>`).join("")}<div class="mut">da ${esc(x.origem)}</div></td>
+        <td>${saiuHtml(x)}</td>
+        <td>${t.cancelada_em ? '<span class="tag">cancelada</span> ' : ""}${esc(creditoTxt(x))}</td></tr>`; }).join("")}
   </tbody></table></div></div>`;
+}
+function imprimirTrocas() {
+  const cr = trocaCreditos(), ls = TROCAS.map(t => trocaLinha(t, cr));
+  const w = window.open("", "_blank"); if (!w) return msg("err", "O navegador bloqueou a janela de impressão.");
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Extrato das trocas — Linum</title>
+    <style>body{font:12px system-ui,sans-serif;margin:18px;color:#111}h1{font-size:18px;margin:0 0 2px}.mut{color:#555}table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{border:1px solid #bbb;padding:4px 6px;vertical-align:top;text-align:left}th{background:#eee}tr{page-break-inside:avoid}.canc{color:#888;text-decoration:line-through}@page{size:A4 landscape;margin:12mm}</style></head><body>
+    <h1>LINUM · Extrato das trocas e devoluções</h1><div class="mut">Período ${dataBR(FV.de)} a ${dataBR(FV.ate)}${FV.loja ? " · loja " + esc(loja(FV.loja).nome) : ""} · emitido em ${dataBR(hoje())}</div>
+    <table><thead><tr><th>Nº</th><th>Data · loja · quem atendeu</th><th>Cliente</th><th>Voltou (de que venda)</th><th>Saiu (em que venda)</th><th>Crédito</th></tr></thead><tbody>
+    ${ls.map(x => { const t = x.t, c = cliente(t.cliente_id);
+      return `<tr class="${t.cancelada_em ? "canc" : ""}"><td>T${t.id}</td><td>${dataBR(t.data)}<br>${esc(loja(t.loja_id).nome)} · ${esc(t.atendente_nome)}</td><td>${c ? esc(c.nome) : "—"}</td>
+        <td>${x.voltou.map(esc).join("<br>")}<br><i>da ${esc(x.origem)}</i></td>
+        <td>${x.saiu.length ? x.saiu.map(s => s.venda ? `<b>venda nº ${s.venda}</b> (${dataBR(s.data)}, crédito ${brl(s.valor)}${s.cancelada ? ", cancelada" : ""})<br>${s.pecas.map(esc).join("<br>")}` : `${esc(s.txt)} ${esc(s.onde)}${s.valor ? " " + brl(s.valor) : ""}`).join("<br>") : "ainda nada"}</td>
+        <td>${t.cancelada_em ? "cancelada · " : ""}${esc(creditoTxt(x))}</td></tr>`; }).join("")}
+    </tbody></table></body></html>`);
+  w.document.close(); w.focus(); w.print();
 }
 function verTroca(id) {
   $("dlg").classList.add("largo");
@@ -1892,6 +1975,9 @@ function verTroca(id) {
       <div class="vlin"><b>Diferença</b><b>${esc(difTxt(t))}</b></div>
       ${(t.pagamentos || []).map(p => `<div class="vlin"><span>${esc(FORMAS[p.forma])}${p.forma === "credito" ? ` em ${p.parcelas}x` : ""}</span><span>${brl(p.valor)}</span></div>`).join("")}
     </div>
+    ${(x => x.credito ? `<div class="campo"><h4 style="margin:0 0 4px">Crédito da troca</h4><div class="vlin"><b>${esc(creditoTxt(x))}</b></div>
+      ${x.saiu.filter(s => s.venda || s.outro).map(s => s.venda ? `<div class="vlin"><span><b>Venda nº ${s.venda}</b> · ${dataBR(s.data)}${s.cancelada ? " · cancelada" : ""}<br><span class="mut">${s.pecas.length ? s.pecas.map(esc).join("<br>") : "peças: só quem fez a venda vê"}</span></span><span>${brl(s.valor)}</span></div>`
+        : `<div class="vlin"><span>${esc(s.txt)}</span><span>${brl(s.valor)}</span></div>`).join("") || '<div class="mut">O crédito ainda não foi usado.</div>'}</div>` : "")(trocaLinha(t, trocaCreditos()))}
     ${t.observacao ? `<div class="campo"><b>Observações:</b> ${esc(t.observacao)}</div>` : ""}
     <div class="mut campo">Registrada por ${esc(t.criado_nome)} em ${new Date(t.criado_em).toLocaleString("pt-BR", { timeZone: TZ })}. A devolução não muda a comissão da venda.${t.devolucao_forma === "credito_loja" ? " Cancelar tira o crédito da conta da cliente (não dá se ela já usou)." : ""}</div>
     ${t.cancelada_em ? `<div class="msg err">Cancelada por ${esc(t.cancelada_nome || "")} em ${new Date(t.cancelada_em).toLocaleString("pt-BR", { timeZone: TZ })}: ${esc(t.motivo_cancelamento)}</div>` : ""}
