@@ -13,7 +13,7 @@ const MON = `const db = {
     mon_estado_atual: [], mon_links: [], mon_quedas: [], mon_acessos: [], mon_amostras: [],
     mon_eventos: [{ id: 5, equipamento_id: "E1", tipo: "dhcp_clandestino", detalhe: "C8:3A:35:31:D3:50", em: new Date(Date.now() - 2 * 36e5).toISOString(), repetido: false, aviso_em: new Date().toISOString() },
       { id: 6, equipamento_id: "E1", tipo: "dhcp_clandestino", detalhe: "C8:3A:35:31:D3:50", em: new Date(Date.now() - 36e5).toISOString(), repetido: true, aviso_em: null }],
-    mon_avisos_destinos: [{ id: 1, email: "noc@nervia.com.br", local_id: null }],`;
+    mon_avisos_destinos: [{ id: 1, email: "noc@nervia.com.br", local_id: null }], mon_aparelhos: [], mon_aparelho_quedas: [],`;
 if (!FALSO.includes('const db = {') || !FALSO.includes('email_envios: [{')) throw new Error('supabase_falso.js mudou');
 FALSO = FALSO.replace('const db = {', MON).replace('email_envios: [{',
   'email_envios: [{ id: 9, em: "2026-11-04T01:06:00-03:00", tipo: "monitor_aviso", para: "noc@nervia.com.br", assunto: "🔴 Caiu: Link via VPN Vogue — Taquara Recepção", ok: true, erro: null }, {');

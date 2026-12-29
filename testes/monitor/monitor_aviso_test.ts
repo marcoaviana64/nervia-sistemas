@@ -72,3 +72,22 @@ Deno.test("queda e alerta no mesmo e-mail; detalhe escapado", () => {
   assertEquals(av[0].assunto, "Monitor de Links: 1 fora do ar, 1 alerta da rede");
   assert(av[0].html.includes("&lt;x&gt;") && !av[0].html.includes("<x>"));
 });
+
+// ---------------------------------------------------------------- aparelhos monitorados (Monitor 1.6)
+const aparelho: Evento = { ...base, tipo: "aparelho", link: "Câmera <entrada>", equipamento: "RBAdm", aparelho_tipo: "camera", ip: "192.168.10.50" };
+
+Deno.test("aparelho fora do ar e de volta: nome, tipo, IP, roteador", () => {
+  const [a] = montarAvisos([aparelho], AGORA);
+  assertEquals(a.assunto, "🔴 Fora do ar: Câmera <entrada> — Taquara Recepção");
+  assert(a.html.includes("câmera · IP 192.168.10.50 · roteador RBAdm") && a.html.includes("Câmera &lt;entrada&gt;"));
+  assert(a.html.includes("Aparelho fora do ar") && a.html.includes("confira a energia"));
+  const [v] = montarAvisos([{ ...aparelho, evento: "voltou", fim: "2026-11-04T04:20:37Z" }], AGORA);
+  assertEquals(v.assunto, "🟢 Voltou: Câmera <entrada> — Taquara Recepção");
+  assert(v.html.includes("ficou fora 20 min") && !v.html.includes("confira a energia"));
+});
+
+Deno.test("aparelho e link com o mesmo número de queda saem juntos no e-mail", () => {
+  const [a] = montarAvisos([base, aparelho], AGORA);
+  assertEquals(a.eventos.map((e) => [e.tipo, e.queda_id]), [["link", 1], ["aparelho", 1]]);
+  assertEquals(a.assunto, "Monitor de Links: 2 fora do ar");
+});
