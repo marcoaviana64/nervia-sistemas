@@ -24,7 +24,13 @@ const TABELAS = `const H = new Date().toLocaleDateString("en-CA", { timeZone: "A
         lista_validade: new Date(Date.now() + 40 * 864e5).toISOString(), canais: 1500, filmes: 8000, series: 900,
         rede_dns: "Google", rede_bloqueio: true, rede_servidor_ip: "104.20.5.6",
         codigo: "XY7ZK", isento: false, em_teste: true, valida_ate: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10),
-        assistindo: null, problemas: [], primeiro_sinal: min(9000), ultimo_sinal: min(300), sinais: 10 }],
+        assistindo: null, problemas: [], primeiro_sinal: min(9000), ultimo_sinal: min(300), sinais: 10 },
+      { id: "a3", apelido: "Celular da Gorette", modelo: "motorola moto g17", android: "15", versao_app: "1.7", versao_codigo: 8, ip: "177.9.9.9", pais: "BR",
+        app: "lite", lista_tipo: "xtream", lista_servidor: "p.exemplo.gy", lista_usuario: "zelia", lista_status: "Active",
+        lista_validade: new Date(Date.now() + 60 * 864e5).toISOString(), canais: 1500, filmes: 8000, series: 900,
+        rede_dns: "DNS do local", rede_bloqueio: false, rede_servidor_ip: "45.9.9.9",
+        codigo: "LT3MQ", isento: false, em_teste: true, valida_ate: new Date(Date.now() + 6 * 864e5).toISOString().slice(0, 10),
+        assistindo: null, problemas: [], primeiro_sinal: min(4000), ultimo_sinal: min(600), sinais: 6 }],
     nv_config: [{ trial_dias: 7 }],
     nv_assistido: [
       { aparelho_id: "a1", dia: diaMenos(0), tipo: "vivo", nome: "Globo RJ FHD", grupo: "Abertos", segundos: 7200, vezes: 3 },
@@ -84,6 +90,24 @@ const ok = (c, nome) => { console.log((c ? 'ok  ' : 'FALHOU ') + nome); if (!c) 
   ok(/1\s+listas vencendo/.test(t) && /1\s+assistindo agora/.test(t), 'números do topo');
   ok(t.includes('saída: DNS do local') && t.includes('possível bloqueio de IPTV') && /1\s+com possível bloqueio/.test(t), 'diagnóstico de rede: saída e possível bloqueio');
   ok(t.includes('liberado (grátis)') && t.includes('AB2CD') && t.includes('em teste') && t.includes('XY7ZK'), 'licença: situação e código por aparelho');
+  // etiqueta Lite/TV, KPI de celulares, agrupar por App e busca
+  ok(t.includes('Celular da Gorette') && /1\s+celulares \(Lite\)/.test(t), 'KPI de celulares (Lite) e aparelho Lite na lista');
+  const etqOrd = await pg.$$eval('#tela tr', trs => trs.map(tr => {
+    const lib = tr.querySelector('[data-lib]'); return lib ? lib.dataset.lib + ':' + tr.innerText.replace(/\s+/g, ' ') : null;
+  }).filter(Boolean));
+  const linhaA3 = etqOrd.find(x => x.startsWith('a3:')), linhaA1 = etqOrd.find(x => x.startsWith('a1:'));
+  ok(linhaA3 && linhaA3.includes('Lite'), 'aparelho do celular tem a etiqueta Lite');
+  ok(linhaA1 && /\bTV\b/.test(linhaA1), 'aparelho da TV tem a etiqueta TV');
+  ok(!/desatualizado/.test(linhaA3 || ''), 'Lite na versão publicada não aparece como desatualizado');
+  await pg.selectOption('#selGrupo', 'app');
+  t = await pg.innerText('#tela');
+  ok(t.includes('Celular (Lite)') && t.includes('TV (NVPlayer)'), 'agrupar por App separa celular e TV');
+  await pg.selectOption('#selGrupo', '');
+  await pg.fill('#buscaAp', 'lite');
+  t = await pg.innerText('#tela');
+  ok(t.includes('Celular da Gorette') && !t.includes('TV da sala'), 'busca por "lite" mostra só os celulares');
+  await pg.fill('#buscaAp', '');
+  t = await pg.innerText('#tela');
   await pg.click('[data-lib="a2"]');
   await pg.waitForSelector('#dlgLib[open]');
   await pg.click('#libConfirmar');
@@ -100,10 +124,10 @@ const ok = (c, nome) => { console.log((c ? 'ok  ' : 'FALHOU ') + nome); if (!c) 
   // ordenar por coluna e agrupar
   await pg.click('[data-sort="usuario"]');
   let ids = await pg.$$eval('[data-lib]', els => els.map(e => e.dataset.lib));
-  ok(ids[0] === 'a2' && ids[1] === 'a1', 'ordenar por coluna (Lista) põe joana antes de marco');
+  ok(ids.indexOf('a2') < ids.indexOf('a1'), 'ordenar por coluna (Lista) põe joana antes de marco');
   await pg.click('[data-sort="usuario"]');
   ids = await pg.$$eval('[data-lib]', els => els.map(e => e.dataset.lib));
-  ok(ids[0] === 'a1' && ids[1] === 'a2', 'clicar de novo inverte a ordem');
+  ok(ids.indexOf('a1') < ids.indexOf('a2'), 'clicar de novo inverte a ordem');
   await pg.selectOption('#selGrupo', 'modelo');
   t = await pg.innerText('#tela');
   ok(t.includes('Amazon AFTKM') && t.includes('TCL Smart TV') && t.includes('aparelho(s)'), 'agrupar por tipo de aparelho mostra os grupos');
