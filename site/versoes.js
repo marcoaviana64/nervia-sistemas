@@ -64,6 +64,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Laboratório: espelho pessoal e 360° profissional (você se avalia e compara com como os seus círculos te veem, sem saber quem respondeu), avaliação depois de um encontro pelo QR code e mapa de quem está por perto."],
   ],
   "nvplayer": [
+    ["1.5", "Cada aparelho mostra se é o app da TV (NVPlayer) ou o do celular (NVPlayer Lite): etiqueta ao lado do nome, KPI de quantos celulares, agrupamento por App e busca por \"lite\" ou \"tv\". A licença e a liberação são as mesmas dos dois apps."],
     ["1.4", "A lista de aparelhos pode ser ordenada clicando no cabeçalho de cada coluna (nome, lista, validade, licença, app, tempo assistido) e agrupada por pessoa, por tipo de aparelho ou por situação da licença — ou sem agrupar."],
     ["1.3", "Liberação de uso: campo \"dias de teste\" para quem baixa o app, coluna Licença com o código e a situação de cada aparelho, botão Liberar (dia/semana/mês/trimestre ou data) depois de confirmar o pagamento e botão Grátis para amigos; busca por código. O app só avisa quando vence, não bloqueia."],
     ["1.2", "Diagnóstico de rede na aba Aparelhos: por onde cada aparelho está saindo (DNS do local, Google ou Cloudflare) e um aviso quando a internet do local parece estar bloqueando o IPTV, com um KPI de quantos aparelhos estão nessa situação."],

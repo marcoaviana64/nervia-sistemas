@@ -123,7 +123,9 @@ const TIPO = { vivo: "Canal", filme: "Filme", serie: "Série" };
 // O app manda a cada 30 min: sem resumo há mais de 40 min = app fechado ou aparelho desligado
 const ATIVO_MIN = 40;
 
-let APS = [], USO = [], SERVS = [], VISTA = "aparelhos", VERSAO = null, CONFIG = { trial_dias: 7 }, BUSCA = "";
+let APS = [], USO = [], SERVS = [], VISTA = "aparelhos", VERSAO = null, VERSAO_LITE = null, CONFIG = { trial_dias: 7 }, BUSCA = "";
+// Versão publicada conforme o app do aparelho (TV = nvplayer.json; celular Lite = nvplayer-lite.json)
+const verPub = a => (a.app === "lite" ? VERSAO_LITE : VERSAO) || {};
 // Ordenar a lista de aparelhos por coluna (clique no cabeçalho) e agrupar (pedido do Marco)
 let ORD = { col: "sinal", dir: -1 }, GRUPO = localStorage.getItem("nv-grupo") || "";
 
@@ -166,6 +168,7 @@ function ordenar(lista) {
 function grupoDe(a) {
   if (GRUPO === "usuario") return a.lista_usuario || "(sem lista)";
   if (GRUPO === "modelo") return a.modelo || "(sem modelo)";
+  if (GRUPO === "app") return a.app === "lite" ? "Celular (Lite)" : "TV (NVPlayer)";
   if (GRUPO === "licenca") {
     const l = licSituacao(a);
     if (a.isento) return "Liberado (grátis)";
@@ -205,6 +208,7 @@ async function carregar() {
     if (r.length < 1000) break;
   }
   if (VERSAO == null) { try { const j = await (await fetch("/nvplayer.json", { cache: "no-store" })).json(); VERSAO = j.versao || {}; } catch { VERSAO = {}; } }
+  if (VERSAO_LITE == null) { try { const j = await (await fetch("/nvplayer-lite.json", { cache: "no-store" })).json(); VERSAO_LITE = j.versao || {}; } catch { VERSAO_LITE = {}; } }
   const sel = $("selAp"), v = sel.value;
   sel.innerHTML = '<option value="">Todos os aparelhos</option>' + APS.map(a => `<option value="${a.id}">${esc(nomeAp(a))}</option>`).join("");
   sel.value = APS.some(a => a.id === v) ? v : "";
@@ -232,11 +236,11 @@ function vAparelhos() {
   if (!APS.length) return '<div class="card vazio">Nenhum aparelho mandou resumo ainda. Os aparelhos aparecem aqui quando abrirem o NVPlayer 2.12 ou mais novo.</div>';
   const at = APS.filter(ativo), vendo = at.filter(a => a.assistindo);
   const vencendo = APS.filter(a => a.lista_validade && (new Date(a.lista_validade) - Date.now()) / 864e5 <= 10);
-  const velhos = APS.filter(a => VERSAO && VERSAO.codigo && a.versao_codigo && a.versao_codigo < VERSAO.codigo);
+  const velhos = APS.filter(a => verPub(a).codigo && a.versao_codigo && a.versao_codigo < verPub(a).codigo);
   const bloq = APS.filter(a => a.rede_bloqueio).length;
   const venc = APS.filter(a => licSituacao(a).vencida).length;
   const b = BUSCA.trim().toLowerCase();
-  const lista = b ? APS.filter(a => [a.codigo, a.apelido, a.modelo, a.lista_usuario].some(x => (x || "").toLowerCase().includes(b))) : APS;
+  const lista = b ? APS.filter(a => [a.codigo, a.apelido, a.modelo, a.lista_usuario, a.app === "lite" ? "lite celular" : "tv"].some(x => (x || "").toLowerCase().includes(b))) : APS;
   const total = usoFiltrado().reduce((s, u) => s + u.segundos, 0);
   const op = (v, t) => `<option value="${v}"${GRUPO === v ? " selected" : ""}>${t}</option>`;
   const linhaAp = a => {
@@ -245,8 +249,9 @@ function vAparelhos() {
         const agora = !ativo(a) ? `<span class="dot" style="background:var(--ink-faint)"></span>fechado<div class="mut">último resumo ${desde(a.ultimo_sinal)}</div>`
           : a.assistindo ? `<span class="dot" style="background:var(--ok)"></span><b>${esc(a.assistindo)}</b><div class="mut">${esc(TIPO[a.assistindo_tipo] || "")}${a.assistindo_grupo ? " · " + esc(a.assistindo_grupo) : ""}${a.assistindo_desde ? " · desde " + dataHora(a.assistindo_desde).slice(-5) : ""}</div>`
           : `<span class="dot" style="background:var(--warn)"></span>app aberto, sem vídeo`;
-        const desat = VERSAO && VERSAO.codigo && a.versao_codigo && a.versao_codigo < VERSAO.codigo;
-        return `<tr><td><b>${esc(nomeAp(a))}</b><div class="mut">${esc(a.modelo || "")}${a.android ? " · Android " + esc(a.android) : ""}</div>
+        const desat = verPub(a).codigo && a.versao_codigo && a.versao_codigo < verPub(a).codigo;
+        const etq = a.app === "lite" ? tag("Lite", "t-info") : tag("TV", "t-ok");
+        return `<tr><td><b>${esc(nomeAp(a))}</b> ${etq}<div class="mut">${esc(a.modelo || "")}${a.android ? " · Android " + esc(a.android) : ""}</div>
             <div class="mut">${a.ip ? "IP " + esc(a.ip) : ""}${a.pais ? " · " + esc(a.pais) : ""} · desde ${data(a.primeiro_sinal)}</div></td>
           <td>${agora}</td>
           <td>${esc(a.lista_usuario || "—")}<div class="mut">${esc(a.lista_servidor || "")}${a.lista_tipo ? " · " + (a.lista_tipo === "xtream" ? "login e senha" : "link M3U") : ""}</div>
@@ -280,18 +285,19 @@ function vAparelhos() {
   return `<div class="card" style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
       <label>Dias de teste de quem baixa o app: <input id="inpTrial" type="number" min="0" max="365" value="${CONFIG.trial_dias}" style="width:70px"></label>
       <button class="bt peq" id="btTrial">Salvar</button>
-      <label>Agrupar por: <select id="selGrupo">${op("", "Sem agrupar")}${op("usuario", "Pessoa (lista)")}${op("modelo", "Tipo de aparelho")}${op("licenca", "Situação da licença")}</select></label>
+      <label>Agrupar por: <select id="selGrupo">${op("", "Sem agrupar")}${op("usuario", "Pessoa (lista)")}${op("modelo", "Tipo de aparelho")}${op("app", "App (TV/Lite)")}${op("licenca", "Situação da licença")}</select></label>
       <input id="buscaAp" placeholder="buscar por código ou nome" value="${esc(BUSCA)}" style="margin-left:auto;width:230px">
     </div>
     <div class="kpis">
       <div class="kpi ${venc ? "warn" : ""}"><b>${venc}</b><span>com licença vencida (fora os grátis)</span></div>
       <div class="kpi"><b>${APS.length}</b><span>aparelhos</span></div>
+      <div class="kpi"><b>${APS.filter(a => a.app === "lite").length}</b><span>celulares (Lite)</span></div>
       <div class="kpi ${at.length ? "ok" : ""}"><b>${at.length}</b><span>com o app aberto (últimos ${ATIVO_MIN} min)</span></div>
       <div class="kpi"><b>${vendo.length}</b><span>assistindo agora</span></div>
       <div class="kpi"><b>${horas(total)}</b><span>assistidas no período</span></div>
       <div class="kpi ${vencendo.length ? "warn" : ""}"><b>${vencendo.length}</b><span>listas vencendo em 10 dias</span></div>
       <div class="kpi ${bloq ? "crit" : ""}"><b>${bloq}</b><span>com possível bloqueio de IPTV (saindo pelo DNS alternativo)</span></div>
-      <div class="kpi ${velhos.length ? "warn" : ""}"><b>${velhos.length}</b><span>com o app desatualizado${VERSAO && VERSAO.nome ? " (atual " + esc(VERSAO.nome) + ")" : ""}</span></div>
+      <div class="kpi ${velhos.length ? "warn" : ""}"><b>${velhos.length}</b><span>com o app desatualizado${VERSAO && VERSAO.nome ? " (TV " + esc(VERSAO.nome) + (VERSAO_LITE && VERSAO_LITE.nome ? " · Lite " + esc(VERSAO_LITE.nome) : "") + ")" : ""}</span></div>
     </div>
     <div class="card"><h2>Aparelhos</h2><div class="tw"><table>
       <tr>${th("aparelho")}${th("sinal")}${th("usuario")}${th("validade")}${th("licenca")}${th("app", ' class="esc-m"')}${th("periodo", ' class="num"')}<th></th></tr>
