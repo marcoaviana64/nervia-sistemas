@@ -108,8 +108,10 @@ function mostrarPonto(ev) {
 // ---------------------------------------------------------------- script complementar (equipe Nervia)
 // Lê o token do "nervia-monitor" que já está no roteador: não gera token novo e não mexe no script atual.
 function scriptEstado(e, wans) {
-  return `# Nervia - Estado do equipamento (trafego, portas e dispositivos) - ${e.nome} (${local(e.local_id).nome})
+  return `# Nervia - Estado do equipamento (trafego, portas, dispositivos e aparelhos monitorados) - ${e.nome} (${local(e.local_id).nome})
 # Complementa o nervia-monitor, que NAO muda. RouterOS 6 e 7. So leitura: nao altera nenhuma configuracao da rede.
+#
+# Os aparelhos cadastrados no Monitor (por IP) sao testados com ping a cada minuto; a lista vem do cadastro.
 #
 # PASSO 1 - confira os nomes das interfaces de internet (precisam ser iguais aos da lista "wans" abaixo):
 # /interface print
@@ -118,6 +120,7 @@ function scriptEstado(e, wans) {
 /system script remove [find name="nervia-estado"]
 /system script add name="nervia-estado" policy=read,write,test source={
 :local url "${CFG.SUPABASE_URL}/rest/v1/rpc/mon_estado"
+:local urlPing "${CFG.SUPABASE_URL}/rest/v1/rpc/mon_ping"
 :local chave "${CFG.SUPABASE_ANON_KEY}"
 :local wans {${wans.map(w => `"${w.chave}"="${w.iface}"`).join(";")}}
 :local marca ":local token \\""
@@ -159,7 +162,32 @@ function scriptEstado(e, wans) {
 :local disp [:len [/ip dhcp-server lease find status="bound"]]
 :local corpo ("{\\"p_token\\":\\"" . $token . "\\",\\"p_dados\\":{\\"portas\\":[" . $portas . "],\\"wan\\":[" . $wan . "],\\"dhcp\\":\\"" . $dhcp . "\\",\\"disp\\":\\"" . $disp . "\\"}}")
 :if ([:len $token] = 64) do={
-  :do { /tool fetch url=$url http-method=post http-header-field=("apikey:" . $chave . ",Content-Type:application/json") http-data=$corpo output=none } on-error={ :log warning "nervia-estado: envio falhou" }
+  :local cab ("apikey:" . $chave . ",Content-Type:application/json")
+  :local resp ""
+  :do {
+    :local volta [/tool fetch url=$url http-method=post http-header-field=$cab http-data=$corpo output=user as-value]
+    :set resp ($volta->"data")
+  } on-error={ :log warning "nervia-estado: envio falhou" }
+  :local p0 [:find $resp "aps:"]
+  :if ([:typeof $p0] = "num") do={
+    :local resto [:pick $resp ($p0 + 4) [:len $resp]]
+    :local res ""
+    :local s0 [:find $resto ";"]
+    :while ([:typeof $s0] = "num") do={
+      :local par [:pick $resto 0 $s0]
+      :local igual [:find $par "="]
+      :local num [:pick $par 0 $igual]
+      :local alvo [:toip [:pick $par ($igual + 1) [:len $par]]]
+      :local rec 0
+      :do { :set rec [/ping $alvo count=3 interval=500ms] } on-error={ :set rec 0 }
+      :if ([:len $res] > 0) do={ :set res ($res . ",") }
+      :set res ($res . "{\\"id\\":\\"" . $num . "\\",\\"ok\\":\\"" . $rec . "\\"}")
+      :set resto [:pick $resto ($s0 + 1) [:len $resto]]
+      :set s0 [:find $resto ";"]
+    }
+    :set corpo ("{\\"p_token\\":\\"" . $token . "\\",\\"p_dados\\":{\\"a\\":[" . $res . "]}}")
+    :do { /tool fetch url=$urlPing http-method=post http-header-field=$cab http-data=$corpo output=none } on-error={ :log warning "nervia-estado: envio dos aparelhos falhou" }
+  }
 } else={ :log warning "nervia-estado: token nao encontrado no script nervia-monitor" }
 }
 /system scheduler remove [find name="nervia-estado"]
@@ -172,7 +200,7 @@ function scriptEstado(e, wans) {
 function dScriptEstado(e) {
   const ls = LINKS.filter(l => l.equipamento_id === e.id && l.ativo), x = estadoDe(e.id);
   if (!e.token_em || !e.ultimo_contato || !ls.length) return msg("err", "Primeiro instale o script do monitor neste roteador: o do estado usa o token dele e os links que ele manda.");
-  abrir(`<h3>Script do estado — ${esc(e.nome)}</h3><p class="mut">Manda tráfego, portas Ethernet e nº de dispositivos. Informe a <b>interface de internet</b> de cada link, igual está no roteador (Interfaces). Em link PPPoE ou VPN, use a interface dele (ex.: pppoe-out1).</p>
+  abrir(`<h3>Script do estado — ${esc(e.nome)}</h3><p class="mut">Manda tráfego, portas Ethernet e nº de dispositivos, e testa os <b>aparelhos monitorados</b> cadastrados. Informe a <b>interface de internet</b> de cada link, igual está no roteador (Interfaces). Em link PPPoE ou VPN, use a interface dele (ex.: pppoe-out1).</p>
     <div class="grade">${ls.map(l => `<div><label>${esc(l.nome || l.chave)}</label><input name="w_${l.chave}" value="${esc(((x && x.trafego || []).find(k => k.k === l.chave) || {}).i || "")}" placeholder="ex.: ether1"></div>`).join("")}</div>
     <p class="mut">Link em branco fica sem tráfego. Dois links pela mesma interface: preencha só um.</p>`,
   f => {

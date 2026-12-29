@@ -735,6 +735,83 @@ reset request.jwt.claim.sub;
 select mon_limpar();
 select pg_temp.ok((select count(*) = 0 from mon_trafego where em < now() - interval '15 days') and (select count(*) = 3 from mon_trafego), 'estado: limpeza tira o tráfego com mais de 15 dias');
 
+-- aparelhos monitorados pelo IP (Monitor 1.6, 29/12/2026)
+delete from mon_avisos_destinos;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+insert into mon_aparelhos (equipamento_id, nome, ip, tipo) values ('31000000-0000-0000-0000-000000000001', 'Câmera entrada', '192.168.10.50', 'camera'),
+  ('31000000-0000-0000-0000-000000000001', 'Gravador', '192.168.10.51', 'gravador'), ('31000000-0000-0000-0000-000000000002', 'Outro local', '10.0.0.9', 'outro');
+insert into mids select 'ap' || row_number() over (order by id), id::text from mon_aparelhos;
+select pg_temp.erro2('insert into mon_aparelhos (equipamento_id, nome, ip) values (''31000000-0000-0000-0000-000000000001'', ''x'', ''8.8.8.8'')', 'check', 'aparelhos: só IP interno');
+select pg_temp.erro2('insert into mon_aparelhos (equipamento_id, nome, ip) values (''31000000-0000-0000-0000-000000000001'', ''x'', ''192.168.10.0/24'')', 'check', 'aparelhos: rede inteira não');
+select pg_temp.erro2('insert into mon_aparelhos (equipamento_id, nome, ip) values (''31000000-0000-0000-0000-000000000001'', ''x'', ''192.168.10.50'')', 'duplicate', 'aparelhos: IP repetido no mesmo roteador');
+select pg_temp.erro2('update mon_aparelhos set status = ''ok''', 'permission', 'aparelhos: nem o admin altera a situação');
+select pg_temp.erro2('insert into mon_aparelhos (equipamento_id, nome, ip) select ''31000000-0000-0000-0000-000000000002'', ''n'' || i, (''10.0.1.'' || i)::inet from generate_series(1, 20) i', '20 aparelhos', 'aparelhos: até 20 por roteador');
+insert into mon_avisos_destinos (email) values ('ap@nervia.com.br');
+reset role; reset request.jwt.claim.sub;
+select pg_temp.ok((select count(*) = 3 from auditoria where acao = 'monitor_aparelho_criado'), 'aparelhos: cadastro auditado');
+update mon_estado_atual set em = now() - interval '60 seconds';
+set role anon;
+select pg_temp.ok((mon_estado((select v from mids where k = 'tok'), '{"portas":[],"wan":[]}') ->> 'aparelhos')
+  = (select 'aps:' || a.v || '=192.168.10.50;' || b.v || '=192.168.10.51;fim' from mids a, mids b where a.k = 'ap1' and b.k = 'ap2'), 'aparelhos: a resposta do estado leva a lista só deste roteador');
+select pg_temp.erro2('select mon_ping(''' || repeat('x', 64) || ''', ''{"a":[]}'')', 'token inválido', 'aparelhos: token errado é recusado');
+select pg_temp.erro2('select * from mon_aparelhos', 'permission', 'aparelhos: anon não lê');
+reset role;
+create function pg_temp.ping(a int, b int) returns jsonb language plpgsql as $$ begin
+  update mon_estado_atual set ping_em = now() - interval '60 seconds';
+  return mon_ping((select v from mids where k = 'tok'), jsonb_build_object('a', jsonb_build_array(
+    jsonb_build_object('id', (select v from mids where k = 'ap1'), 'ok', a::text), jsonb_build_object('id', (select v from mids where k = 'ap2'), 'ok', b::text),
+    jsonb_build_object('id', (select v from mids where k = 'ap3'), 'ok', '0'), jsonb_build_object('id', 'x', 'ok', 'y')))); end $$;
+select pg_temp.ok(pg_temp.ping(3, 3) ->> 'aparelhos' = '2', 'aparelhos: só os 2 deste roteador são contados');
+select pg_temp.ok((select count(*) = 2 from mon_aparelhos where status = 'ok')
+  and (select ultimo_em is null from mon_aparelhos where nome = 'Outro local'), 'aparelhos: no ar; id de outro roteador é ignorado');
+select pg_temp.ok((mon_ping((select v from mids where k = 'tok'), '{"a":[]}') ->> 'motivo') = 'cedo', 'aparelhos: no máximo 1 envio a cada 20 s');
+select pg_temp.ping(0, 1);
+select pg_temp.ok((select status = 'ok' and falhas = 1 from mon_aparelhos where nome = 'Câmera entrada') and (select count(*) = 0 from mon_aparelho_quedas), 'aparelhos: 1 falha ainda não é queda');
+update mon_aparelhos set falha_desde = now() - interval '1 minute' where nome = 'Câmera entrada';
+select pg_temp.ping(0, 1);
+select pg_temp.ok((select status = 'fora' and status_desde < now() - interval '50 seconds' from mon_aparelhos where nome = 'Câmera entrada')
+  and (select count(*) = 1 from mon_aparelho_quedas where fim is null and inicio < now() - interval '50 seconds'), 'aparelhos: 2 falhas seguidas = fora do ar desde a 1ª');
+select pg_temp.ok((select count(*) = 0 from _mon_aparelhos_fila()), 'aparelhos: sem aviso antes de 5 min');
+update mon_aparelho_quedas set inicio = now() - interval '6 minutes';
+select pg_temp.ok((select count(*) = 1 and min(link) = 'Câmera entrada' and min(evento) = 'caiu' and min(ip) = '192.168.10.50' and min(emails[1]) = 'ap@nervia.com.br' from _mon_aparelhos_fila()) and mon_avisos_tem(), 'aparelhos: com 5 min entra na fila');
+update mon_aparelhos set avisar = false where nome = 'Câmera entrada';
+select pg_temp.ok((select count(*) = 0 from _mon_aparelhos_fila()) and (select status = 'fora' from mon_aparelhos where nome = 'Câmera entrada'), 'aparelhos: aviso desligado não avisa e mantém a situação');
+update mon_aparelhos set avisar = true where nome = 'Câmera entrada';
+update mon_aparelhos set ultimo_em = now() - interval '6 minutes';
+select pg_temp.ok((select count(*) = 0 from _mon_aparelhos_fila()), 'aparelhos: sem medição recente (roteador sem contato) não avisa');
+select pg_temp.ping(0, 0);
+select pg_temp.ok((select count(*) = 1 from mon_aparelho_quedas) and (select status = 'sem_dados' and falhas = 1 from mon_aparelhos where nome = 'Gravador'), 'aparelhos: depois da pausa a contagem recomeça e a queda não duplica');
+select pg_temp.ok(mon_aparelho_aviso_marcar(array(select id from mon_aparelho_quedas), 'caiu', true) = 1, 'aparelhos: aviso marcado');
+select pg_temp.ok((select count(*) = 0 from _mon_aparelhos_fila()), 'aparelhos: avisado uma vez só');
+select pg_temp.ping(2, 3);
+select pg_temp.ok((select fim is not null from mon_aparelho_quedas) and (select evento = 'voltou' from _mon_aparelhos_fila()), 'aparelhos: respondeu = queda encerrada e aviso de volta');
+select mon_aparelho_aviso_marcar(array(select id from mon_aparelho_quedas), 'voltou', true);
+select pg_temp.ping(0, 3); select pg_temp.ping(0, 3);
+update mon_aparelho_quedas set aviso_inicio_em = now() where fim is null;
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+update mon_aparelhos set ip = '192.168.10.60' where nome = 'Câmera entrada';
+reset role;
+select pg_temp.ok((select status = 'sem_dados' and ultimo_em is null from mon_aparelhos where nome = 'Câmera entrada') and (select count(*) = 0 from mon_aparelho_quedas where fim is null)
+  and (select count(*) = 0 from _mon_aparelhos_fila()) and exists (select 1 from auditoria where acao = 'monitor_aparelho_alterado' and detalhes -> 'depois' ->> 'ip' = '192.168.10.60'),
+  'aparelhos: trocar o IP recomeça, sem aviso de volta, e é auditado');
+select pg_temp.ok((select count(*) = 0 from auditoria where acao = 'monitor_aparelho_alterado' and detalhes -> 'antes' = detalhes -> 'depois'), 'aparelhos: medição não vai para a auditoria');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+select pg_temp.ok((select count(*) = 2 from mon_aparelhos) and (select count(*) = 2 from mon_aparelho_quedas), 'aparelhos: cliente vê só os do local dele');
+select pg_temp.erro2('insert into mon_aparelhos (equipamento_id, nome, ip) values (''31000000-0000-0000-0000-000000000001'', ''x'', ''192.168.10.99'')', 'row-level', 'aparelhos: cliente não cadastra');
+select pg_temp.erro2('update mon_aparelho_quedas set fim = null', 'permission', 'aparelhos: ninguém altera as quedas pela tela');
+delete from mon_aparelhos;
+reset role;
+select pg_temp.ok((select count(*) = 3 from mon_aparelhos), 'aparelhos: cliente não exclui');
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+delete from mon_aparelhos;
+reset role; reset request.jwt.claim.sub;
+select pg_temp.ok((select count(*) = 0 from mon_aparelho_quedas) and (select count(*) = 3 from auditoria where acao = 'monitor_aparelho_excluido'), 'aparelhos: excluir leva o histórico e é auditado');
+delete from mon_avisos_destinos;
+
 -- cliente
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';

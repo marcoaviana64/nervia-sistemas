@@ -98,6 +98,12 @@ dialog h3{margin:0 0 12px}
 .porta.on{background:var(--ok-bg);color:var(--tx)}.porta.des{opacity:.65}.porta svg{width:30px;height:30px}.porta b{color:var(--ink);margin-top:3px}
 .porta small{color:var(--ink-soft);font-size:10.5px;line-height:1.3;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.porta small:empty{display:none}
 .esdisp{display:flex;align-items:center;gap:14px}.esdisp strong{display:block;font-size:28px;line-height:1.15;color:var(--rx)}.esap .esic{width:52px;height:52px;padding:8px;background:none}
+/* aparelhos monitorados (aparelhos.js) */
+.alerta.crit{background:var(--crit-bg);color:var(--crit)}
+.ap{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--border)}.aplista .ap:first-child{border-top:0}
+.ap>i{width:10px;height:10px;border-radius:50%;background:var(--ink-faint);flex:none}.ap.ok>i{background:var(--ok)}.ap.crit>i{background:var(--crit)}
+.apn{flex:1;min-width:0}.apn b,.apn>span,.aps span.mut{display:block;overflow-wrap:anywhere}.apip{white-space:nowrap}.aps{text-align:right;max-width:55%}.aps span.mut:empty{display:none}
+.aph{font-size:13.5px;margin:14px 0 6px}
 .velho .porta,.velho .esdisp{opacity:.6}
 @media(max-width:820px){.estado{grid-template-columns:minmax(0,1fr);gap:0}}
 @media print{.barra,.acoes,.topo,.noprint{display:none!important}body{background:#fff}}
@@ -124,6 +130,7 @@ dialog h3{margin:0 0 12px}
 <dialog id="dlg"><form method="dialog" id="dlgf"></form></dialog>
 
 <script src="estado.js"></script>
+<script src="aparelhos.js"></script>
 <script>
 const CFG = window.NERVIA_CONFIG || {};
 const EMBUTIDO = window.self !== window.top;
@@ -169,6 +176,7 @@ async function carregar() {
     sb.from("mon_quedas").select("*").or(`fim.is.null,fim.gte.${desde30}`).order("inicio", { ascending: false }).limit(500),
     sb.from("mon_eventos").select("id, equipamento_id, tipo, detalhe, em, repetido, aviso_em").gte("em", desde30).order("em", { ascending: false }).limit(500),
     sb.from("mon_estado_atual").select("equipamento_id, em, portas, trafego, dispositivos"),
+    carregarAparelhos(desde30),
   ]);
   LOCAIS = checar(l); EQUIPS = checar(e); LINKS = checar(k); EVENTOS = checar(v);
   ESTADOS = est.error ? [] : est.data || [];   // complementar: um erro aqui não pode esconder a situação dos links
@@ -234,7 +242,8 @@ function vPainel() {
     <div class="kpi warn"><small>Instáveis</small><b>${sits.filter(s => s[1] === "warn").length}</b></div>
     <div class="kpi"><small>Quedas em aberto</small><b>${abertas}</b></div>
     <div class="kpi"><small>Quedas de link em 30 dias</small><b>${q30}</b></div>
-    <div class="kpi ${EVENTOS.some(x => Date.now() - new Date(x.em) < 864e5) ? "warn" : ""}"><small>Alertas da rede em 24 h</small><b>${EVENTOS.filter(x => Date.now() - new Date(x.em) < 864e5).length}</b></div></div>
+    <div class="kpi ${EVENTOS.some(x => Date.now() - new Date(x.em) < 864e5) ? "warn" : ""}"><small>Alertas da rede em 24 h</small><b>${EVENTOS.filter(x => Date.now() - new Date(x.em) < 864e5).length}</b></div>
+    ${APARELHOS.some(a => a.ativo) ? `<div class="kpi ${apFora(APARELHOS).length ? "crit" : "ok"}"><small>Aparelhos fora do ar</small><b>${apFora(APARELHOS).length}</b></div>` : ""}</div>
   ${barraAgrupar()}${grupos(at).map(([k, nome, es]) => {
     const st = es.map(situacao), fechado = AGRUPAR !== "nenhum" && FECHADOS.has(AGRUPAR + ":" + k);
     const resumo = AGRUPAR === "nenhum" ? "" : `<button type="button" class="grupo${fechado ? " fechado" : ""}" data-grupo="${esc(k)}"><span class="seta">▾</span>${esc(nome)}
@@ -267,6 +276,7 @@ function cartaoEquip(e) {
     <div class="mut">${[AGRUPAR === "local" ? "" : esc(lo.nome), esc(e.modelo), e.ultimo_contato ? "último envio " + (Date.now() - new Date(e.ultimo_contato) < 150000 ? "agora" : "há " + desde(e.ultimo_contato)) : ""].filter(Boolean).join(" · ")}</div>
     ${linksDe(e.id).map(linhaLink).join("") || '<div class="mut" style="margin-top:6px">Nenhum link monitorado.</div>'}
     ${estadoResumo(e)}
+    ${apResumo(e)}
     ${[...new Set(recentes(e.id, 24).map(x => x.tipo))].map(t => { const u = recentes(e.id, 24).find(x => x.tipo === t);
       return `<div class="alerta">⚠ ${esc(alertaNome(t))} <span class="mut">· há ${desde(u.em)}</span></div>`; }).join("")}</div>`;
 }
@@ -286,6 +296,7 @@ function vEquip(e) {
   const qs = QUEDAS.filter(q => q.equipamento_id === e.id);
   return `<p class="noprint"><button class="bt" data-acao="voltar">← Voltar</button></p>
   ${vEstado(e)}
+  ${vAparelhos(e)}
   <div class="card"><div class="mut">${[e.ros_versao ? "RouterOS " + esc(e.ros_versao) : "", e.uptime ? "ligado há " + esc(e.uptime) : "", e.cpu != null ? "CPU " + e.cpu + "%" : ""].filter(Boolean).join(" · ")}<br>
     Último envio: ${dataHora(e.ultimo_contato)}${e.sem_contato_desde ? ` · <b>sem contato desde ${dataHora(e.sem_contato_desde)}</b> (sem energia, sem nenhum link ou o script parou)` : ""}</div></div>
   ${linksDe(e.id).map(l => `<div class="card"><h2>${esc(l.nome || l.chave)} <span class="mut">${esc([l.operadora, l.contratado].filter(Boolean).join(" · "))}</span> ${tag(...(ST[l.status] || ST.sem_dados))}</h2>
@@ -312,6 +323,7 @@ function vQuedas() {
   let qs = QUEDAS; if (FQ) qs = qs.filter(q => (EQUIPS.find(e => e.id === q.equipamento_id) || {}).local_id === FQ);
   return `<div class="card"><h2>Histórico de quedas — 30 dias<span class="dir"><select id="fLocal" style="width:auto"><option value="">Todos os locais</option>${LOCAIS.map(l => `<option value="${l.id}" ${l.id === FQ ? "selected" : ""}>${esc(l.nome)}</option>`).join("")}</select></span></h2>
     <p class="mut">"Sem contato" = o roteador parou de mandar (sem energia, sem nenhum link ou script parado). Não conta como link caído, porque não dá para saber o estado dos links nesse período.</p>${tabQuedas(qs, true)}</div>
+  ${APARELHOS.length ? `<div class="card"><h2>Quedas dos aparelhos monitorados — 30 dias</h2><p class="mut">Câmeras, gravadores e outros aparelhos que deixaram de responder ao roteador. Não entram no relatório da operadora.</p>${tabApQuedas(FQ ? AP_QUEDAS.filter(q => (EQUIPS.find(e => e.id === (APARELHOS.find(a => a.id === q.aparelho_id) || {}).equipamento_id) || {}).local_id === FQ) : AP_QUEDAS, true)}</div>` : ""}
   <div class="card"><h2>Alertas da rede — 30 dias</h2>
     <p class="mut">Avisos que o próprio roteador manda. <b>Servidor DHCP desconhecido</b> = algum aparelho está entregando endereços na rede no lugar do roteador (quase sempre um roteador Wi-Fi ligado pela porta errada); procure o MAC na tabela do switch. Enquanto o problema continua, o roteador repete o alerta: um e-mail sai a cada 6 horas, as outras repetições ficam só aqui.</p>
     ${tabAlertas(FQ ? EVENTOS.filter(x => (EQUIPS.find(e => e.id === x.equipamento_id) || {}).local_id === FQ) : EVENTOS, true)}</div>`;
@@ -365,6 +377,7 @@ function vAdmin() {
       <td>${dataHora(e.ultimo_contato)}</td><td>${LINKS.filter(l => l.equipamento_id === e.id).map(l => `<div><button class="lnk" data-acao="editLink" data-id="${l.id}">${esc(l.nome || l.chave)}</button> <span class="mut">${esc(l.chave)} → ${esc(l.alvo)}</span>${l.ativo ? "" : " " + tag("não monitorado", "t-mut")}</div>`).join("") || '<span class="mut">chegam no 1º envio</span>'}</td>
       <td><button class="lnk" data-acao="editEquip" data-id="${e.id}">editar</button><br><button class="lnk" data-acao="script" data-id="${e.id}">${e.token_em ? "gerar novo script" : "gerar script"}</button><br><button class="lnk" data-acao="scriptEstado" data-id="${e.id}">script do estado</button></td></tr>`).join("") || '<tr><td colspan="6" class="mut">Nenhum equipamento.</td></tr>'}</table></div>
     <p class="mut">O script mede cada link a cada minuto e manda para cá. Gerar um script novo troca o token: o script antigo para de valer.</p></div>
+  ${vAparelhosAdmin()}
   <div class="card" id="avisosCard"><h2>Avisos por e-mail<span class="dir"><button class="bt pri" data-acao="novoDestino">+ Quem recebe</button></span></h2><p class="mut">Carregando…</p></div>`;
 }
 // avisos por e-mail: quem recebe (por local ou todos) e os últimos envios
@@ -376,7 +389,7 @@ async function carregarAvisos() {
       sb.from("email_envios").select("em, para, assunto, ok, erro").eq("tipo", "monitor_aviso").order("em", { ascending: false }).limit(10).then(checar)]);
     DESTINOS = d;
     card.innerHTML = `<h2>Avisos por e-mail<span class="dir"><button class="bt pri" data-acao="novoDestino">+ Quem recebe</button></span></h2>
-      <p class="mut">E-mail quando um link cai ou o roteador fica sem contato por <b>5 minutos ou mais</b>, e outro quando volta. Quedas mais curtas ficam só no painel. Também na hora em que o roteador manda um <b>alerta da rede</b> (ex.: servidor DHCP desconhecido; repetido, no máximo um e-mail a cada 6 horas). Sai pela caixa nao-responda@nervia.com.br.</p>
+      <p class="mut">E-mail quando um link cai ou o roteador fica sem contato por <b>5 minutos ou mais</b>, e outro quando volta; o mesmo para os <b>aparelhos monitorados</b> com aviso ligado. Quedas mais curtas ficam só no painel. Também na hora em que o roteador manda um <b>alerta da rede</b> (ex.: servidor DHCP desconhecido; repetido, no máximo um e-mail a cada 6 horas). Sai pela caixa nao-responda@nervia.com.br.</p>
       <div class="tw"><table><tr><th>E-mail</th><th>Local</th><th></th></tr>${DESTINOS.map(x => `<tr><td>${esc(x.email)}</td><td>${x.local_id ? esc(local(x.local_id).nome) : "<b>Todos os locais</b>"}</td>
         <td><button class="lnk" data-acao="tiraDestino" data-id="${x.id}">retirar</button></td></tr>`).join("") || '<tr><td colspan="3" class="mut">Ninguém recebe aviso ainda.</td></tr>'}</table></div>
       <h3 style="margin-top:14px">Últimos avisos enviados</h3>
@@ -556,6 +569,9 @@ document.addEventListener("click", async ev => {
   else if (a === "novoEquip") dEquip();
   else if (a === "editEquip") dEquip(EQUIPS.find(e => e.id === id));
   else if (a === "editLink") dLink(LINKS.find(l => l.id === id));
+  else if (a === "novoAparelho") { limparMsg(); dAparelho(null, id); }
+  else if (a === "editAparelho") { limparMsg(); dAparelho(APARELHOS.find(x => String(x.id) === id)); }
+  else if (a === "tiraAparelho") { const x = APARELHOS.find(d => String(d.id) === id); if (x && confirm(`Excluir ${x.nome} e o histórico de quedas dele? Para só parar de testar, use editar → Monitorar: Não.`)) await gravar(sb.from("mon_aparelhos").delete().eq("id", x.id), "Aparelho excluído."); }
   else if (a === "script") dScript(EQUIPS.find(e => e.id === id));
   else if (a === "scriptEstado") { limparMsg(); dScriptEstado(EQUIPS.find(e => e.id === id)); }
   else if (a === "serie") { SERIE_H = Number(id); try { await carregarSerie(SEL); render(); } catch (e) { msg("err", "Não foi possível carregar o tráfego: " + e.message); } }

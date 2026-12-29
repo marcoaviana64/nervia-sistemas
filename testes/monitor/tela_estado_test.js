@@ -16,7 +16,7 @@ const MON = `const agora = Date.now(), iso = m => new Date(agora - m * 6e4).toIS
       { equipamento_id: "E1", em: iso(0), dispositivos: 12, portas: [pt(1, true, "1Gbps", "WAN <b>"), pt(2, true, "1Gbps"), pt(3, true, "100Mbps"), pt(4, true, "1Gbps"), pt(5, false)],
         trafego: [{ k: "principal", i: "ether1", rx: 425e6, tx: 119e6 }, { k: "backup", i: "ether2", rx: 5e6, tx: 1e6 }] },
       { equipamento_id: "E3", em: iso(60), dispositivos: null, portas: [pt(1, true, "1Gbps"), pt(2, false, "", "", true)], trafego: [{ k: "principal", i: "ether1", rx: null, tx: null }] }],
-    mon_quedas: [], mon_acessos: [], mon_amostras: [], mon_eventos: [], mon_avisos_destinos: [],`;
+    mon_quedas: [], mon_acessos: [], mon_amostras: [], mon_eventos: [], mon_avisos_destinos: [], mon_aparelhos: [], mon_aparelho_quedas: [],`;
 const troca = (a, b) => { if (!FALSO.includes(a)) throw new Error('supabase_falso.js mudou: ' + a); FALSO = FALSO.replace(a, () => b); };
 troca('const db = {', MON);
 troca('if (nome === "apps_vitrine")', `if (nome === "mon_trafego_serie") {
