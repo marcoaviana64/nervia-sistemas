@@ -104,7 +104,7 @@ export function montarAvisos(eventos: Evento[], agora = new Date(), alertas: Ale
       ? (evs.length
         ? `${evs[0].evento === "caiu" ? "🔴" : "🟢"} ${titulo(evs[0])}: ${oQue(evs[0])} — ${evs[0].local}`
         : `⚠️ ${nomeAl(als[0])} — ${als[0].local}`)
-      : `Monitor de Links: ${[caiu ? `${caiu} fora do ar` : "", voltou ? `${voltou} voltou${voltou > 1 ? "aram" : ""}` : "",
+      : `Monitor de Links: ${[caiu ? `${caiu} fora do ar` : "", voltou ? `${voltou} ${voltou > 1 ? "voltaram" : "voltou"}` : "",
         als.length ? `${als.length} alerta${als.length > 1 ? "s" : ""} da rede` : ""].filter(Boolean).join(", ")}`;
     const cab = total === 1
       ? (evs.length ? evs[0].tipo === "aparelho" ? (evs[0].evento === "caiu" ? "Aparelho fora do ar" : "Aparelho de volta") : (evs[0].evento === "caiu" ? "Link fora do ar" : "Link de volta") : "Alerta da rede")

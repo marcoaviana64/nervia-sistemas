@@ -71,6 +71,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento: painel de uso do NVPlayer, só para a equipe Nervia — aparelhos, o que está passando, lista e validade, canais, filmes e séries mais assistidos, horas por dia e problemas de vídeo de cada aparelho."],
   ],
   "monitor": [
+    ["1.7", "Aviso por e-mail: corrigido o assunto quando dois ou mais voltam ao mesmo tempo (\"2 voltaram\")."],
     ["1.6", "Aparelhos monitorados: câmeras, gravadores, access points, impressoras e outros aparelhos com IP reservado aparecem no roteador do local como no ar ou fora do ar, com desde quando e o histórico de quedas de 30 dias. Com 5 minutos sem resposta sai um aviso por e-mail, e outro quando volta; dá para desligar o aviso por aparelho."],
     ["1.5", "Estado do equipamento: ao abrir um roteador, a tela mostra o tráfego de internet (recebimento e envio, com gráfico de 1, 6 ou 24 horas), as portas Ethernet com cabo e a velocidade de cada uma, e quantos dispositivos estão conectados. O cartão do Painel ganhou o resumo. Aparece nos roteadores em que a Nervia instalar o script complementar."],
     ["1.4", "Alertas da rede: o roteador avisa quando aparece um servidor DHCP desconhecido (por exemplo, um roteador Wi-Fi ligado pela porta errada), com o MAC do aparelho. O alerta aparece no Painel, no detalhe do roteador e na aba Quedas, e vai por e-mail na hora para quem recebe os avisos (repetido, no máximo um e-mail a cada 6 horas). O gerador de script ganhou o passo para instalar esse alerta."],
