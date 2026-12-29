@@ -91,12 +91,18 @@ class CelularActivity : ComponentActivity() {
     private var renderAtual: (() -> Unit)? = null
     private var txtCarregando: TextView? = null
 
+    /** Atualização pelo próprio app (bloco "versao" do nvplayer-lite.json; mesmo motor da TV). */
+    private val atualizador by lazy { Atualizador(this, { it?.let { m -> aviso(m) } }, ::aviso) }
+    private var ofereceuAtualizacao = false
+
     // ---------------------------------------------------------------- ciclo de vida
 
     override fun onCreate(estado: Bundle?) {
         super.onCreate(estado)
         Estilo.aplicar(repo.tema)
         Licenca.carregar(prefsLic)
+        // o Lite tem o seu próprio arquivo de versão (aponta para o nvplayer-lite.apk, não o da TV)
+        Repositorio.urlVersao = "https://nervia.com.br/nvplayer-lite.json"
 
         raiz = FrameLayout(this).apply { background = Estilo.fundoTela() }
         conteudo = FrameLayout(this)
@@ -136,8 +142,28 @@ class CelularActivity : ComponentActivity() {
     }
 
     override fun onStart() { super.onStart(); if (cat != null) enviarUso(); h.post(tick) }
+    override fun onResume() { super.onResume(); atualizador.voltou() }  // segue a instalação se a pessoa acabou de liberar a permissão
     override fun onStop() { super.onStop(); h.removeCallbacks(tick); salvarPosicaoAtual(); telemetria.guardar(); val i = infoUso(); io.execute { telemetria.enviar(i) } }
     override fun onDestroy() { super.onDestroy(); player.release() }
+
+    /** Procura versão nova (bloco "versao" do site). [automatico] = na abertura: respeita o "Depois" (1 dia) e só oferece uma vez por sessão. */
+    private fun conferirAtualizacao(automatico: Boolean) {
+        if (automatico && ofereceuAtualizacao) return
+        io.execute {
+            repo.atualizarVersao()
+            h.post {
+                if (playerAberto) return@post
+                if (automatico) ofereceuAtualizacao = true
+                atualizador.oferecer(repo.versaoPublicada, automatico, repo.atualizacaoAdiadaAte, { repo.atualizacaoAdiadaAte = it }) { v ->
+                    aviso("Baixando a atualização ${v.nome}…")
+                    io.execute {
+                        val r = try { Result.success(atualizador.baixar(v)) } catch (e: Exception) { Result.failure(e) }
+                        h.post { r.onSuccess { atualizador.instalar(it) }.onFailure { aviso("Não foi possível baixar: ${it.message ?: it.javaClass.simpleName}") } }
+                    }
+                }
+            }
+        }
+    }
 
     /** A cada 2 s: soma o tempo assistido e, de tempos em tempos, manda o resumo (igual ao app da TV). */
     private val tick = object : Runnable {
@@ -158,7 +184,7 @@ class CelularActivity : ComponentActivity() {
         io.execute {
             try {
                 val c = repo.carregar(baixar) { p -> h.post { txtCarregando?.text = p } }
-                h.post { aplicar(c); mostrar(::telaInicio, raiz = true) }
+                h.post { aplicar(c); mostrar(::telaInicio, raiz = true); conferirAtualizacao(automatico = true) }
             } catch (e: Exception) {
                 h.post { telaErro(e.message ?: "Erro ao carregar") }
             }
@@ -648,7 +674,11 @@ class CelularActivity : ComponentActivity() {
 
         // sobre
         box.addView(secao("Sobre"))
-        box.addView(TextView(this).apply { text = "NVPlayer Lite ${BuildConfig.VERSION_NAME}"; setTextColor(Estilo.TEXTO_3); textSize = 12f; setPadding(dp(4), 0, 0, 0) })
+        box.addView(TextView(this).apply { text = "NVPlayer Lite ${BuildConfig.VERSION_NAME}"; setTextColor(Estilo.TEXTO_3); textSize = 12f; setPadding(dp(4), 0, 0, dp(8)) })
+        val nova = repo.versaoPublicada?.takeIf { it.codigo > atualizador.versaoAtual() }
+        box.addView(linhaAjuste(if (nova != null) "⬆  Atualizar para a versão ${nova.nome}" else "⬆  Procurar atualização do app") {
+            aviso("Procurando atualização…"); conferirAtualizacao(automatico = false)
+        })
 
         por(sv)
     }
