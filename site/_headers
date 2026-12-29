@@ -31,6 +31,11 @@
   Cache-Control: no-cache
 
 # NVPlayer Lite (app de celular do Marco, iptv-tv/ sabor celular; pedido dele em 27/11/2026): mesmo tratamento do nvplayer.apk
+/nvplayer-lite.json
+  Content-Type: application/json; charset=utf-8
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-cache
+
 /nvplayer-lite.apk
   Content-Type: application/vnd.android.package-archive
   Content-Disposition: attachment; filename="nvplayer-lite.apk"
