@@ -55,6 +55,11 @@ const alerta: Alerta = {
   local: "Multicenter ADM", cliente: "Multicenter Itaipu", equipamento: "RBAdm", emails: ["marco@nervia.com.br"],
 };
 
+Deno.test("dois que voltam no mesmo e-mail: assunto no plural", () => {
+  const v = { ...base, evento: "voltou" as const, fim: "2026-11-04T04:20:00Z" };
+  assertEquals(montarAvisos([v, { ...v, queda_id: 2 }], AGORA)[0].assunto, "Monitor de Links: 2 voltaram");
+});
+
 Deno.test("alerta de DHCP desconhecido: assunto, MAC, horário e o que fazer", () => {
   const [a] = montarAvisos([], AGORA, [alerta]);
   assertEquals(a.assunto, "⚠️ Servidor DHCP desconhecido na rede — Multicenter ADM");
