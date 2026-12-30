@@ -620,7 +620,7 @@ async function telaVenda() {
     <div id="verr"></div>
     <button type="button" class="bt pri" id="vok">Registrar venda</button>
     ${VENDA.itens.length ? `<button type="button" class="bt" id="vpre">${VENDA.pv ? "Salvar a pré-venda" : "Salvar como pré-venda"}</button>` : ""}
-    ${VENDA.itens.length || VENDA.cliente_id ? `<button type="button" class="bt" id="vlimpa">${VENDA.pv ? "Fechar a pré-venda (continua guardada)" : "Limpar a sacola"}</button>` : ""}`;
+    <button type="button" class="bt" id="vlimpa" style="color:var(--crit);border-color:var(--crit)">${VENDA.pv ? "Fechar a pré-venda (continua guardada)" : "Cancelar esta venda"}</button>`;
   // pagamentos
   const desenharPags = () => {
     $("vpags").innerHTML = VENDA.pags.map((p, i) => `<div class="pg">
@@ -695,7 +695,11 @@ async function telaVenda() {
   $("vmaispag").onclick = () => { VENDA.pags.forEach(p => p.auto = false); const falta = r2(vPagar() - VENDA.pags.reduce((s, p) => s + numV(p.valor), 0));
     VENDA.pags.push({ forma: "pix", valor: falta > 0 ? moeda(falta) : "", parcelas: "1", cv: "" }); vendaGuardar(); desenharPags(); };
   if ($("vpre")) $("vpre").onclick = salvarPrevenda;
-  if ($("vlimpa")) $("vlimpa").onclick = () => { if (!confirm(VENDA.pv ? "Fechar a pré-venda? Ela continua guardada em Vendas → Pré-vendas em aberto." : "Tirar todas as peças e a cliente da sacola?")) return; VENDA = vendaNova(VENDA.loja); CRED_SALDO = 0; CRED_DE = null; vendaGuardar(); telaVenda(); };
+  // 3.37 (pedido do Marco em 30/12/2026: "desisti e fiquei preso na tela de venda"): botão sempre à vista; esvazia a sacola e volta ao Estoque
+  $("vlimpa").onclick = () => {
+    if ((VENDA.itens.length || VENDA.cliente_id) && !confirm(VENDA.pv ? "Fechar a pré-venda? Ela continua guardada em Vendas → Pré-vendas em aberto." : "Cancelar esta venda? As peças e a cliente saem da sacola e nada é registrado.")) return;
+    VENDA = vendaNova(VENDA.loja); CRED_SALDO = 0; CRED_DE = null; vendaGuardar(); ir("#buscar");
+  };
   $("vok").onclick = registrarVenda;
   desenharCli(); desenharPags();
 }

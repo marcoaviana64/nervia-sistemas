@@ -136,6 +136,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.37", "Linum no celular: botão Cancelar esta venda sempre à vista na tela de vender; desistir esvazia a sacola sem registrar nada e volta ao Estoque."],
     ["3.36", "Linum no celular: na aba Clientes, cliente que não existe pode ser cadastrada na hora (+ Cadastrar cliente) e a ficha dela já abre."],
     ["3.35", "Linum no celular: em Vendas, as vendas ficam agrupadas por dia e as pré-vendas num quadro que abre e fecha com um toque, para a lista não ficar comprida."],
     ["3.34", "Linum no celular: pré-vendas. Salve a sacola para conferir e continue depois, no celular ou no computador; as pré-vendas em aberto aparecem em Vendas."],

@@ -194,6 +194,10 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       await pg.click('#vok'); await pg.waitForSelector('#verr .msg');
       ok((await pg.locator('#verr').innerText()).includes('vazia'), `${nomeAp}: venda sem peça é recusada na tela`);
       ok(await pg.locator('#vvend').evaluate(e => e.readOnly), `${nomeAp}: vendedora vende só em nome próprio`);
+      // 3.37: "Cancelar esta venda" sempre à vista; com a sacola vazia sai direto para o Estoque
+      ok((await pg.locator('#vlimpa').innerText()).includes('Cancelar esta venda'), `${nomeAp}: botão Cancelar esta venda com a sacola vazia`);
+      await pg.click('#vlimpa'); await pg.waitForFunction(() => location.hash === '#buscar');
+      ok(true, `${nomeAp}: cancelar a venda vazia volta ao Estoque`);
       await pg.evaluate(() => ir('#peca/p1')); await pg.waitForSelector('#pvolta');
       ok(await pg.locator('[data-addv="v3"]').count() === 0 && await pg.locator('[data-addv="v1"]').count() === 1, `${nomeAp}: na peça, só o tamanho com peça na loja da venda põe na sacola`);
       await pg.click('[data-addv="v1"]'); await pg.waitForSelector('.msg.ok');
@@ -206,6 +210,9 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       ok(t.includes('A16') && t.includes('C04') && t.includes('R$ 1.189,00'), `${nomeAp}: sacola com as duas peças e o total`);
       await pg.evaluate(() => { VENDA = { loja: null }; vendaAbrir(); return telaVenda(); }); await pg.waitForSelector('[data-vu="1"]');   // como ao abrir de novo: relê do aparelho
       ok((await txt()).includes('R$ 1.189,00'), `${nomeAp}: a sacola fica guardada no aparelho`);
+      let pergunta = ''; pg.once('dialog', d => { pergunta = d.message(); d.dismiss(); });
+      await pg.click('#vlimpa'); await pg.waitForTimeout(200);
+      ok(pergunta.includes('Cancelar esta venda') && (await txt()).includes('R$ 1.189,00'), `${nomeAp}: cancelar com peças pergunta antes e "não" mantém a sacola`);
       await pg.fill('[data-vu="0"]', '450'); await pg.waitForTimeout(100);
       t = await txt();
       ok(t.includes('R$ 1.150,00') && t.includes('−7,98%'), `${nomeAp}: desconto na peça pelo valor (mostra o %)`);
