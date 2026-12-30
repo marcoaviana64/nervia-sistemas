@@ -450,7 +450,8 @@ async function telaClientes() {
   if (q.length >= 2 || dig.length >= 4) {
     const pal = q.replace(/\d/g, "").trim().split(" ").filter(Boolean);
     const l = CLIENTES.filter(c => (dig.length >= 4 && soDig(c.telefone).includes(dig)) || (pal.length && pal.every(w => semAc(c.nome).includes(w))));
-    html = l.length ? `<div class="mut" style="font-size:13px;margin:0 4px 8px">${n(l.length)} cliente(s)</div>` + l.slice(0, 50).map(item).join("") : `<div class="dica">Nenhuma cliente com “${esc(t)}”.</div>`;
+    html = (l.length ? `<div class="mut" style="font-size:13px;margin:0 4px 8px">${n(l.length)} cliente(s)</div>` + l.slice(0, 50).map(item).join("") : `<div class="dica">Nenhuma cliente com “${esc(t)}”.</div>`)
+      + `<div class="card tot"><span class="mut">${l.length ? "Não é nenhuma dessas?" : "Cliente nova?"}</span><button type="button" class="lnk" id="cnova">+ Cadastrar cliente</button></div>`;
   } else {
     const h = hoje(), meus = CLIENTES.filter(c => c.responsavel_id === EU && c.proximo_contato && c.proximo_contato <= h).sort((a, b) => a.proximo_contato.localeCompare(b.proximo_contato));
     html = `<div class="dica" style="padding:16px">Digite 2 letras do nome ou o telefone da cliente.</div>`
@@ -458,6 +459,7 @@ async function telaClientes() {
   }
   $("tela").innerHTML = html;
   $("tela").querySelectorAll("[data-c]").forEach(b => b.onclick = () => ir("#cliente/" + encodeURIComponent(b.dataset.c)));
+  if ($("cnova")) $("cnova").onclick = () => novaClienteVenda(t, id => ir("#cliente/" + encodeURIComponent(id)));
 }
 let tCli = null;
 $("qc").addEventListener("input", () => { clearTimeout(tCli); tCli = setTimeout(telaClientes, 150); });
@@ -697,7 +699,9 @@ async function telaVenda() {
   $("vok").onclick = registrarVenda;
   desenharCli(); desenharPags();
 }
-async function novaClienteVenda(t) {
+// 3.36 (pedido do Marco em 30/12/2026): também na aba Clientes. escolher(id) = o que fazer com a cliente (venda: põe na sacola).
+const naVenda = id => { VENDA.cliente_id = id; vendaGuardar(); telaVenda(); };
+async function novaClienteVenda(t, escolher = naVenda) {
   const d = soDig(t), nome = String(t || "").replace(/[\d()+\-./]/g, " ").replace(/\s+/g, " ").trim(), f = $("dlgf");
   f.innerHTML = `<h3>Nova cliente</h3>
     <div class="campo"><label for="ncnome">Nome</label><input id="ncnome" value="${esc(nome)}" autocomplete="off"></div>
@@ -712,14 +716,14 @@ async function novaClienteVenda(t) {
     if (par.length) {
       $("ncerr").innerHTML = `<div class="msg err"><b>Já existe cliente com esse ${par.some(x => tel.length >= 8 && x.telefone === tel) ? "telefone" : "nome"}. É ela?</b>${par.slice(0, 4).map(x => `<div class="tot"><span>${esc(x.nome)}${x.telefone ? " · " + esc(fone(x.telefone)) : ""}</span><button type="button" class="lnk" data-mesma="${esc(x.id)}">É ela</button></div>`).join("")}
         <div class="tot"><span>É outra pessoa?</span><button type="button" class="lnk" id="ncoutra">Salvar mesmo assim</button></div></div>`;
-      $("ncerr").querySelectorAll("[data-mesma]").forEach(b => b.onclick = () => { VENDA.cliente_id = b.dataset.mesma; vendaGuardar(); $("dlg").close(); telaVenda(); });
+      $("ncerr").querySelectorAll("[data-mesma]").forEach(b => b.onclick = () => { $("dlg").close(); escolher(b.dataset.mesma); });
       $("ncoutra").onclick = () => { mesmo = true; $("ncok").click(); };
       return;
     }
     $("ncok").disabled = true;
     try {
       const id = checar(await sb.rpc("lin_cliente_salvar", { p: { id: null, nome: nm, telefone: tel } }));
-      CLIENTES = null; await garantirClientes(); VENDA.cliente_id = id; vendaGuardar(); $("dlg").close(); telaVenda();
+      CLIENTES = null; await garantirClientes(); $("dlg").close(); escolher(id);
     } catch (e) { $("ncerr").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; $("ncok").disabled = false; }
   };
   $("dlg").showModal(); $("ncnome").focus();

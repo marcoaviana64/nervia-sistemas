@@ -57,7 +57,7 @@ const FALSO = `(() => {
       if (!p.id) S.pres.push(x); return ok(x.id); },
     lin_prevenda_vender: ({ p_id, p }) => { const x = S.pres.find(y => y.id === p_id); const r = fns.lin_venda_registrar({ p }); x.situacao = 'vendida'; x.venda_id = r.data; return r; },
     lin_prevenda_descartar: ({ p_id, p_motivo }) => { if ((p_motivo || '').length < 3) return erro('motivo'); S.pres.find(y => y.id === p_id).situacao = 'descartada'; return ok(null); },
-    lin_cliente_salvar: ({ p }) => { S.cli.push({ id: 'c9', nome: p.nome, telefone: p.telefone }); return ok('c9'); },
+    lin_cliente_salvar: ({ p }) => { const id = 'c9' + S.cli.length; S.cli.push({ id, nome: p.nome, telefone: p.telefone }); return ok(id); },
     lin_nfce_da_venda: ({ p_venda }) => ok(S.nfce.filter(x => x.venda_id === p_venda)),
     lin_vendas_com_nf: ({ p_vendas }) => ok(S.nfce.filter(x => p_vendas.includes(x.venda_id) && x.situacao === 'autorizada').map(x => ({ venda_id: x.venda_id, ambiente: x.ambiente }))),
     lin_contato_registrar: ({ p }) => { S.contatos.unshift({ id: 9, cliente_id: p.cliente_id, em: new Date().toISOString(), por: eu, por_nome: 'Silvana', canal: p.canal, resultado: p.resultado, texto: p.texto }); return ok(9); },
@@ -162,6 +162,15 @@ const semRolagem = pg => pg.evaluate(() => document.documentElement.scrollWidth 
       ok((await pg.locator('#tela').innerText()).includes('Ana Souza'), `${nomeAp}: busca de cliente pelo telefone`);
       await pg.fill('#qc', 'bi'); await pg.waitForTimeout(300);
       ok((await pg.locator('#tela').innerText()).includes('Bia Lima'), `${nomeAp}: busca de cliente pelo nome`);
+      // 3.36: cadastrar cliente pela aba Clientes
+      await pg.fill('#qc', 'Joana 21977776666'); await pg.waitForTimeout(300); await pg.waitForSelector('#cnova');
+      ok((await pg.locator('#tela').innerText()).includes('Nenhuma cliente'), `${nomeAp}: cliente que não existe mostra "Cadastrar cliente"`);
+      await pg.click('#cnova');
+      ok((await pg.inputValue('#ncnome')) === 'Joana' && (await pg.inputValue('#nctel')) === '21977776666', `${nomeAp}: cadastro já com nome e telefone`);
+      await pg.click('#ncok'); await pg.waitForFunction(() => location.hash.startsWith('#cliente/c9'));
+      await pg.waitForSelector('#cperfil .card', { timeout: 10000 });
+      ok((await pg.locator('#tela').innerText()).includes('Joana'), `${nomeAp}: cliente cadastrada abre a ficha`);
+      await pg.click('#nClientes'); await pg.waitForSelector('#topoCli:not(.oculto)');
       await pg.fill('#qc', 'ana'); await pg.waitForTimeout(300);
       await pg.locator('[data-c="c1"]').click();
       await pg.waitForSelector('#cperfil .card', { timeout: 10000 });
