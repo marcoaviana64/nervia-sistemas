@@ -131,7 +131,7 @@ const bytesTexto = b => Buffer.from(b).toString('utf8');
     await pg.click('#tmimp'); await pg.waitForTimeout(300);
     ok((await pg.evaluate(() => window.__BT.pedidos)) === 1, 'segunda impressão não pede a impressora de novo');
     // sem acentos e 32 colunas
-    await pg.click('#tmprev ~ details summary'); await pg.uncheck('#tmac'); await pg.selectOption('#tmcol', '32'); await pg.waitForTimeout(100);
+    await pg.click('#tmprev ~ details summary'); await pg.selectOption('#tmac', 'false'); await pg.selectOption('#tmcol', '32'); await pg.waitForTimeout(100);
     const prev2 = await pg.locator('#tmprev').innerText();
     const larg2 = await pg.evaluate(() => Math.max(...[...document.querySelectorAll('#tmprev div:not(.g)')].map(d => d.textContent.length)));
     ok(prev2.includes('Nao e documento fiscal') && larg2 <= 32, 'sem acentos e 32 colunas na prévia (' + larg2 + ')');
@@ -140,7 +140,19 @@ const bytesTexto = b => Buffer.from(b).toString('utf8');
     const t2 = bytesTexto((await pg.evaluate(() => window.__BT.escritas)).flat());
     ok(t2.includes('TESTE DA IMPRESSORA') && t2.includes('Acentos: acao') && /^[\x00-\x7f]*$/.test(t2), 'teste sem acentos só com ASCII');
     ok(await pg.evaluate(() => JSON.parse(localStorage.getItem('linum-termica')).colunas === 32), 'ajuste guardado no aparelho');
-    await pg.selectOption('#tmcol', '48'); await pg.check('#tmac');
+    // mini impressora de 58 mm (KPrinter/TC-163): tabela PC860
+    await pg.selectOption('#tmac', 'pc860'); await pg.waitForTimeout(100);
+    ok((await pg.locator('#tmprev').innerText()).includes('Não é documento fiscal'), 'PC860: prévia com acentos');
+    await pg.evaluate(() => { window.__BT.escritas = []; });
+    await pg.click('#tmteste'); await pg.waitForTimeout(400);
+    const b3 = (await pg.evaluate(() => window.__BT.escritas)).flat();
+    const s3 = b3.join(',');
+    ok(s3.includes('28,46,27,116,3'), 'PC860: manda FS . e ESC t 3');
+    const t3 = Buffer.from(b3).toString('latin1');
+    // ação = a 0x87 0x84 o ; café = caf 0x82 ; Gávea = G 0xa0 vea
+    ok(t3.includes('a\x87\x84o') && t3.includes('caf\x82') && t3.includes('G\xa0vea') && !b3.some(x => x === 0xc3), 'PC860: acentos nos bytes da tabela e nada de UTF-8');
+    ok(await pg.evaluate(() => JSON.parse(localStorage.getItem('linum-termica')).acentos === 'pc860'), 'PC860: escolha guardada');
+    await pg.selectOption('#tmcol', '48'); await pg.selectOption('#tmac', 'true');
     const [pop] = await Promise.all([pg.waitForEvent('popup'), pg.click('#tmnav')]);
     await pop.waitForLoadState(); const h = await pop.content();
     ok(h.includes('size:80mm') && h.includes('EXTRATO DA VENDA Nº 6'), 'imprimir pelo navegador em 80 mm'); await pop.close();

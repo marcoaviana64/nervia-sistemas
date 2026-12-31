@@ -14,7 +14,9 @@ const TERM_SERVICOS = [
 ];
 const TERM = { dev: null, car: null };
 const TERM_CHAVE = "linum-termica";
-// colunas: 48 = letra normal (12×24) em 80 mm; 42 e 32 se a linha sair cortada. acentos: a YY0808 vem em UTF-8.
+// colunas: 48 = letra normal (12×24) em 80 mm; 42 e 32 se a linha sair cortada (32 = papel de 58 mm).
+// acentos: true = UTF-8 (a YY0808 vem assim); "pc860" = tabela de caracteres PC860 do português (3.40, mini impressora
+// KPrinter/TC-163 de 58 mm, página de teste com "Default code page: page3"); false = sem acento.
 const termCfg = () => { try { return Object.assign({ colunas: 48, acentos: true }, JSON.parse(localStorage.getItem(TERM_CHAVE) || "{}")); } catch { return { colunas: 48, acentos: true }; } };
 const termGuardar = c => localStorage.setItem(TERM_CHAVE, JSON.stringify(c));
 const termSuporta = () => !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
@@ -25,7 +27,7 @@ async function termConectar(escolher) {
   if (!escolher && termConectada()) return TERM.car;
   if (escolher || !TERM.dev) {
     try { TERM.dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: TERM_SERVICOS }); }
-    catch (e) { if (e && e.name === "NotFoundError") throw new Error("Nenhuma impressora escolhida. Ligue a impressora (luz azul do Bluetooth) e escolha “YY0808” na lista."); throw e; }
+    catch (e) { if (e && e.name === "NotFoundError") throw new Error("Nenhuma impressora escolhida. Ligue a impressora (luz azul do Bluetooth) e escolha a impressora (YY0808 ou KPrinter) na lista."); throw e; }
     TERM.car = null;
     TERM.dev.addEventListener("gattserverdisconnected", () => { TERM.car = null; termStatus(); });
   }
@@ -62,10 +64,24 @@ async function termEnviar(bytes, escolher) {
 
 // ---------------------------------------------------------------- texto
 // troca os caracteres que a impressora não tem; sem acentos = tira os acentos (para impressora que não aceita UTF-8)
+// PC860 (português), bytes 0x80–0xAF e o "°" (0xF8), conferida com a página de teste da TC-163 e com o codec cp860
+const TERM_PC860 = "ÇüéâãàÁçêÊèÍÔìÃÂÉÀÈôõòÚùÌÕÜ¢£Ù₧ÓáíóúñÑªº¿Ò¬½¼¡«»";
+function termPc860(s) {
+  const out = [];
+  for (const ch of s) {
+    const c = ch.codePointAt(0);
+    if (c < 0x80) { out.push(c); continue; }
+    if (ch === "°") { out.push(0xf8); continue; }
+    const i = TERM_PC860.indexOf(ch);
+    out.push(i >= 0 ? 0x80 + i : 0x3f);
+  }
+  return out;
+}
 function termLimpo(t, acentos) {
   let s = String(t ?? "").replace(/[   ]/g, " ").replace(/[·•]/g, "-").replace(/[–—]/g, "-").replace(/[“”«»]/g, '"').replace(/[‘’]/g, "'")
     .replace(/×/g, "x").replace(/…/g, "...").replace(/[✓★]/g, "*");
-  if (!acentos) s = s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e]/g, "?");
+  if (acentos === "pc860") s = [...s].map(ch => ch.codePointAt(0) < 0x80 || ch === "°" || TERM_PC860.includes(ch) ? ch : ch.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e]/g, "?")).join("");
+  else if (!acentos) s = s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7e]/g, "?");
   return s;
 }
 function termQuebrar(t, w) {
@@ -349,8 +365,10 @@ function termGrande(t, w) {
 // ESC/POS: ESC @ (inicia), ESC a (alinhamento), ESC E (negrito), GS ! (tamanho duplo), ESC d (avança linhas)
 function termBytes(L, cfg) {
   const enc = new TextEncoder(), b = [];
-  const cmd = (...x) => b.push(...x), txt = t => b.push(...enc.encode(termLimpo(t, cfg.acentos)));
+  const pc = cfg.acentos === "pc860";
+  const cmd = (...x) => b.push(...x), txt = t => { const s = termLimpo(t, cfg.acentos); b.push(...(pc ? termPc860(s) : enc.encode(s))); };
   cmd(0x1b, 0x40);
+  if (pc) cmd(0x1c, 0x2e, 0x1b, 0x74, 3);   // FS . = sai do modo chinês; ESC t 3 = tabela PC860
   for (const l of L) {
     if (l.qr) { b.push(...termQrBytes(l.qr, cfg)); continue; }
     cmd(0x1b, 0x61, l.c ? 1 : 0); cmd(0x1b, 0x45, l.b ? 1 : 0);
@@ -402,7 +420,7 @@ function termTeste(cfg) {
   const w = cfg.colunas, L = [{ t: "TESTE DA IMPRESSORA", c: 1, b: 1 }, { t: "Sistema Linum", c: 1 }, { t: "-".repeat(w) },
     { t: "Acentos: ação, pão, café, você, Gávea" }, { t: "Régua de " + w + " colunas:" }, { t: "1234567890".repeat(Math.ceil(w / 10)).slice(0, w) },
     { t: "|" + " ".repeat(w - 2) + "|" }, { t: "TOTAL      R$ 1.234,56", b: 1, g: 1 }, { t: "Se a régua quebrou em 2 linhas, use menos colunas.", c: 0 },
-    { t: "Se os acentos sairam errados, desmarque \"Imprimir acentos\"." }];
+    { t: "Se os acentos sairam errados, troque a opcao \"Acentos\" nos ajustes." }];
   return termBytes(L, cfg);
 }
 
@@ -450,9 +468,9 @@ function termJanela(op) {
     <div class="tmprev" id="tmprev"></div>
     <details class="campo"><summary>Ajustes da impressora</summary>
       <div class="duas"><div><label for="tmcol">Colunas por linha</label><select id="tmcol">${[48, 42, 32].map(x => `<option value="${x}"${cfg.colunas === x ? " selected" : ""}>${x}${x === 48 ? " (80 mm, letra normal)" : x === 32 ? " (papel de 58 mm)" : ""}</option>`).join("")}</select></div>
-        <div><label style="display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:13px;font-weight:400;color:var(--ink)"><input type="checkbox" style="width:auto;flex:none;margin:0" id="tmac"${cfg.acentos ? " checked" : ""}> Imprimir acentos</label><div class="mut" style="font-size:12px">Desmarque se sair “Ã§” no lugar do “ç”.</div></div></div>
+        <div><label for="tmac">Acentos</label><select id="tmac">${[[true, "Com acentos (impressora de 80 mm, YY0808)"], ["pc860", "Com acentos (mini impressora de 58 mm, KPrinter)"], [false, "Sem acentos"]].map(([v, t]) => `<option value="${v}"${cfg.acentos === v ? " selected" : ""}>${t}</option>`).join("")}</select><div class="mut" style="font-size:12px">Se sair “Ã§” ou símbolo no lugar do “ç”, troque a opção e imprima o teste.</div></div></div>
       <div class="acoes" style="justify-content:flex-start"><button type="button" class="bt" id="tmteste">Imprimir teste</button><button type="button" class="bt" id="tmoutra">Escolher outra impressora</button></div>
-      <div class="mut" style="font-size:12px">Primeira vez: ligue a impressora, toque em “Imprimir na térmica” e escolha <b>YY0808</b> na lista do navegador. Funciona no Chrome (Android) e no Chrome/Edge (computador); no iPhone não funciona.</div>
+      <div class="mut" style="font-size:12px">Primeira vez: ligue a impressora, toque em “Imprimir na térmica” e escolha a impressora na lista do navegador (<b>YY0808</b> a de 80 mm; <b>KPrinter</b> a mini de 58 mm: use 32 colunas e “Com acentos (mini impressora)”). Funciona no Chrome (Android) e no Chrome/Edge (computador); no iPhone não funciona.</div>
     </details>
     <div id="tmerr"></div>
     <div class="acoes"><button type="button" class="bt" id="tmfechar">${op.voltar ? "Voltar" : "Fechar"}</button><button type="button" class="bt" id="tmnav">Imprimir pelo navegador (80 mm)</button><button type="button" class="bt pri" id="tmimp">Imprimir na térmica</button></div>`;
@@ -465,7 +483,7 @@ function termJanela(op) {
     finally { bt.disabled = false; termStatus(); }
   };
   $("tmcol").onchange = e => { termGuardar(Object.assign(termCfg(), { colunas: +e.target.value })); prev(); };
-  $("tmac").onchange = e => { termGuardar(Object.assign(termCfg(), { acentos: e.target.checked })); prev(); };
+  $("tmac").onchange = e => { const v = e.target.value; termGuardar(Object.assign(termCfg(), { acentos: v === "pc860" ? v : v === "true" })); prev(); };
   if ($("tmvias")) $("tmvias").onchange = e => { termGuardar(Object.assign(termCfg(), { vias: e.target.checked })); prev(); };
   $("tmimp").onclick = () => imprimir(termBytes(montar(termCfg().colunas), termCfg()), false, $("tmimp"));
   $("tmteste").onclick = () => imprimir(termTeste(termCfg()), false, $("tmteste"));
