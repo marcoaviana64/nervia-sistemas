@@ -7,6 +7,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#05070f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Virada 2027">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@11,700&family=Outfit:wght@400;500;600&display=swap">
 <style>
 *{box-sizing:border-box}
@@ -28,6 +31,8 @@ button[aria-pressed=true]{background:#ffd9a0;color:#141a2c;border-color:#ffd9a0}
 #fotos{width:min(640px,calc(100% - 32px));font-weight:400}#fotos ul{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:15px}#fotos a{color:#ffd9a0}
 .quieto nav{opacity:0;pointer-events:none}.quieto{cursor:none}
 .quieto nav:focus-within{opacity:1;pointer-events:auto}
+.cheia nav{display:none}
+#dica{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;padding:8px 18px;border-radius:12px;background:#0b1020b8;font-size:16px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .5s}#dica.on{opacity:1}
 </style>
 </head>
 <body>
@@ -58,6 +63,7 @@ button[aria-pressed=true]{background:#ffd9a0;color:#141a2c;border-color:#ffd9a0}
   <button id="vivo" hidden>Voltar para a hora certa</button>
   <button id="cred" aria-expanded="false">Fotos</button>
 </nav>
+<p id="dica" role="status"></p>
 <script>
 {
 /* ===== Tempo: a virada é a do Rio (UTC-3), em qualquer aparelho ===== */
@@ -666,10 +672,16 @@ $('vivo').onclick=()=>irPara('vivo');
 for(const[b,m]of PAIN)$(b).onclick=()=>{const v=$(m).hidden;fecha();$(m).hidden=!v;$(b).setAttribute('aria-expanded',String(v))};
 addEventListener('keydown',e=>{if(e.key==='Escape')fecha()});
 $('som').onclick=()=>{const l=!som.on;try{l?som.liga():som.desliga()}catch(e){}$('som').setAttribute('aria-pressed',String(!!som.on));$('som').textContent=som.on?'Desligar o som':'Ligar o som'};
-$('cheia').onclick=async()=>{const d=document,e=d.documentElement;try{if(d.fullscreenElement||d.webkitFullscreenElement)await(d.exitFullscreen||d.webkitExitFullscreen).call(d);else await(e.requestFullscreen||e.webkitRequestFullscreen).call(e)}catch(x){$('cheia').hidden=true}};
-if(!document.documentElement.requestFullscreen&&!document.documentElement.webkitRequestFullscreen)$('cheia').hidden=true;
+/* tela cheia: some tudo menos a festa; um toque na tela volta. O iPhone não deixa página em tela cheia: lá só os botões somem */
+const docu=document,emCheia=()=>docu.body.classList.contains('cheia'),dica=x=>{$('dica').textContent=x;$('dica').classList.toggle('on',!!x)};let tDica;
+const poeCheia=v=>{docu.body.classList.toggle('cheia',v);clearTimeout(tDica);dica(v?'Toque na tela para voltar':'');if(v)tDica=setTimeout(()=>dica(''),3500);mexe()};
+const telaReal=()=>docu.fullscreenElement||docu.webkitFullscreenElement;
+const saiCheia=()=>{poeCheia(false);if(telaReal())try{(docu.exitFullscreen||docu.webkitExitFullscreen).call(docu)?.catch?.(()=>{})}catch(x){}};
+$('cheia').onclick=()=>{fecha();poeCheia(true);const e=docu.documentElement;try{(e.requestFullscreen||e.webkitRequestFullscreen)?.call(e)?.catch?.(()=>{})}catch(x){}};
+for(const ev of['fullscreenchange','webkitfullscreenchange'])docu.addEventListener(ev,()=>{if(!telaReal())poeCheia(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape'&&emCheia())saiCheia()});
 /* toque: chama o ninja na mata, solta um foguete na praia */
-cv.onclick=e=>{if(aberto()){fecha();return}if(tocaBicho(e.clientX,e.clientY))return;if(!modoCopa){if(CENAS.length<4)entra('ninja',e.clientX,e.clientY+H*.16)}
+cv.onclick=e=>{if(aberto()){fecha();return}if(tocaBicho(e.clientX,e.clientY))return;if(emCheia()){saiCheia();return}if(!modoCopa){if(CENAS.length<4)entra('ninja',e.clientX,e.clientY+H*.16)}
  else if(faseAnt!=='copa'&&e.clientY<HZ){const x=e.clientX,y=e.clientY,b=BALSAS.reduce((a,b)=>Math.abs(b.x-x)<Math.abs(a.x-x)?b:a);sobe(b,x,y,()=>tipo(pick(['peonia','coracao','salgueiro','crisantemo','estalo']),x,y,pick(COR.festa),tamR()))}
  else if(CENAS.length<4)entra('ninja',e.clientX,e.clientY+H*.16)};
 let quieto;const mexe=()=>{document.body.classList.remove('quieto');clearTimeout(quieto);quieto=setTimeout(()=>{if(!aberto())document.body.classList.add('quieto')},5000)};
@@ -691,5 +703,6 @@ requestAnimationFrame(quadro);
 
 
 </script>
+<script src="/acesso.js" defer></script>
 </body>
 </html>
