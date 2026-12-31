@@ -354,33 +354,34 @@ function etqMiniTexto(ctx, txt, peso, tam, min, larg) {
 }
 // desenha uma etiqueta no canvas (240 × 96) e deixa só preto e branco (cinza viraria preto na impressora)
 function etqMini(cv, it) {
-  const ctx = cv.getContext("2d"), W = ETQ_NIIM.W, H = ETQ_NIIM.H, M = 6, larg = W - 2 * M;
+  const ctx = cv.getContext("2d"), W = ETQ_NIIM.W, H = ETQ_NIIM.H, M = 12, larg = W - 2 * M;   // 3.38: margem maior (a impressora cortava a borda)
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
   if (!it) return cv;
   ctx.fillStyle = "#000"; ctx.textBaseline = "top";
   const valor = it.valorFmt || etqValor(it.valor);
   // preço em destaque (pedido do Marco: "o preço tem que estar visível"), referência menor ao lado
-  ctx.font = "bold 28px Arial, Helvetica, sans-serif";
+  ctx.font = "bold 22px Arial, Helvetica, sans-serif";
   const lv = ctx.measureText(valor).width;
-  ctx.textAlign = "right"; ctx.fillText(valor, W - M, 3);
-  ctx.textAlign = "left"; ctx.fillText(etqMiniTexto(ctx, it.ref, "bold", 16, 11, larg - lv - 8), M, 10);
+  ctx.textAlign = "right"; ctx.fillText(valor, W - M, 4);
+  ctx.textAlign = "left"; ctx.fillText(etqMiniTexto(ctx, it.ref, "bold", 14, 10, larg - lv - 8), M, 8);
   // sem código de barras (pedido do Marco em 15/12/2026): o nome da peça grande, em até duas linhas
   // (a maior letra em que o nome inteiro cabe em duas linhas; só corta com reticências se nem em 14 pt couber)
   const pal = String(it.desc || "").split(/\s+/).filter(Boolean);
   const quebra = () => { const ls = []; let l = "";
     for (const w of pal) { const t = (l + " " + w).trim(); if (!l || ctx.measureText(t).width <= larg) l = t; else { ls.push(l); l = w; } }
     if (l) ls.push(l); return ls; };
-  let tam = 30, linhas = [];
-  for (; tam >= 14; tam--) {
+  // 3.38 (pedido do Marco em 31/12/2026: o texto cortava): letra menor (até 20 pt) e até 3 linhas
+  let tam = 20, linhas = [];
+  for (; tam >= 11; tam--) {
     ctx.font = `bold ${tam}px Arial, Helvetica, sans-serif`;
     linhas = quebra();
-    if (linhas.length <= 2 && linhas.every(l => ctx.measureText(l).width <= larg)) break;
+    if (linhas.length <= 3 && linhas.every(l => ctx.measureText(l).width <= larg)) break;
   }
-  tam = Math.max(tam, 14);
-  if (linhas.length > 2) linhas = [linhas[0], linhas.slice(1).join(" ")];
-  const topo = 33, passo = tam + 1;
+  tam = Math.max(tam, 11);
+  if (linhas.length > 3) linhas = [linhas[0], linhas[1], linhas.slice(2).join(" ")];
+  const topo = 30, passo = tam + 1;
   const y0 = topo + Math.max(0, Math.round((H - topo - (linhas.length * passo - 1)) / 2)); // centralizado na parte de baixo
-  linhas.forEach((l, k) => ctx.fillText(etqMiniTexto(ctx, l, "bold", tam, 12, larg), M, y0 + k * passo));
+  linhas.forEach((l, k) => ctx.fillText(etqMiniTexto(ctx, l, "bold", tam, 10, larg), M, y0 + k * passo));
   const img = ctx.getImageData(0, 0, W, H), d = img.data;
   for (let i = 0; i < d.length; i += 4) { const p = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2] < 150 ? 0 : 255; d[i] = d[i + 1] = d[i + 2] = p; d[i + 3] = 255; }
   ctx.putImageData(img, 0, 0);
