@@ -1186,7 +1186,7 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
 select pg_temp.ok((select count(*) = 0 from app_reacoes), 'outro login não vê a reação dos outros');
 select pg_temp.ok((select reacao is null from apps_vitrine() where id = 'compras'), 'vitrine do outro login sem reação');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
-select pg_temp.ok((select string_agg(id, ',' order by id) from apps_vitrine()) = 'produtos,site-negocios,studio,velho', 'admin: vitrine só com o que não está ativo');
+select pg_temp.ok((select string_agg(id, ',' order by id) from apps_vitrine()) = 'produtos,site-negocios,velho', 'admin: vitrine só com o que não está ativo');
 select pg_temp.ok((select count(*) = 2 from app_reacoes) and (select count(*) = 2 from app_cliques), 'admin lê reações e cliques (clique repetido em 1 min conta uma vez)');
 select pg_temp.ok((select empresa <> 'Eu mesmo' and empresa <> '' and cliques_demo = 1 and cliques_conhecer = 1 and reacao = 'interesse'
   from apps_interesse() where app_id = 'compras'), 'interesse: empresa pelos acessos do login, cliques e reação');
@@ -5958,6 +5958,97 @@ select pg_temp.erro2($$select kar_lista_salvar('@Cante_Karaoke', 'De novo')$$, '
 select kar_lista_salvar('@novo_canal', ' Novo ');
 select kar_lista_excluir((l ->> 'id')::bigint) from jsonb_array_elements(kar_listas_ler()) l where l ->> 'nome' = 'Novo';
 select pg_temp.ok(jsonb_array_length(kar_listas_ler()) = 7 and (select count(*) from auditoria where acao like 'karaoke_lista_%') = 2, 'karaoke: inclui e tira lista, com auditoria');
+reset role;
+-- ---------------------------------------------------------------- Nervia Studio (std_)
+reset role;
+select set_config('request.headers', '{"cf-connecting-ip":"200.1.1.1"}', false);
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000005a1', 'dona@harmonia.com'), ('00000000-0000-0000-0000-0000000005b1', 'dona@outro.com');
+create temp table st as select id, (date_trunc('week', now() at time zone 'America/Sao_Paulo')::date + 14) as seg,
+  (select min(id) from std_servicos where nome = 'Fisioterapia') as fis, (select min(id) from std_servicos where nome = 'Pilates solo') as solo from std_studios where slug = 'harmonia-do-corpo';
+grant select on st to public;
+select pg_temp.ok((select not agendamento from std_studios), 'studio: nasce com o link fechado');
+set role anon;
+select pg_temp.ok((select jsonb_array_length(std_livres('harmonia-do-corpo', fis, seg)) = 0 and std_publico('harmonia-do-corpo') ->> 'aberto' = 'false' from st), 'studio: link fechado não oferece horário');
+select pg_temp.erro2($$select * from std_agenda$$, 'permission denied', 'studio: anon não lê a agenda');
+select pg_temp.erro2($$select std_agendar('{}')$$, 'permission denied', 'studio: anon não marca direto');
+reset role; set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-0000000005a1');
+select pg_temp.erro2($$select std_membro_salvar(1, 'dona@harmonia.com', true)$$, 'Somente a equipe Nervia', 'studio: login não se dá acesso');
+select pg_temp.ok((select count(*) = 0 from std_studios), 'studio: sem acesso não vê nada');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select std_membro_salvar(id, 'Dona@harmonia.com', true) from st;
+select std_studio_salvar('{"slug":"outro-studio","nome":"Outro Studio"}');
+select std_membro_salvar((select id from std_studios where slug = 'outro-studio'), 'dona@outro.com', true);
+select pg_temp.erro2($$select std_studio_salvar('{"slug":"Outro Studio","nome":"X"}')$$, 'inválido', 'studio: endereço de link inválido');
+select pg_temp.ok((select count(*) = 2 from std_studios), 'studio: a equipe Nervia vê todos');
+select pg_temp.como('00000000-0000-0000-0000-0000000005a1');
+select pg_temp.ok((select count(*) = 1 and min(slug) = 'harmonia-do-corpo' from std_studios) and exists (select 1 from apps where id = 'studio'), 'studio: a Harmonia vê só o studio dela, com o app liberado');
+select std_config_salvar(jsonb_build_object('studio_id', id, 'agendamento', true)) from st;
+select pg_temp.erro2($$select std_config_salvar(jsonb_build_object('studio_id', (select id from st), 'horarios', '[{"dia":1,"ini":"08:00","fim":"12:00"},{"dia":1,"ini":"11:00","fim":"14:00"}]'::jsonb))$$, 'se cruzam', 'studio: períodos cruzados recusados');
+create temp table al as select std_aluno_salvar(jsonb_build_object('studio_id', id, 'nome', ' Ana  Souza ', 'whatsapp', '(21) 99999-0001')) as ana,
+  std_aluno_salvar(jsonb_build_object('studio_id', id, 'nome', 'Beto Lima')) as beto from st;
+grant select on al to public;
+select pg_temp.ok((select nome = 'Ana Souza' and whatsapp = '5521999990001' from std_alunos, al where id = ana), 'studio: aluno com nome e WhatsApp ajustados');
+create or replace function pg_temp.ag(al bigint, sv bigint, dia date, hora text, sem int default 1, enc boolean default false) returns jsonb language sql as
+$$ select std_agendar(jsonb_build_object('studio_id', (select id from st), 'aluno_id', al, 'servico_id', sv, 'dia', dia, 'hora', hora, 'semanas', sem, 'encaixe', enc)) $$;
+select pg_temp.ok((select pg_temp.ag(ana, fis, seg, '09:00', 3) ->> 'marcados' = '3' from al, st), 'studio: repete por 3 semanas');
+select pg_temp.erro2($$select pg_temp.ag(beto, fis, seg, '09:00') from al, st$$, 'já ocupado', 'studio: horário individual não aceita dois');
+select pg_temp.erro2($$select pg_temp.ag(beto, solo, seg, '09:30') from al, st$$, 'outro atendimento', 'studio: serviço diferente não cruza');
+select pg_temp.erro2($$select pg_temp.ag(beto, fis, seg, '19:30') from al, st$$, 'Fora do horário', 'studio: não passa do fim do expediente');
+select pg_temp.erro2($$select pg_temp.ag(ana, fis, seg, '09:00', 1, true) from al, st$$, 'já está marcado', 'studio: mesmo aluno não repete nem com encaixe');
+select pg_temp.ok((select pg_temp.ag(beto, fis, seg, '09:00', 1, true) ->> 'marcados' = '1' from al, st), 'studio: encaixe marca mesmo ocupado');
+select pg_temp.ok((select r ->> 'marcados' = '1' and jsonb_array_length(r -> 'puladas') = 1 from (select pg_temp.ag(beto, solo, seg + 14, '09:00', 2) r from al, st) x), 'studio: semana ocupada é pulada e avisada');
+select std_agenda_situacao((select min(a.id) from std_agenda a, al where aluno_id = beto and servico_id = (select fis from st)), 'cancelado');
+select pg_temp.erro2($$select std_agenda_situacao((select min(id) from std_agenda where situacao = 'marcado'), 'faltou')$$, 'ainda não aconteceu', 'studio: falta só depois da hora');
+select pg_temp.erro2($$select std_remarcar((select min(a.id) from std_agenda a, al where aluno_id = ana), (select seg from st), '21:00')$$, 'Fora do horário', 'studio: remarcar respeita o expediente');
+select std_remarcar((select min(a.id) from std_agenda a, al where aluno_id = ana), (select seg from st), '09:30');
+select std_remarcar((select min(a.id) from std_agenda a, al where aluno_id = ana), (select seg from st), '09:00');
+select std_bloquear(id, seg + time '12:00', seg + time '14:00', 'Almoço') from st;
+-- link público
+reset role; set role anon;
+select pg_temp.ok((select r ? '08:00' and not r ? '09:00' and not r ? '12:00' and not r ? '13:00' and r ? '14:00' and r ? '19:00' and not r ? '20:00' from (select std_livres('harmonia-do-corpo', fis, seg) r from st) x), 'studio: página mostra só os horários livres');
+select pg_temp.ok((select std_livres('harmonia-do-corpo', fis, seg + 6) = '[]' and std_livres('harmonia-do-corpo', fis, seg - 21) = '[]' and std_livres('harmonia-do-corpo', fis, seg + 21) = '[]' from st), 'studio: domingo, passado e longe demais não aparecem');
+create or replace function pg_temp.pd(sv bigint, dia date, hora text, nome text, zap text, aceite boolean default true) returns jsonb language sql as
+$$ select std_pedir(jsonb_build_object('studio', 'harmonia-do-corpo', 'servico', sv, 'dia', dia, 'hora', hora, 'nome', nome, 'whatsapp', zap, 'aceite', aceite)) $$;
+select pg_temp.erro2($$select pg_temp.pd(fis, seg, '10:00', 'Carla', '21988880001', false) from st$$, 'autorização', 'studio: pedido exige autorização');
+select pg_temp.erro2($$select pg_temp.pd(fis, seg, '10:00', 'Carla', '123') from st$$, 'WhatsApp inválido', 'studio: WhatsApp conferido');
+select pg_temp.erro2($$select pg_temp.pd(fis, seg, '09:00', 'Carla', '21988880001') from st$$, 'acabou de ser ocupado', 'studio: horário ocupado recusado no pedido');
+select pg_temp.erro2($$select pg_temp.pd(fis, seg, '10:17', 'Carla', '21988880001') from st$$, 'acabou de ser ocupado', 'studio: horário que a página não oferece recusado');
+select pg_temp.pd(fis, seg, '10:00', 'Carla Menezes', '21988880001') from st;
+select pg_temp.ok((select not std_livres('harmonia-do-corpo', fis, seg) ? '10:00' from st), 'studio: pedido sem resposta segura o horário');
+select pg_temp.pd(solo, seg, '15:00', 'Um', '21988880011') from st;
+select pg_temp.pd(solo, seg, '15:00', 'Dois', '21988880012') from st;
+select pg_temp.ok((select std_livres('harmonia-do-corpo', solo, seg) ? '15:00' and not std_livres('harmonia-do-corpo', fis, seg) ? '15:00' from st), 'studio: turma continua com vaga só para o mesmo serviço');
+select pg_temp.pd(solo, seg, '15:00', 'Tres', '21988880013') from st;
+select pg_temp.pd(solo, seg, '15:00', 'Quatro', '21988880014') from st;
+select pg_temp.ok((select not std_livres('harmonia-do-corpo', solo, seg) ? '15:00' from st), 'studio: turma cheia sai da página');
+select pg_temp.pd(fis, seg, '16:00', 'Cinco', '21988880015') from st;
+select pg_temp.erro2($$select pg_temp.pd(fis, seg, '17:00', 'Seis', '21988880016') from st$$, 'Muitos pedidos', 'studio: limite por aparelho');
+-- outro studio não alcança nada
+reset role; set role authenticated;
+select pg_temp.como('00000000-0000-0000-0000-0000000005b1');
+select pg_temp.ok((select count(*) from std_alunos) + (select count(id) from std_pedidos) + (select count(*) from std_agenda) + (select count(*) from std_servicos) + (select count(*) from std_bloqueios) + (select count(*) from std_horarios) = 0
+  and (select min(slug) = 'outro-studio' from std_studios), 'studio: outro studio não vê aluno, pedido nem agenda');
+select pg_temp.erro2($$select std_pedido_responder(1, true)$$, 'não tem acesso', 'studio: outro studio não responde pedido');
+select pg_temp.erro2($$select std_agenda_situacao(1, 'cancelado')$$, 'não tem acesso', 'studio: outro studio não mexe na agenda');
+select pg_temp.erro2($$select std_aluno_salvar(jsonb_build_object('id', (select ana from al), 'nome', 'Hack'))$$, 'não tem acesso', 'studio: outro studio não altera aluno');
+select pg_temp.erro2($$select std_config_salvar(jsonb_build_object('studio_id', (select id from st), 'nome', 'Hack'))$$, 'não tem acesso', 'studio: outro studio não altera a configuração');
+select pg_temp.erro2($$insert into std_alunos (studio_id, nome) values (1, 'Hack')$$, 'permission denied', 'studio: a tela não grava direto na tabela');
+select pg_temp.erro2($$select ip from std_pedidos$$, 'permission denied', 'studio: IP não vai para a tela');
+-- resposta
+select pg_temp.como('00000000-0000-0000-0000-0000000005a1');
+select std_pedido_responder((select id from std_pedidos where nome = 'Carla Menezes'), true, (select seg from st), '11:00');
+select pg_temp.ok((select a.inicio = (seg + time '11:00') at time zone 'America/Sao_Paulo' and a.origem = 'site' and l.origem = 'site' from std_agenda a join std_alunos l on l.id = a.aluno_id, st where l.nome = 'Carla Menezes'), 'studio: confirmar em outro horário cria aluno e atendimento');
+select pg_temp.erro2($$select std_pedido_responder((select id from std_pedidos where nome = 'Carla Menezes'), false)$$, 'já foi respondido', 'studio: pedido não é respondido duas vezes');
+select std_pedido_responder((select id from std_pedidos where nome = 'Quatro'), false);
+select std_pedido_responder((select id from std_pedidos where nome = 'Um'), true);
+select pg_temp.ok((select std_livres('harmonia-do-corpo', solo, seg) ? '15:00' from st), 'studio: recusar devolve a vaga');
+select pg_temp.ok((select std_agenda_situacao(min(a.id), 'cancelado', true) = 3 from std_agenda a, al where aluno_id = ana), 'studio: cancela esta e as seguintes');
+select pg_temp.como('00000000-0000-0000-0000-00000000000a');
+select pg_temp.ok((select count(*) > 15 and not bool_or(detalhes::text like '%Carla%' or detalhes::text like '%Ana Souza%') from auditoria where acao like 'studio_%'), 'studio: auditoria sem nome de aluno');
+select std_membro_salvar(id, 'dona@harmonia.com', false) from st;
+select pg_temp.como('00000000-0000-0000-0000-0000000005a1');
+select pg_temp.ok((select count(*) = 0 from std_alunos) and not exists (select 1 from apps where id = 'studio'), 'studio: acesso retirado = não vê mais nada');
 reset role;
 reset request.headers;
 reset request.jwt.claim.sub;

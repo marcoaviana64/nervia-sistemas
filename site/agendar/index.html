@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Agendar horário</title>
+<script src="/config.js"></script>
+<style>
+/* Página pública de agendamento do Nervia Studio (?s=<endereço do studio>), sem login: só chama std_publico, std_livres e
+   std_pedir. O pedido fica esperando a confirmação do studio. */
+[hidden]{display:none!important}*{box-sizing:border-box}
+body{margin:0;background:#f4f7f9;color:#0f1b2d;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:600px;margin:0 auto;padding:26px 16px 40px}h1{font-size:26px;margin:0;line-height:1.2}h2{font-size:16px;margin:22px 0 8px}
+.mut{color:#5f6f82;font-size:14.5px}.cx{background:#fff;border:1px solid #dde6ec;border-radius:14px;padding:4px 18px 20px;margin-top:16px}
+.op{display:flex;flex-wrap:wrap;gap:8px}.op button{font:inherit;color:inherit;background:#fff;border:1px solid #b9c8d2;border-radius:10px;padding:9px 13px;min-height:44px;cursor:pointer;text-align:left}
+.op.dias button{text-align:center;min-width:64px;line-height:1.25}.op button small{display:block;color:#5f6f82}
+.op button[aria-pressed=true]{background:#107d9a;border-color:#107d9a;color:#fff}.op button[aria-pressed=true] small{color:#fff}
+label{display:block;font-weight:600;font-size:14.5px;margin-bottom:12px}input:not([type=checkbox]){display:block;width:100%;font:inherit;border:1px solid #b9c8d2;border-radius:10px;padding:10px 12px;min-height:46px;margin-top:4px}
+.chk{display:flex;gap:10px;font-weight:400;align-items:flex-start}.chk input{width:20px;height:20px;flex:none;margin-top:2px}
+.btn{display:block;width:100%;text-align:center;font:inherit;font-weight:700;background:#107d9a;color:#fff;border:0;border-radius:10px;padding:12px;min-height:48px;cursor:pointer;text-decoration:none}.btn:disabled{opacity:.5}
+.btn.sec{background:#fff;color:#107d9a;border:1px solid #107d9a;margin-top:10px}.erro{background:#f9e0de;color:#b3261e;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-weight:600}
+.rob{position:absolute;left:-9999px}:focus-visible{outline:3px solid #7cc4d8;outline-offset:1px}footer{text-align:center;font-size:13px;color:#5f6f82;padding:0 16px 30px}footer a{color:inherit}
+</style>
+</head>
+<body>
+<main>
+  <h1 id="nome">Agendar horário</h1><p class="mut" id="sub" style="margin:4px 0 0"></p>
+  <div class="cx" id="cx"><p>Carregando…</p></div>
+</main>
+<footer>Agendamento por <a href="https://nervia.com.br">Nervia Studio</a> · <a href="https://nervia.com.br/privacidade.html">Privacidade</a></footer>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), C = window.NERVIA_CONFIG, slug = (new URLSearchParams(location.search).get("s") || "").toLowerCase();
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  let S = null, sv = null, dia = null, hora = null, vez = 0;
+  async function rpc(f, a) {
+    let r; try { r = await fetch(C.SUPABASE_URL + "/rest/v1/rpc/" + f, { method: "POST", headers: { apikey: C.SUPABASE_ANON_KEY, "content-type": "application/json" }, body: JSON.stringify(a) }); }
+    catch { throw new Error("Sem conexão. Confira a internet e tente de novo."); }
+    const j = await r.json().catch(() => null); if (!r.ok) throw new Error((j && j.message) || "Não foi possível concluir. Tente de novo."); return j;
+  }
+  const mais = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+  const dow = d => new Date(d + "T12:00:00Z").getUTCDay(), br = d => d.slice(8) + "/" + d.slice(5, 7);
+  const contato = t => S && S.whatsapp ? `<a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/${S.whatsapp}?text=${encodeURIComponent(t)}">Falar com o studio pelo WhatsApp</a>` : "";
+  function marcar(g, b) { g.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b)); }
+  function form() {
+    const dias = []; for (let i = 0; i <= S.dias; i++) { const d = mais(S.hoje, i); if (S.semana.includes(dow(d) || 7)) dias.push(d); }
+    sv = dia = hora = null;
+    $("cx").innerHTML = `<form id="f"><h2>1. Serviço</h2><div class="op" id="gS">${S.servicos.map(s => `<button type="button" aria-pressed="false" data-s="${s.id}">${esc(s.nome)}<small>${s.min} min</small></button>`).join("")}</div>
+      <h2>2. Dia</h2><div class="op dias" id="gD">${dias.map(d => `<button type="button" aria-pressed="false" data-d="${d}"><small>${SEM[dow(d)]}</small>${br(d)}</button>`).join("")}</div>
+      <h2>3. Horário</h2><div class="op" id="gH" aria-live="polite"><span class="mut">Escolha o serviço e o dia.</span></div>
+      <h2>4. Seus dados</h2><label>Nome<input id="n" autocomplete="name" required maxlength="80"></label><label>WhatsApp com DDD<input id="z" type="tel" autocomplete="tel-national" required placeholder="(21) 90000-0000"></label>
+      <input class="rob" id="site" tabindex="-1" autocomplete="off" aria-hidden="true"><label class="chk"><input type="checkbox" id="ac" required><span>Autorizo ${esc(S.nome)} a usar meu nome e WhatsApp para tratar deste agendamento.</span></label>
+      <div id="er" role="alert"></div><button class="btn" id="ok">Pedir agendamento</button><p class="mut" style="margin:10px 0 0">O horário só vale depois que o studio confirmar pelo WhatsApp.</p></form>`;
+    $("gS").onclick = e => { const b = e.target.closest("button"); if (b) { sv = Number(b.dataset.s); marcar($("gS"), b); horas(); } };
+    $("gD").onclick = e => { const b = e.target.closest("button"); if (b) { dia = b.dataset.d; marcar($("gD"), b); horas(); } };
+    $("gH").onclick = e => { const b = e.target.closest("button"); if (b) { hora = b.dataset.h; marcar($("gH"), b); } };
+    $("f").onsubmit = enviar;
+  }
+  async function horas() {
+    hora = null; if (!sv || !dia) return; const v = ++vez; $("gH").innerHTML = '<span class="mut">Procurando horários…</span>';
+    try { const l = await rpc("std_livres", { p_slug: slug, p_servico: sv, p_dia: dia }); if (v !== vez) return;
+      $("gH").innerHTML = l.length ? l.map(h => `<button type="button" aria-pressed="false" data-h="${h}">${h}</button>`).join("") : '<span class="mut">Sem horário livre neste dia. Tente outro.</span>'; }
+    catch (e) { if (v === vez) $("gH").innerHTML = `<span class="mut">${esc(e.message)}</span>`; }
+  }
+  async function enviar(e) {
+    e.preventDefault(); $("er").innerHTML = "";
+    const erro = t => { $("er").innerHTML = `<div class="erro">${esc(t)}</div>`; };
+    if (!sv || !dia || !hora) return erro("Escolha o serviço, o dia e o horário.");
+    $("ok").disabled = true;
+    try {
+      await rpc("std_pedir", { p: { studio: slug, servico: sv, dia, hora, nome: $("n").value, whatsapp: $("z").value, aceite: $("ac").checked, site: $("site").value } });
+      const s = S.servicos.find(x => x.id === sv).nome, q = `${SEM[dow(dia)]}, ${br(dia)} às ${hora}`, n = $("n").value.trim();
+      $("cx").innerHTML = `<h2>Pedido enviado</h2><p><b>${esc(s)}</b><br>${q}</p><p>${esc(S.nome)} vai confirmar pelo WhatsApp. Para agilizar, avise que você pediu:</p>${contato(`Olá! Sou ${n} e pedi pelo site: ${s}, ${q}.`)}<button class="btn sec" id="dn">Pedir outro horário</button>`;
+      $("dn").onclick = form; scrollTo(0, 0);
+    } catch (x) { erro(x.message); $("ok").disabled = false; if (/ocupado/.test(x.message)) horas(); }
+  }
+  (async () => {
+    try {
+      S = slug ? await rpc("std_publico", { p_slug: slug }) : null;
+      if (!S) { $("cx").innerHTML = "<p>Página não encontrada. Confira o link que você recebeu.</p>"; return; }
+      document.title = "Agendar · " + S.nome; $("nome").textContent = S.nome; $("sub").textContent = [S.profissional, S.endereco].filter(Boolean).join(" · ");
+      if (!S.aberto || !S.servicos.length) { $("cx").innerHTML = "<p>O agendamento pelo site está fechado no momento.</p>" + contato("Olá! Gostaria de marcar um horário."); return; }
+      form();
+    } catch (e) { $("cx").innerHTML = `<p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Tentar de novo</button>`; }
+  })();
+})();
+</script>
+</body>
+</html>
