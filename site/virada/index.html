@@ -42,6 +42,7 @@ button[aria-pressed=true]{background:#ffd9a0;color:#141a2c;border-color:#ffd9a0}
   <button data-ir="meio">Meio do show de fogos</button>
   <button data-ir="final">Grande final</button>
   <button data-ir="depois">Depois dos fogos</button>
+  <button data-ir="nuvem">Nuvem de palavras com o Cristo</button>
   <button data-ir="manha">Primeiro amanhecer de 2027</button>
 </div>
 <div id="fotos" class="painel" hidden>
@@ -58,7 +59,7 @@ button[aria-pressed=true]{background:#ffd9a0;color:#141a2c;border-color:#ffd9a0}
 <script>
 {
 /* ===== Tempo: a virada é a do Rio (UTC-3), em qualquer aparelho ===== */
-const VIRADA=Date.parse('2027-01-01T00:00:00-03:00'), SHOW=900, COPA=600, MANHA=5*3600;
+const VIRADA=Date.parse('2027-01-01T00:00:00-03:00'), SHOW=900, COPA=600, MANHA=5*3600, CRISTO=SHOW+180;
 let desvio=0;
 const agora=()=>Date.now()+desvio;
 const $=i=>document.getElementById(i);
@@ -86,6 +87,7 @@ const CREDITOS=[
 ['Rio ao anoitecer','mark goble','https://commons.wikimedia.org/wiki/File:Rio_de_Janeiro_night.jpg','BY 2.0'],
 ['Rio à noite, do Pão de Açúcar','Pēteris','https://commons.wikimedia.org/wiki/File:Corcovado_do_P%C3%A3o_de_A%C3%A7%C3%BAcar.jpg','BY 2.0'],
 ['Copacabana vista do Forte','Vani Ribeiro','https://commons.wikimedia.org/wiki/File:P%C3%A3o_de_A%C3%A7%C3%BAcar_e_praia_visto_do_Forte_de_Copacabana_01.JPG','BY-SA 3.0'],
+['Cristo Redentor e nuvens (viraram noite)','Pavel Špindler','https://commons.wikimedia.org/wiki/File:Cristo_Redentor_-_Kristus_-_panoramio.jpg','BY 3.0'],
 ['Folhagens','MustafaIWP','https://commons.wikimedia.org/wiki/File:Uma_pequena_vista_natural_do_Corcovado_!.JPG','BY-SA 3.0'],
 ['Capivara de frente','yoppy','https://www.flickr.com/photos/spilt-milk/432996787','BY 2.0'],
 ['Capivara sentada','Karoly Lorentey','https://www.flickr.com/photos/lorentey/5592629831','BY 2.0'],
@@ -266,7 +268,7 @@ const FESTA=['Abrace quem está do seu lado agora.','Diga “eu te amo” hoje. 
 const LEG=$('leg');let legT,legAte=0,proxFrase=3,sacoF=[],sacoT=null;
 const mostra=(s,d,classe)=>{LEG.textContent=s;LEG.className='on '+classe;legAte=performance.now()+d*1000;clearTimeout(legT);legT=setTimeout(()=>LEG.classList.remove('on'),d*1000)};
 /* a graça dos bichos só aparece quando não há frase na tela */
-const narra=(s,d=4.2)=>{if(performance.now()<legAte+700)return;mostra(s,d,'');proxFrase=Math.max(proxFrase,d+1.5)};
+const narra=(s,d=4.2)=>{if(faseAnt==='nuvem'||performance.now()<legAte+700)return;mostra(s,d,'');proxFrase=Math.max(proxFrase,d+1.5)};
 const cala=()=>{LEG.classList.remove('on');legAte=0;proxFrase=2.5};
 const rodaFrases=(dt,lista)=>{proxFrase-=dt;if(!lista||proxFrase>0||performance.now()<legAte+800)return;if(sacoT!==lista||!sacoF.length){sacoT=lista;sacoF=[...lista].sort(()=>R()-.5);if(lista===FRASES&&!rodaFrases.ja){rodaFrases.ja=1;sacoF=sacoF.filter(f=>f!==FRASES[0]);sacoF.push(FRASES[0])}}const f=sacoF.pop(),d=Math.max(7.5,3.5+f.length*.085);mostra(f,d,'frase');proxFrase=d+R(4,7)};
 
@@ -446,6 +448,33 @@ const copacabana=(c,dt,festa)=>{if(!terra||!ceu){c.fillStyle='#02040c';c.fillRec
  for(const p of GENTE){const pulo=calmo?0:festa>.6?Math.abs(sin(T*(3.6+p.a*1.4)+p.f))*p.s*.14*festa:Math.abs(sin(T*1.1+p.f))*p.s*.02,m=p.v[(festa>.6&&p.a<.3)||p.a>.9-festa*.08?1:0],w=p.s*1.02,h=p.s*1.56,x=p.x-w/2,y=p.y-h*.9-pulo;c.drawImage(m.k,x,y,w,h);if(ambS>.03){c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(.15,ambS*.2)*(1.25-p.e*.5);c.drawImage(m.luz,x,y,w,h);c.globalAlpha=1;c.globalCompositeOperation='source-over'}}
 };
 
+/* ===== Nuvem de palavras com o Cristo ===== */
+/* palavra, peso na nuvem, frase que aparece quando ela vem para a frente */
+const PALAVRAS=[['Amor',3,'Diga hoje, sem esperar uma data.'],['Família',3,'Sente à mesa sem pressa de levantar.'],['Perdão',3,'Solte o peso e siga mais leve.'],['Coragem',3,'Dê o primeiro passo, mesmo com medo.'],['Gratidão',3,'Agradeça a quem você acha que já sabe.'],['Recomeço',3,'Todo dia serve para começar de novo.'],['Esperança',3,'O melhor abraço do ano ainda não aconteceu.'],['Paz',3,'Nem toda discussão precisa de um vencedor.'],['Fé',2,'Continue, mesmo sem enxergar o caminho inteiro.'],['Saúde',2,'Marque aquela consulta que você vem adiando.'],['Leveza',2,'Carregue um problema por vez.'],['Paciência',2,'Ninguém aprende no mesmo ritmo.'],['Presença',2,'Guarde o celular e fique de verdade.'],['União',2,'O que é difícil sozinho cabe em dois.'],['Respeito',2,'Discorde sem diminuir ninguém.'],['Alegria',2,'Ria alto. A casa agradece.'],['Carinho',2,'Um cafuné resolve mais do que parece.'],['Diálogo',2,'Pergunte antes de imaginar.'],['Sonhos',2,'Tire um da gaveta este ano.'],['Amizade',2,'Mande aquela mensagem agora.'],['Escuta',1,'Ouça para entender, não para responder.'],['Abraço',1,'Demore um pouco mais no próximo.'],['Calma',1,'Respire. Quase tudo pode esperar um minuto.'],['Força',1,'Você já passou por dias piores.'],['Tempo',1,'Dê o seu a quem importa.'],['Humildade',1,'“Eu errei” também é prova de força.'],['Generosidade',1,'Ajude sem fazer conta.'],['Superação',1,'O problema vem. Você contorna e segue.'],['Confiança',1,'Cumpra as promessas pequenas.'],['Bondade',1,'Seja gentil também com você.'],['Equilíbrio',1,'Trabalhe bem e volte cedo para casa.'],['Saudade',1,'De quem está perto, ela tem cura.'],['Luz',1,'Seja a boa notícia do dia de alguém.'],['Prosperidade',1,'Que sobre para dividir.'],['Fraternidade',1,'Cumprimente o vizinho pelo nome.'],['Vida',2,'É hoje. Aproveite.']];
+let NUV=null,ordN=[],atualN=null,ultN=null,proxN=0;
+const montaNuvem=()=>{const alt=Math.min(H*.76,W*(em?1.02:.62)),ex=W/2,ey=H-alt,ocup=[[ex-alt*.09,ey-alt*.02,alt*.18,alt*.2],[ex-alt*.52,ey+alt*.1,alt*1.04,alt*.2],[ex-alt*.2,ey+alt*.2,alt*.4,alt]],b=em?Math.min(W*.1,H*.05):Math.min(W*.034,H*.062),topo=Math.max(18,H*.03)+Math.max(18,Math.min(W,H)*.027)*1.7,mar=em?8:W*.025;NUV={alt,ex,ey,p:[]};
+ X.save();for(const[s,peso,fr]of PALAVRAS){for(const enc of[1,.82,.66]){const ta=Math.round(b*[0,.62,.86,1.28][peso]*enc);X.font=`600 ${ta}px Outfit,system-ui,sans-serif`;const w=X.measureText(s).width+ta*.5,h=ta*1.18;let ok=null;
+   /* espiral a partir de cima da cabeça: enche em volta da estátua, sem cobrir */
+   for(let i=0;i<900&&!ok;i++){const a=i*.41+peso,r=i/900,x=ex+cos(a)*r*W*.62,y=(em?ey*.62:H*.4)+sin(a)*r*H*(em?.5:.62);if(x-w/2<mar||x+w/2>W-mar||y-h/2<topo||y+h/2>H*(em?.84:.87))continue;const q=[x-w/2,y-h/2,w,h];if(ocup.every(o=>q[0]+w<o[0]||q[0]>o[0]+o[2]||q[1]+h<o[1]||q[1]>o[1]+o[3])){ocup.push(q);ok=[x,y]}}
+   if(ok){NUV.p.push({s,fr,ta,x:ok[0],y:ok[1],w,f:R(9),cor:peso,al:[0,.6,.78,.95][peso]});break}}}X.restore();atualN=ultN=null;ordN=[];proxN=1.6};
+const nuvem=(c,dt)=>{const ceuN=IMG.nuvens,cr=IMG.cristo;c.fillStyle='#0a1026';c.fillRect(0,0,W,H);if(!ceuN||!cr){carrega('nuvens');carrega('cristo');return}if(!NUV)montaNuvem();const N=NUV,vv=calmo?0:1;
+ {const k=Math.max(W*1.16/ceuN.width,H*1.08/ceuN.height),w=ceuN.width*k,h=ceuN.height*k;c.drawImage(ceuN,(W-w)/2+sin(T*.03)*W*.07*vv,(H-h)/2,w,h)}
+ const gl=c.createRadialGradient(N.ex,N.ey+N.alt*.3,0,N.ex,N.ey+N.alt*.3,N.alt*.95),pu=.2+.04*sin(T*.7);gl.addColorStop(0,`rgba(255,206,130,${pu})`);gl.addColorStop(1,'rgba(255,200,130,0)');c.fillStyle=gl;c.fillRect(0,0,W,H);
+ /* uma palavra de cada vez: sai do lugar, cresce até a frente e volta quando a próxima vem */
+ proxN-=dt;if(proxN<=0){if(!ordN.length)ordN=[...N.p].sort(()=>R()-.5);if(ultN)ultN.vai=0;const p=ordN.pop();if(atualN){atualN.vai=0;ultN=atualN}atualN=p;p.vai=1;p.lado=R()<.5?-1:1;proxN=6.4;setTimeout(()=>{if(faseAnt==='nuvem'&&atualN===p)mostra(p.fr,4.2,'frase')},1100)}
+ let foco=0;for(const p of N.p){p.k=lim((p.k||0)+(p.vai?dt/1.5:-dt/1.7),0,1);foco=Math.max(foco,p.k)}foco=ease(foco);
+ const um=(p,frente)=>{const e=ease(p.k),ox=sin(T*.33+p.f)*p.ta*.1*vv,oy=cos(T*.41+p.f*2)*p.ta*.08*vv;
+  if(!frente){c.globalAlpha=p.al*(1-foco*.5)*(.86+.14*sin(T*.6+p.f));const t=letra(p.s,p.ta,'claro');c.drawImage(t.k,p.x+ox-t.w/2,p.y+oy-t.h/2,t.w,t.h);c.globalAlpha=1;return}
+  const G=Math.round(Math.min(H*(em?.13:.25),W*.86/(p.w/p.ta)*(em?1:.8))),fx=W/2,fy=H*(em?.455:.53),x=p.x+ox*(1-e)+(fx-p.x)*e+sin(e*Math.PI)*p.lado*W*.07,y=p.y+oy*(1-e)+(fy-p.y)*e-sin(e*Math.PI)*H*.07,ta=p.ta*Math.pow(G/p.ta,e)*(1+.03*e*sin(T*1.3)*vv),d=lim(e*2.2-.2,0,1);
+  if(e>.05){const r=ta*2.6,g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,`rgba(4,8,22,${.6*e})`);g.addColorStop(1,'rgba(4,8,22,0)');c.save();c.translate(x,y);c.scale(ta*p.w/p.ta*.8,r*.5);c.fillStyle=g;c.fillRect(-1,-1,2,2);c.restore()}
+  for(const[est,al]of[['claro',(1-d)*(p.al+(1-p.al)*e)],['ouro',d]])if(al>.01){const t=letra(p.s,G,est),z=ta/G;c.globalAlpha=al;c.drawImage(t.k,x-t.w*z/2,y-t.h*z/2,t.w*z,t.h*z)}c.globalAlpha=1};
+ for(const p of N.p)if(!p.k)um(p,false);
+ c.drawImage(cr,N.ex-N.alt*cr.width/cr.height/2,N.ey,N.alt*cr.width/cr.height,N.alt+1);
+ const nv=CACHE.nvn??=tinge(NEVOA[0],'#c4b6d6'),lw=Math.max(W*1.6,H*1.4);c.globalAlpha=.34;for(let i=0;i<2;i++)c.drawImage(nv,(W-lw)/2+sin(T*.05+i*3)*W*.18,H*(.79+i*.05),lw,H*.3);c.globalAlpha=1;
+ for(const p of N.p.filter(p=>p.k).sort((a,b)=>a.k-b.k))um(p,true);
+ if(LETRAn()>150)for(const i in LETRA)if(i.includes('ouro'))delete LETRA[i]};
+const LETRAn=()=>Object.keys(LETRA).length;
+
 /* ===== Papel picado dourado ===== */
 let CONF=[];
 const confete=n=>{for(let i=0;i<n;i++){const z=R(.5,1.6);CONF.push({x:R(W),y:R(-H*.7,-10),v:R(60,120)*z*Math.max(.7,U),f:R(9),c:pick(['#ffe3a6','#f2b95c','#fff7e2','#d99a3f']),s:R(3,6)*z*Math.max(.8,U)})}};
@@ -453,7 +482,7 @@ const desConf=(c,dt)=>{CONF=CONF.filter(p=>{p.y+=p.v*dt;p.x+=sin(T*1.6+p.f)*24*d
 
 /* ===== Laço principal ===== */
 const tam=()=>{W=innerWidth;H=innerHeight;em=W<H*.8;dpr=Math.min(devicePixelRatio||1,W*H>1.6e6?1:1.75);cv.width=W*dpr;cv.height=H*dpr;U=lim(Math.min(W/1150,H/760),.42,1.9);if(W<600)U=Math.max(U,.52);
- q=Math.min(dpr,1600/Math.max(W,H),1.5);fw=nova(W*q,H*q);fc=fw.getContext('2d');fm=nova(W/5,H/5);fmc=fm.getContext('2d');CACHE={};vinheta=null;SPB.clear();for(const i in LETRA)delete LETRA[i];D=[];FOGOS=[];AG=[];LUZ=[];FUM=[];CENAS=[];FX=[];
+ q=Math.min(dpr,1600/Math.max(W,H),1.5);fw=nova(W*q,H*q);fc=fw.getContext('2d');fm=nova(W/5,H/5);fmc=fm.getContext('2d');CACHE={};NUV=null;vinheta=null;SPB.clear();for(const i in LETRA)delete LETRA[i];D=[];FOGOS=[];AG=[];LUZ=[];FUM=[];CENAS=[];FX=[];
  FAISCA=[...Array(46)].map(()=>[R(),R(.6,.97),R(.5,1.8),R(9),R(3,8)*Math.max(.7,U)]);pintaCopa()};
 let antes=performance.now(),ultSeg=null,media=16,faseAnt='';
 const TIT=$('tit'),ATO=$('ato');let titS='',atoS='';
@@ -463,15 +492,16 @@ const quadro=ag=>{requestAnimationFrame(quadro);const bruto=(ag-antes)/1000;ante
  /* prévia não pode fazer ninguém perder a virada de verdade */
  const naHora=Date.now()>VIRADA-COPA*1000&&Date.now()<VIRADA+SHOW*1000;if($('previa').hidden!==naHora)$('previa').hidden=naHora;
  if(desvio&&naHora)irPara('vivo');
- const falta=(VIRADA-agora())/1000,s=-falta,fase=falta>COPA?'mata':falta>0?'copa':s<SHOW?'show':s<MANHA?'depois':'manha';
- if(fase!==faseAnt){if(faseAnt&&(fase==='copa'||fase==='manha'))transicao(fase==='copa');if(fase==='show'&&s<3){confete(230);som.povo(7);treme(8)}CENAS=[];cala();ultS=fase==='show'?Math.max(-.01,s-1.5):-1;if(fase==='show'&&s<2)ultS=0;faseAnt=fase;saco=[];SPB.clear()}
- modoCopa=fase!=='mata'&&fase!=='manha';if(mar)mar.gain.setTargetAtTime(modoCopa?.09:.012,A.currentTime,1);
+ const falta=(VIRADA-agora())/1000,s=-falta,fase=falta>COPA?'mata':falta>0?'copa':s<SHOW?'show':s<CRISTO?'depois':s<MANHA?'nuvem':'manha';
+ if(fase!==faseAnt){if(faseAnt&&(fase==='copa'||fase==='manha'||fase==='nuvem'))transicao(fase==='copa');if(fase==='show'&&s<3){confete(230);som.povo(7);treme(8)}CENAS=[];if(fase==='nuvem')proxCena=22;cala();ultS=fase==='show'?Math.max(-.01,s-1.5):-1;if(fase==='show'&&s<2)ultS=0;faseAnt=fase;saco=[];SPB.clear()}
+ modoCopa=fase!=='mata'&&fase!=='manha'&&fase!=='nuvem';if(mar)mar.gain.setTargetAtTime(modoCopa?.09:.012,A.currentTime,1);
  samba(fase==='depois'?.5:fase==='show'?(s>12?.4:0):falta<COPA&&falta>12?.4:0);
  const seg=Math.ceil(falta);if(seg!==ultSeg){if(fase==='copa'&&seg<=10&&seg>0){som.bip(seg<4?880:587);som.povo(.7)}ultSeg=seg}
  X.setTransform(dpr,0,0,dpr,0,0);X.save();if(tremor>.3){X.translate(W/2,H/2);X.scale(1+tremor/W*2,1+tremor/W*2);X.translate(R(-tremor,tremor)-W/2,R(-tremor,tremor)-H/2);tremor*=Math.exp(-dt*7)}
  if(fase==='mata'){mataFundo(X);relogio(X,falta,H*(em?.42:.38),dt);
   rodaCenas(dt,Object.keys(cenas),3.2);desCenas(X,false);folhagem(X);desCenas(X,true);escreve('Quanto falta para 2027','');rodaFrases(dt,FRASES)}
  /* primeiro dia do ano: o Rio de volta, com a luz da hora */
+ else if(fase==='nuvem'){nuvem(X,dt);rodaCenas(dt,['arara'],50);desCenas(X,false);escreve('Feliz 2027','')}
  else if(fase==='manha'){mataFundo(X);feliz(X,H*(em?.3:.34),Math.min(W*.2,H*.22));rodaCenas(dt,Object.keys(cenas),5);desCenas(X,false);folhagem(X);desCenas(X,true);escreve('Primeiro dia de 2027','');rodaFrases(dt,FRASES)}
  else{const festa=fase==='show'?(s<30||s>790?1:.72):fase==='copa'?(falta<11?.9:falta<60?.4:.15):.3;
   if(fase==='show')show(s,dt);
@@ -492,7 +522,7 @@ let fixa=false,trans=0;const transicao=povo=>{trans=2.6;if(povo)som.povo(3)};
 new ResizeObserver(()=>document.documentElement.style.setProperty('--nav',document.querySelector('nav').offsetHeight+'px')).observe(document.querySelector('nav'));
 /* ===== Controles ===== */
 const PAIN=[['previa','menu'],['cred','fotos']],fecha=()=>PAIN.forEach(([b,m])=>{$(m).hidden=true;$(b).setAttribute('aria-expanded','false')}),aberto=()=>PAIN.some(([,m])=>!$(m).hidden);
-const irPara=k=>{const dia=h=>Date.parse('2026-12-31T00:00:00-03:00')+h*3600000,v={vivo:null,tarde:dia(17.9),noite:dia(21.5),copa:VIRADA-150000,dez:VIRADA-15000,meio:VIRADA+330000,final:VIRADA+800000,depois:VIRADA+910000,manha:VIRADA+20400000}[k]??(typeof k==='number'?VIRADA+k*1000:null);
+const irPara=k=>{const dia=h=>Date.parse('2026-12-31T00:00:00-03:00')+h*3600000,v={vivo:null,tarde:dia(17.9),noite:dia(21.5),copa:VIRADA-150000,dez:VIRADA-15000,meio:VIRADA+330000,final:VIRADA+800000,depois:VIRADA+910000,nuvem:VIRADA+3600000,manha:VIRADA+20400000}[k]??(typeof k==='number'?VIRADA+k*1000:null);
  desvio=v===null?0:v-Date.now();$('vivo').hidden=!desvio;fecha();cala();FOGOS=[];AG=[];LUZ=[];FUM=[];CONF=[];CENAS=[];FX=[];faseAnt='';proxTiro=0;proxCena=.8;mataMin=-1;ultS=-1};
 document.querySelectorAll('[data-ir]').forEach(b=>b.onclick=()=>{irPara(b.dataset.ir)});
 $('vivo').onclick=()=>irPara('vivo');
@@ -511,14 +541,14 @@ for(const ev of['pointermove','pointerdown','keydown'])addEventListener(ev,mexe)
 const acorda=async()=>{try{if(!document.hidden)await navigator.wakeLock?.request('screen')}catch(e){}};
 document.addEventListener('visibilitychange',acorda);addEventListener('pointerdown',acorda);acorda();
 let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(tam,150)});
-for(const w of[500,600,800])document.fonts?.load(`${w} 40px Outfit`).then(()=>{for(const i in LETRA)delete LETRA[i]}).catch(()=>{});
+for(const w of[500,600,800])document.fonts?.load(`${w} 40px Outfit`).then(()=>{for(const i in LETRA)delete LETRA[i];NUV=null}).catch(()=>{});
 tam();
 /* atalhos de teste: #copa, #dez, #meio, #final, #tarde, #noite */
-const h=location.hash.slice(1);if(['tarde','noite','copa','dez','meio','final','depois','manha'].includes(h))irPara(h);
+const h=location.hash.slice(1);if(['tarde','noite','copa','dez','meio','final','depois','nuvem','manha'].includes(h))irPara(h);
 window.VIRADA={irPara,entra:n=>{proxCena=99;CENAS=[];entra(n)},cenas:Object.keys(cenas),cheio:()=>{fixa=true},estado:()=>({faseAnt,fogos:FOGOS.length,media,densidade})};
 requestAnimationFrame(quadro);
 /* primeiro a cena da vez, depois o resto, um de cada vez */
-(async()=>{escolheFoto();const perto=(VIRADA-agora())/1000<COPA;await Promise.all((perto?['copa']:[fotoA,'folha1']).map(carrega));for(const n of['capsenta','guaxinim','arara','coruja','copa','onca','capfamilia','ra','macacoaceno','rugido','capfrente','quati','tucano','preguicarosto','raolho','jacare','folha1','tarde','crepusculo','noite','dia'])await carrega(n);window.VIRADA.pronto=true})();
+(async()=>{escolheFoto();const perto=(VIRADA-agora())/1000<COPA;await Promise.all((perto?['copa']:[fotoA,'folha1']).map(carrega));for(const n of['capsenta','guaxinim','arara','coruja','copa','onca','capfamilia','ra','macacoaceno','rugido','capfrente','quati','tucano','preguicarosto','raolho','jacare','nuvens','cristo','folha1','tarde','crepusculo','noite','dia'])await carrega(n);window.VIRADA.pronto=true})();
 }
 
 
