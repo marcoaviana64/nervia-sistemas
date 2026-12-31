@@ -41,6 +41,53 @@ def linha(rot, ant, ago, fmt=num):
             f"<td class='n {cl}'>{dif}</td><td class='n {cl}'>{p}</td></tr>")
 
 
+FORMAS = {"dinheiro": "Dinheiro", "pix": "Pix", "debito": "Débito", "credito": "Crédito", "cheque": "Cheque",
+          "credito_loja": "Crédito da cliente", "outro": "Outro"}
+
+
+def secao_vendas(r):
+    """Vendas do dia (pedido do Marco em 26/12/2026). Sem a chave 'vendas' (JSON antigo) = seção não aparece."""
+    if "vendas" not in r:
+        return ""
+    vs = r.get("vendas") or []
+    ok = [v for v in vs if not v.get("cancelada")]
+    canc = [v for v in vs if v.get("cancelada")]
+    if not vs:
+        return "<h2>Vendas do dia</h2><p class='vazio'>Nenhuma venda registrada neste dia.</p>"
+    tot = sum(float(v["total"]) for v in ok)
+    bruto = sum(float(v["bruto"]) for v in ok)
+    pecas = sum(int(v["pecas"]) for v in ok)
+    desc = sum(max(float(v["bruto"]) - float(v["total"]), 0) for v in ok)   # venda acima da tabela não vira desconto negativo
+    kp = (f"<div class='kpis'><div class='kpi'><div class='r'>Vendido (valor pago)</div><div class='v' style='font-size:17px'>{brl(tot)}</div></div>"
+          f"<div class='kpi'><div class='r'>Vendas</div><div class='v'>{len(ok)}</div><div class='r'>{num(pecas)} peça(s)</div></div>"
+          f"<div class='kpi'><div class='r'>Ticket médio</div><div class='v' style='font-size:17px'>{brl(tot / len(ok)) if ok else '—'}</div></div>"
+          f"<div class='kpi'><div class='r'>Descontos</div><div class='v' style='font-size:17px'>{brl(desc)}</div>"
+          f"<div class='r'>{num(desc / bruto * 100, 1) if bruto else '0'}% do preço de tabela</div></div></div>")
+    acima = [v for v in ok if float(v["total"]) > float(v["bruto"])]
+    grupos = {}
+    for v in ok:
+        g = grupos.setdefault((v["loja"] or "", v["vendedora"] or "—"), [0, 0, 0.0])
+        g[0] += 1; g[1] += int(v["pecas"]); g[2] += float(v["total"])
+    por = "".join(f"<tr><td>{html.escape(l)}</td><td>{html.escape(q)}</td><td class='n'>{n}</td><td class='n'>{num(pc)}</td><td class='n b'>{brl(t)}</td></tr>"
+                  for (l, q), (n, pc, t) in sorted(grupos.items(), key=lambda x: (x[0][0], -x[1][2])))
+    formas = {}
+    for v in ok:
+        for pg in v.get("pagamentos") or []:
+            formas[pg.get("forma")] = formas.get(pg.get("forma"), 0) + float(pg.get("valor") or 0)
+    fm = " · ".join(f"{FORMAS.get(k, k)} {brl(x)}" for k, x in sorted(formas.items(), key=lambda x: -x[1]))
+    lista = "".join(
+        f"<tr{' class=mut' if v.get('cancelada') else ''}><td>nº {v['n']}</td><td>{v.get('hora') or ''}</td><td>{html.escape(v['loja'] or '')}</td>"
+        f"<td>{html.escape(v['vendedora'] or '—')}</td><td>{html.escape(v.get('cliente') or '—')}</td><td class='n'>{num(v['pecas'])}</td>"
+        f"<td class='n b'>{brl(v['total'])}{' <span class=s>CANCELADA</span>' if v.get('cancelada') else ''}</td></tr>" for v in vs)
+    return (f"<h2>Vendas do dia</h2>{kp}"
+            f"<table class='t' style='margin-top:10px'><thead><tr><th>Loja</th><th>Vendedora</th><th class='n'>Vendas</th><th class='n'>Peças</th><th class='n'>Valor</th></tr></thead><tbody>{por}</tbody></table>"
+            + (f"<p class='mut s'>Formas de pagamento: {html.escape(fm)}</p>" if fm else "")
+            + (f"<p class='s down'>Pago acima do preço de tabela (conferir): " + html.escape("; ".join(
+                f"nº {v['n']} {brl(v['total'])} para tabela {brl(v['bruto'])}" for v in acima)) + "</p>" if acima else "")
+            + (f"<p class='mut s'>{len(canc)} venda(s) do dia cancelada(s), fora dos totais.</p>" if canc else "")
+            + f"<table class='t' style='margin-top:6px'><thead><tr><th>Venda</th><th>Hora</th><th>Loja</th><th>Vendedora</th><th>Cliente</th><th class='n'>Peças</th><th class='n'>Valor</th></tr></thead><tbody>{lista}</tbody></table>")
+
+
 def montar(r):
     a, ant = r["agora"], r.get("anterior") or {}
     lojas = sorted(set(a.get("pecas_por_loja", {})) | set(ant.get("pecas_por_loja", {})))
@@ -132,7 +179,7 @@ ul {{ margin: 4px 0; padding-left: 18px; }} li {{ margin: 3px 0; }}
 footer {{ margin-top: 18px; font-size: 10px; color: #8a8f96; border-top: 1px solid #e2dfd6; padding-top: 6px; }}
 </style></head><body>
 <header><div><h1>Linum · Relatório do dia {r['dia']}</h1>
-<div class="sub">{r['dia_semana'].capitalize()} · cadastro de produtos e estoque · gerado em {r['gerado_em']}</div></div>
+<div class="sub">{r['dia_semana'].capitalize()} · vendas, cadastro de produtos e estoque · gerado em {r['gerado_em']}</div></div>
 <img src="data:image/png;base64,{logo}" alt="Nervia"></header>
 <div class="kpis">
  <div class="kpi"><div class="r">Total de peças</div><div class="v">{num(a['pecas_total'])}</div><div class="d up">{pct(ant.get('pecas_total'), a['pecas_total'])}</div></div>
@@ -145,6 +192,7 @@ footer {{ margin-top: 18px; font-size: 10px; color: #8a8f96; border-top: 1px sol
 <table class="t"><thead><tr><th></th><th class="n">Antes<div class="s">{r.get('anterior_em') or '—'}</div></th><th class="n">Agora</th><th class="n">Diferença</th><th class="n">Cresceu</th></tr></thead>
 <tbody>{''.join(linhas)}</tbody></table>
 <p class="mut s" style="margin-top:6px">Ainda falta: {sem} de {a['produtos']} produtos estão só com o nome, sem cores, tamanhos ou quantidades.</p>
+{secao_vendas(r)}
 <h2>Quem fez o quê</h2>{quem}
 {qr}<h2>Pontos de atenção</h2><ul>{''.join(aten)}</ul>
 <footer>Sistema Linum · Plataforma Nervia · nervia.com.br · “Antes” = último relatório; “Quem fez o quê” = ações de cadastro e estoque registradas na auditoria no dia {r['dia']}.</footer>

@@ -77,6 +77,14 @@ select jsonb_build_object(
   'condicionais', (select coalesce(jsonb_agg(jsonb_build_object('n', c.id, 'tipo', c.tipo, 'loja', (select nome from lin_lojas where id = c.loja_id),
        'cliente', (select nome from lin_clientes where id = c.cliente_id), 'pecas', (select sum(quantidade - compradas - devolvidas) from lin_cond_itens where condicional_id = c.id),
        'prazo', to_char(c.prazo, 'DD/MM'), 'atrasada', c.prazo < (select d from dia)) order by c.prazo, c.id), '[]') from lin_condicionais c where c.situacao = 'aberta'),
+  -- vendas do dia (pedido do Marco em 26/12/2026): cada venda com loja, vendedora, cliente (primeiro nome), peças e valores;
+  -- canceladas vêm marcadas e ficam fora dos totais (o PDF soma)
+  'vendas', (select coalesce(jsonb_agg(jsonb_build_object('n', v.id, 'loja', (select nome from lin_lojas where id = v.loja_id),
+       'vendedora', v.vendedora_nome, 'cliente', (select split_part(nome, ' ', 1) from lin_clientes where id = v.cliente_id),
+       'hora', to_char(v.criado_em at time zone 'America/Sao_Paulo', 'HH24:MI'),
+       'pecas', (select coalesce(sum(quantidade), 0) from lin_venda_itens where venda_id = v.id),
+       'bruto', v.valor_bruto, 'total', v.valor_total, 'credito', v.credito_usado, 'pagamentos', v.pagamentos,
+       'cancelada', v.cancelada_em is not null) order by v.id), '[]') from lin_vendas v where v.data = (select d from dia)),
   -- brindes / presentes / divulgação (2.44) registrados no dia: peças que saíram sem venda
   'brindes', (select coalesce(jsonb_agg(jsonb_build_object('n', b.id, 'loja', (select nome from lin_lojas where id = b.loja_id),
        'motivo', public._lin_brinde_motivo(b.motivo), 'para', b.destinatario, 'pecas', (select sum(quantidade) from lin_brinde_itens where brinde_id = b.id),
