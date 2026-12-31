@@ -69,6 +69,10 @@
 /aura/sw.js
   Cache-Control: no-cache
 
+# Virada 2027 (site/virada/, contagem do Ano Novo, sem link no site): fora dos buscadores
+/virada/*
+  X-Robots-Tag: noindex, nofollow
+
 # TurboLiga, corrida contra o relógio (site/corrida/, jogo sem link no site): fora dos buscadores
 /corrida/*
   X-Robots-Tag: noindex, nofollow
