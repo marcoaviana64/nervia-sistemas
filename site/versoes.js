@@ -141,6 +141,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.40", "Impressora térmica: agora imprime com acentos também na mini impressora de 58 mm (KPrinter). Em Ajustes da impressora, escolha 32 colunas e “Com acentos (mini impressora de 58 mm)”."],
     ["3.39", "Gerencial → Importar extratos: no iPhone e no iPad, o arquivo do extrato (OFX) agora pode ser escolhido; antes aparecia apagado, sem poder tocar."],
     ["3.38", "Etiqueta pequena da Niimbot: letra menor, margem nas bordas e nome em até três linhas, para o texto não cortar."],
     ["3.37", "Linum no celular: botão Cancelar esta venda sempre à vista na tela de vender; desistir esvazia a sacola sem registrar nada e volta ao Estoque."],
