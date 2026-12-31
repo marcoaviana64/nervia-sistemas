@@ -236,7 +236,7 @@ const FRASES=[
 'Reclame do que aconteceu, sem atacar quem você ama.',
 'Um “eu errei” dito cedo evita anos de silêncio.',
 'Quem faz falta na sua mesa? Talvez falte só um convite.',
-'Família não precisa concordar em tudo para se querer bem.',
+'Cada um é de um jeito. O carinho pode ser o mesmo.',
 'Dá tempo de recomeçar uma conversa que terminou mal.',
 'Saudade de quem está vivo tem remédio: procure.',
 'Conte à pessoa o que você admira nela. Muita gente nunca ouviu.',
@@ -296,7 +296,7 @@ const cenas={
  capivara:espia('capsenta',.52,.72,9,['A capivara espera o Ano Novo no próprio ritmo.','Nenhuma pressa. É uma capivara.'],{sobe:2.6,frente:0,afunda:.08}),
  capivarona(){let e=0;return espia('capfrente',.8,1.25,8.5,['Ela veio conferir se já é meia-noite. Ainda não.','A capivara encara você. Você pisca primeiro.'],{sobe:1.3,afunda:.24,meio(t,x,a){if(t>2.4+e*2.6&&e<2){e++;embaca(x,H-a*.42,a*.26,3.2)}}})()},
  preguica:espia('preguicarosto',.72,1.15,11,['A preguiça começou a se arrumar em janeiro.','Calma. Ela chega antes de 2028.'],{sobe:5,afunda:.05,rot:-.05}),
- olhao:espia('raolho',.5,.9,7,['A perereca nunca viu um relógio tão grande.','Ela não pisca desde o Natal.'],{sobe:.5,afunda:.12}),
+ olhao:espia('raolho',.5,.9,7,['A perereca nunca viu um relógio tão grande.','Ela não piscou uma vez hoje.'],{sobe:.5,afunda:.12}),
  rugido(){let f=0;return espia('rugido',.8,1.1,6,['Alguém perguntou se ainda falta muito.','Ele só estava bocejando.'],{sobe:1,afunda:.2,vira:false,xx:a=>W-a*.25,dx:t=>t>1.5&&t<3.1&&!calmo?sin(t*70)*2.5*U:0,meio(t,x,a){if(!f&&t>1.4){f=1;som.rugido();treme(14);bate(x,H-a*.55,1.5);embaca(x,H-a*.5,a*.42,3.6)}}})()},
  curioso(){let n=0;return{d:7.5,frente:1,des(c,t){const k=ease(t/1.5)*(1-ease((t-6.3)/1.2)),a=alt(.72,1.1),x=W*.5+sin(t*.8)*W*.04,z=1+.32*ease((t-1.8)/1.4)*(1-ease((t-5)/1));if(t>2.6+n*.9&&n<3){n++;som.toc();treme(3);embaca(x-a*.1,H-a*.62*z,a*.13,2.4)}if(n===1&&t>2.6&&t<2.7)narra(pick(['O guaxinim quer saber quem mora aí dentro.','Toc, toc. Já é 2027?']));poe(c,'guaxinim',x,H+(1-k)*a*1.1+a*.22,a*z,{frente:1,rot:sin(t*2.1)*.035})}}},
  /* ninja: fumaça, golpe no relógio, fumaça */
@@ -368,7 +368,7 @@ const explode=(o)=>{const n=Math.round((o.n||90)*(o.fixo?1:densidade)),r=o.r,k=o
  if(!o.mudo){LUZ.push({x:o.x,y:o.y,c:o.cor,t:0,r:r*(o.leque?1.4:3)});if(FUM.length<46&&R()<.6)FUM.push({x:o.x,y:o.y,r:r*.5,t:0,v:R(4,11)});som.boom(o.leque?.35:R(.5,1));if(o.estala)som.estalos()}};
 const FONTE='800 1px Outfit,system-ui,sans-serif',pontosTexto=(s,n)=>{const k=nova(700,220),c=k.getContext('2d');c.font=`800 190px Outfit,system-ui,sans-serif`;c.letterSpacing='12px';c.font=`${190*Math.min(1,660/c.measureText(s).width)}px Outfit,system-ui,sans-serif`.replace(/^/,'800 ');c.textAlign='center';c.textBaseline='middle';c.fillText(s,350,114);const d=c.getImageData(0,0,700,220).data,p=[];const A2=(x,y)=>x>=0&&y>=0&&x<700&&y<220&&d[(y*700+x)*4+3]>120;for(let y=0;y<220;y+=5)for(let x=0;x<700;x+=5)if(A2(x,y)&&(!A2(x-5,y)||!A2(x+5,y)||!A2(x,y-5)||!A2(x,y+5)))p.push([(x-350)/220,(y-110)/220]);return p};
 const FORMA={coracao:[...Array(80)].map((_,i)=>{const a=i/80*TAU;return[16*sin(a)**3/17,-(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a))/17]})};
-const COR={ouro:['#ffb52e','#ffc94d','#ff9a2e'],prata:['#ffffff','#dfe9ff','#fff3d0'],brasil:['#3ddc6b','#ffe14a','#4f8bff'],mar:['#5fd4ff','#4f8bff','#ffffff','#7af0dc'],amor:['#ff5a7a','#ff9fc0','#ff3b4f'],festa:['#ff5a5a','#ffd24a','#4be07a','#4fb4ff','#c77bff','#ff8f3f'],jardim:['#ff7fd0','#b98cff','#ff9a5a','#fff0a0'],verde:['#6bf07f','#ffd65a']};
+const COR={ouro:['#ffb52e','#ffc94d','#ff9a2e'],prata:['#ffffff','#dfe9ff','#fff3d0'],brasil:['#35d6c0','#ffb347','#ff7fb0','#6fa4ff'],mar:['#5fd4ff','#4f8bff','#ffffff','#7af0dc'],amor:['#ff5a7a','#ff9fc0','#ff3b4f'],festa:['#ff5a5a','#ffd24a','#4be07a','#4fb4ff','#c77bff','#ff8f3f'],jardim:['#ff7fd0','#b98cff','#ff9a5a','#fff0a0'],verde:['#6bf07f','#ffd65a']};
 const tipo=(nome,x,y,cor,r)=>{const b={x,y,cor,r};
  switch(nome){
  case'peonia':explode({...b,n:170,r:r});if(R()<.5)explode({...b,cor:'#fff',n:36,r:r*.45,mudo:1});break;
@@ -388,18 +388,18 @@ const letreiro=(s,cors=['#ffe9a8'],yy=.24)=>{const p=pontosTexto(s),r=Math.min(H
 /* roteiro dos 15 minutos: início (s), nome, cores, tipos, intervalo (s), desenho */
 const ATOS=[
  [0,'Virou! Feliz 2027',[...COR.ouro,...COR.prata],['peonia','crisantemo','salgueiro'],.42,'uni'],
- [48,'Verde e amarelo',COR.brasil,['peonia','duplo','crisantemo'],.6,'solto'],
+ [48,'Cores de verão',COR.brasil,['peonia','duplo','crisantemo'],.6,'solto'],
  [110,'Ondas do mar',COR.mar,['peonia','anel','crisantemo'],.24,'onda'],
  [180,'Com amor, do Rio',COR.amor,['coracao','peonia','coracao','anel'],.7,'solto'],
  [250,'Chuva de ouro',COR.ouro,['salgueiro','salgueiro','palma'],.85,'solto'],
  [330,'Carnaval',COR.festa,['duplo','estalo','anel','peonia'],.42,'leque'],
- [410,'Para Iemanjá',['#ffffff','#9fd8ff','#5fb4ff'],['anel','salgueiro','peonia'],1,'calmo'],
+ [410,'Noite azul',['#ffffff','#9fd8ff','#5fb4ff'],['anel','salgueiro','peonia'],1,'calmo'],
  [480,'Palmeiras',COR.verde,['palma','palma','estalo'],.62,'solto'],
  [550,'Constelações',[...COR.festa,'#fff'],['estalo','anel','crisantemo','estalo'],.62,'onda2'],
  [630,'Jardim no céu',COR.jardim,['peonia','duplo','crisantemo'],.5,'leque'],
  [710,'Chuva de prata',COR.prata,['salgueiro','estalo','crisantemo'],.6,'uni2'],
  [790,'Grande final',[...COR.ouro,...COR.festa,'#fff'],['peonia','crisantemo','salgueiro','duplo','estalo','palma'],.3,'final']];
-const ESPECIAIS=[[13.5,()=>letreiro('2027',['#7af0dc'])],[50,()=>letreiro('BRASIL',['#ffe14a'])],[112,()=>letreiro('RIO',['#9fe4ff'])],[182,()=>letreiro('AMOR',['#ff7f9c'])],[332,()=>letreiro('ALEGRIA',['#ffd24a'])],[412,()=>letreiro('PAZ',['#ffffff'])],[552,()=>letreiro('SONHE',['#c9b0ff'])],[632,()=>letreiro('SAÚDE',['#8df59b'])],[712,()=>letreiro('2027',['#ffffff'])],[893,()=>letreiro('2027')]];
+const ESPECIAIS=[[13.5,()=>letreiro('2027',['#7af0dc'])],[50,()=>letreiro('VIVA',['#ffb347'])],[112,()=>letreiro('RIO',['#9fe4ff'])],[182,()=>letreiro('AMOR',['#ff7f9c'])],[332,()=>letreiro('ALEGRIA',['#ffd24a'])],[412,()=>letreiro('PAZ',['#ffffff'])],[552,()=>letreiro('SONHE',['#c9b0ff'])],[632,()=>letreiro('SAÚDE',['#8df59b'])],[712,()=>letreiro('2027',['#ffffff'])],[893,()=>letreiro('2027')]];
 let proxTiro=0,contaTiro=0,ultS=-1,atoAtual=null;
 const show=(s,dt)=>{const i=ATOS.findLastIndex(a=>s>=a[0]),a=ATOS[i],[,nome,cors,kinds,inter,des]=a,n=BALSAS.length;atoAtual=a;
  if(ultS>=0&&s-ultS<2)for(const[t,f]of ESPECIAIS)if(ultS<t&&s>=t)f();ultS=s;
@@ -450,7 +450,7 @@ const copacabana=(c,dt,festa)=>{if(!terra||!ceu){c.fillStyle='#02040c';c.fillRec
 
 /* ===== Nuvem de palavras com o Cristo ===== */
 /* palavra, peso na nuvem, frase que aparece quando ela vem para a frente */
-const PALAVRAS=[['Amor',3,'Diga hoje, sem esperar uma data.'],['Família',3,'Sente à mesa sem pressa de levantar.'],['Perdão',3,'Solte o peso e siga mais leve.'],['Coragem',3,'Dê o primeiro passo, mesmo com medo.'],['Gratidão',3,'Agradeça a quem você acha que já sabe.'],['Recomeço',3,'Todo dia serve para começar de novo.'],['Esperança',3,'O melhor abraço do ano ainda não aconteceu.'],['Paz',3,'Nem toda discussão precisa de um vencedor.'],['Fé',2,'Continue, mesmo sem enxergar o caminho inteiro.'],['Saúde',2,'Marque aquela consulta que você vem adiando.'],['Leveza',2,'Carregue um problema por vez.'],['Paciência',2,'Ninguém aprende no mesmo ritmo.'],['Presença',2,'Guarde o celular e fique de verdade.'],['União',2,'O que é difícil sozinho cabe em dois.'],['Respeito',2,'Discorde sem diminuir ninguém.'],['Alegria',2,'Ria alto. A casa agradece.'],['Carinho',2,'Um cafuné resolve mais do que parece.'],['Diálogo',2,'Pergunte antes de imaginar.'],['Sonhos',2,'Tire um da gaveta este ano.'],['Amizade',2,'Mande aquela mensagem agora.'],['Escuta',1,'Ouça para entender, não para responder.'],['Abraço',1,'Demore um pouco mais no próximo.'],['Calma',1,'Respire. Quase tudo pode esperar um minuto.'],['Força',1,'Você já passou por dias piores.'],['Tempo',1,'Dê o seu a quem importa.'],['Humildade',1,'“Eu errei” também é prova de força.'],['Generosidade',1,'Ajude sem fazer conta.'],['Superação',1,'O problema vem. Você contorna e segue.'],['Confiança',1,'Cumpra as promessas pequenas.'],['Bondade',1,'Seja gentil também com você.'],['Equilíbrio',1,'Trabalhe bem e volte cedo para casa.'],['Saudade',1,'De quem está perto, ela tem cura.'],['Luz',1,'Seja a boa notícia do dia de alguém.'],['Prosperidade',1,'Que sobre para dividir.'],['Fraternidade',1,'Cumprimente o vizinho pelo nome.'],['Vida',2,'É hoje. Aproveite.']];
+const PALAVRAS=[['Amor',3,'Diga hoje, sem esperar uma data.'],['Família',3,'Sente à mesa sem pressa de levantar.'],['Perdão',3,'Solte o peso e siga mais leve.'],['Coragem',3,'Dê o primeiro passo, mesmo com medo.'],['Gratidão',3,'Agradeça a quem você acha que já sabe.'],['Recomeço',3,'Todo dia serve para começar de novo.'],['Esperança',3,'O melhor abraço do ano ainda não aconteceu.'],['Paz',3,'Cuide do seu silêncio também.'],['Foco',2,'Escolha o que importa e comece por aí.'],['Saúde',2,'Marque aquela consulta que você vem adiando.'],['Leveza',2,'Carregue um problema por vez.'],['Paciência',2,'Ninguém aprende no mesmo ritmo.'],['Presença',2,'Guarde o celular e fique de verdade.'],['União',2,'O que é difícil sozinho cabe em dois.'],['Respeito',2,'Comece pelo jeito de falar.'],['Alegria',2,'Ria alto. A casa agradece.'],['Carinho',2,'Um cafuné resolve mais do que parece.'],['Diálogo',2,'Pergunte antes de imaginar.'],['Sonhos',2,'Tire um da gaveta este ano.'],['Amizade',2,'Mande aquela mensagem agora.'],['Escuta',1,'Ouça para entender, não para responder.'],['Abraço',1,'Demore um pouco mais no próximo.'],['Calma',1,'Respire. Quase tudo pode esperar um minuto.'],['Força',1,'Você já passou por dias piores.'],['Tempo',1,'Dê o seu a quem importa.'],['Humildade',1,'“Eu errei” também é prova de força.'],['Generosidade',1,'Ajude sem fazer conta.'],['Superação',1,'O problema vem. Você contorna e segue.'],['Confiança',1,'Cumpra as promessas pequenas.'],['Bondade',1,'Seja gentil também com você.'],['Equilíbrio',1,'Trabalhe bem e volte cedo para casa.'],['Saudade',1,'De quem está perto, ela tem cura.'],['Luz',1,'Seja a boa notícia do dia de alguém.'],['Prosperidade',1,'Que sobre para dividir.'],['Gentileza',1,'Cumprimente o vizinho pelo nome.'],['Vida',2,'É hoje. Aproveite.']];
 let NUV=null,ordN=[],atualN=null,ultN=null,proxN=0;
 const montaNuvem=()=>{const alt=Math.min(H*.76,W*(em?1.02:.62)),ex=W/2,ey=H-alt,ocup=[[ex-alt*.09,ey-alt*.02,alt*.18,alt*.2],[ex-alt*.52,ey+alt*.1,alt*1.04,alt*.2],[ex-alt*.2,ey+alt*.2,alt*.4,alt]],b=em?Math.min(W*.1,H*.05):Math.min(W*.034,H*.062),topo=Math.max(18,H*.03)+Math.max(18,Math.min(W,H)*.027)*1.7,mar=em?8:W*.025;NUV={alt,ex,ey,p:[]};
  X.save();for(const[s,peso,fr]of PALAVRAS){for(const enc of[1,.82,.66]){const ta=Math.round(b*[0,.62,.86,1.28][peso]*enc);X.font=`600 ${ta}px Outfit,system-ui,sans-serif`;const w=X.measureText(s).width+ta*.5,h=ta*1.18;let ok=null;
