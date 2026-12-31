@@ -552,7 +552,7 @@ function gerImportar() {
     <div class="card"><h2>1. Escolha a conta e o arquivo</h2>
       <div class="filtros" style="margin:0">
         <select id="gicta"><option value="">Conta do extrato…</option>${Object.entries(GER_BANCOS).map(([k, t]) => `<option value="${k}" ${I && I.conta === k ? "selected" : ""}>${t}</option>`).join("")}</select>
-        <input type="file" id="giarq" accept=".ofx,.csv,.txt">
+        <input type="file" id="giarq">
       </div>
       <div class="mut" style="margin-top:6px">Itaú: extrato em <b>OFX</b> (Internet Banking → Extrato → Salvar em OFX/Money). Nubank: <b>OFX</b> ou o <b>CSV</b> da conta. Pode importar um mês já começado: depois, o mês inteiro; o que já entrou é pulado sozinho. O arquivo é lido no seu computador; só os lançamentos vão para o sistema.</div>
       <div id="gierr"></div></div>

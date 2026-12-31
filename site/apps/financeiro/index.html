@@ -680,7 +680,7 @@ function vExtrato(c) {
   if (!f.conta) f.conta = String(S.cfg.conta_contratos || (bancos[0] || {}).id || "");
   const k = conta(+f.conta), ehCtr = +f.conta === S.cfg.conta_contratos && S.cfg.ctr_empresa_id != null;
   // importar
-  const arq = el("input", { type: "file", id: "ofx", accept: ".ofx,.OFX" }), m = el("span", { class: "msg" });
+  const arq = el("input", { type: "file", id: "ofx" }), m = el("span", { class: "msg" });
   const ct = sel(bancos.map(b => [b.id, b.nome]), f.conta, { id: "eConta", onchange: e => { f.conta = e.target.value; render(); } });
   c.append(el("div", { class: "painel" }, el("h2", {}, "Importar extrato do banco (OFX)"),
     el("div", { class: "acoes" }, campo("Conta", ct), arq, el("button", { class: "btn", id: "eImportar", onclick: async () => {

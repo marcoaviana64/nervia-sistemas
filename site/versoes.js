@@ -119,10 +119,12 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento: vídeos e imagens nas TVs da empresa a partir de uma pasta do Google Drive (cada subpasta é uma playlist), TVs vinculadas por código, status online/offline e conferência automática dos arquivos."],
   ],
   "financeiro": [
+    ["1.2", "Extrato do banco: no iPhone e no iPad, o arquivo do extrato (OFX) agora pode ser escolhido; antes aparecia apagado, sem poder tocar."],
     ["1.1", "Extrato do banco: importe o arquivo OFX e confira linha por linha; o app sugere a conta em aberto de mesmo valor e dá a baixa com a data e o valor do banco, liga os créditos dos clientes às cobranças do Contratos, lança tarifas e despesas que faltavam e registra transferências; a conferência mostra o saldo do banco ao lado do saldo do app. Fluxo de caixa de 30, 60 ou 90 dias, com gráfico do saldo dia a dia, contas que repetem, mensalidades dos contratos e o menor saldo do período. Ecossistema: custo da plataforma × receita dos apps (preço × unidades cobradas), ponto de equilíbrio e o que entrou e saiu nos últimos 12 meses."],
     ["1.0", "Primeira versão: painel com o saldo de cada conta, o que vence nos próximos 30 dias, o que está atrasado, o resultado do mês e o custo da plataforma por CNPJ; custos recorrentes (em reais ou dólar com câmbio e IOF, mensais ou anuais), marcando o que é custo da plataforma, com histórico de cada mudança e margem dos apps; os custos da planilha de investimento já vêm carregados; contas a pagar com recorrência, baixa, anexo e cancelamento com motivo; despesas pagas no cartão pessoal com o valor a reembolsar; contas a receber com as cobranças do app Contratos e os recebimentos avulsos; transferências entre contas e acerto do saldo com o banco."]
   ],
   "contratos": [
+    ["2.3", "Extrato do banco: no iPhone e no iPad, o arquivo do extrato (OFX) agora pode ser escolhido; antes aparecia apagado, sem poder tocar."],
     ["2.2", "Cobranças sem repetir: \"Criar cobranças\" não cria de novo o mês que já está cobrado em outro contrato do mesmo cliente (por exemplo, o contrato anterior, numa renovação); os meses pulados aparecem no histórico do contrato."],
     ["2.1", "Quem assina o contrato pelo nome: no contrato, o representante do cliente que assina (nome e CPF); em Configuração, quem assina pela sua empresa. O modelo novo diz quem assina por cada parte e vale para assinatura à mão ou eletrônica; os e-mails ficam só para a plataforma de assinatura."],
     ["2.0", "Várias empresas: cada empresa usa o app com os próprios clientes, contratos, cobranças, extrato, impostos e modelo do Word, e cada pessoa entra como gestor (faz tudo) ou consulta (só lê); seletor de empresa no topo. Nova aba Dashboard, a primeira: cobrado × recebido por mês, previsão dos próximos meses, atraso ao longo do tempo, concentração da receita e prazo de recebimento por cliente, contratos que terminam. O Painel virou Resumo e o extrato aceita o OFX de qualquer banco."],
@@ -136,6 +138,7 @@ window.NERVIA_VERSOES = {
     ["1.0", "Lançamento na Plataforma: os chamados de suporte de TI da Nervia por empreendimento, com o histórico de andamentos, a ficha do atendimento em PDF e os equipamentos com código e histórico de usuários."],
   ],
   "linum": [
+    ["3.39", "Gerencial → Importar extratos: no iPhone e no iPad, o arquivo do extrato (OFX) agora pode ser escolhido; antes aparecia apagado, sem poder tocar."],
     ["3.38", "Etiqueta pequena da Niimbot: letra menor, margem nas bordas e nome em até três linhas, para o texto não cortar."],
     ["3.37", "Linum no celular: botão Cancelar esta venda sempre à vista na tela de vender; desistir esvazia a sacola sem registrar nada e volta ao Estoque."],
     ["3.36", "Linum no celular: na aba Clientes, cliente que não existe pode ser cadastrada na hora (+ Cadastrar cliente) e a ficha dela já abre."],
