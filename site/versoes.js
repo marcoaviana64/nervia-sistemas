@@ -5,6 +5,9 @@
 // Ao publicar uma mudança num app: linha NO TOPO da lista dele, com a versão seguinte (1.4 → 1.5; mudança grande → 2.0)
 // e o que mudou em linguagem do cliente; a mesma linha, com a data, no VERSOES.md. A chave é o id do app (tabela apps).
 window.NERVIA_VERSOES = {
+  "studio": [
+    ["1.0", "Lançamento (piloto): agenda por dia com repetição semanal, turmas, encaixe, remarcação e falta; alunos; pedidos de horário feitos pelo link público, com a mensagem de confirmação pronta no WhatsApp; serviços, horários de atendimento e dias fechados."]
+  ],
   "notas": [
     ["1.12", "Ícone de olho nos campos de senha (entrada e senha do certificado A1) para conferir o que foi digitado."],
     ["1.11", "Mais leve com muitas notas: a lista vem em partes (botão Mostrar mais) e os números do topo já vêm calculados. Nova opção da equipe Nervia por empresa: não guardar as NFS-e emitidas (para quem emite muitas notas por dia)."],

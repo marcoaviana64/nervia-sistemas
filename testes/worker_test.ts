@@ -57,3 +57,10 @@ Deno.test("corpo inválido ainda conta a visita", async () => {
   await Promise.all(pendentes);
   assertEquals(enviados[0].corpo.p_pagina, "/");
 });
+
+Deno.test("studio.nervia.com.br abre o Nervia Studio; as outras páginas seguem normais", async () => {
+  const { env, ctx } = ambiente();
+  const r = await worker.fetch(new Request("https://studio.nervia.com.br/"), env, ctx);
+  assertEquals([r.status, r.headers.get("location")], [302, "https://studio.nervia.com.br/apps/studio/"]);
+  assertEquals(await (await worker.fetch(new Request("https://studio.nervia.com.br/agendar/?s=x"), env, ctx)).text(), "estatico");
+});

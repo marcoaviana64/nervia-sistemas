@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Nervia Studio</title>
+<link rel="icon" href="/img/nervia-logo.png">
+<script src="/config.js"></script>
+<script src="/versoes.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+<link rel="stylesheet" href="/fichario.css">
+<style>
+/* Nervia Studio (app "studio", tabelas std_): agenda, alunos e pedidos do link público. Abre em studio.nervia.com.br (login
+   próprio) e dentro da Área do Cliente. A tela só lê as tabelas; toda gravação é por função std_*. Horários sempre de Brasília. */
+[hidden]{display:none!important}
+:root{--bg:#f4f7f9;--surface:#fff;--surface-2:#eaf1f4;--border:#dde6ec;--ink:#0f1b2d;--ink-soft:#4f5f73;--muted:#5f6f82;--accent:#107d9a;--accent-soft:#e1f1f5;
+  --ok:#1d7a46;--ok-soft:#e2f4e9;--warn:#8a5000;--warn-soft:#fbebd2;--crit:#b3261e;--crit-soft:#f9e0de}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1060px;margin:0 auto;padding:14px 16px 60px}
+.topo{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.topo img{height:30px}.topo b{font-size:16px}.topo .dir{margin-left:auto;display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13px}
+.embutido .topo{display:none}
+h2{font-size:18px;margin:0}h3{font-size:15px;margin:0 0 10px}
+.painel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}
+.cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.cab .dir{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.campo{display:flex;flex-direction:column;gap:4px;min-width:0;margin-bottom:10px}.campo>label,.campo>span{font-size:13px;color:var(--ink-soft);font-weight:600}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+input,select,textarea,button{font:inherit;color:inherit}
+input:not([type=checkbox]),select,textarea{background:#fff;border:1px solid #b9c8d2;border-radius:8px;padding:9px 10px;min-height:42px;width:100%}
+.chk{display:flex;gap:8px;align-items:center;margin:4px 0 10px}.chk input{width:18px;height:18px;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;padding:8px 14px;border:1px solid transparent;font-weight:600;cursor:pointer;min-height:42px;background:var(--accent);color:#fff;text-decoration:none}
+.btn.sec{background:#fff;border-color:#b9c8d2;color:var(--ink-soft)}.btn.perigo{background:var(--crit-soft);color:var(--crit)}.btn:disabled{opacity:.5}
+.btn.p{min-height:36px;padding:5px 11px;font-size:14px}
+:focus-visible{outline:3px solid #7cc4d8;outline-offset:1px}
+.msg{padding:10px 12px;border-radius:8px;background:var(--ok-soft);color:var(--ok);margin-bottom:10px;font-weight:600}.msg.erro{background:var(--crit-soft);color:var(--crit)}.msg.av{background:var(--warn-soft);color:var(--warn)}
+.mut{color:var(--muted);font-size:13.5px}
+.dias{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:12px}
+.dias button{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 2px;cursor:pointer;text-align:center;line-height:1.25}
+.dias button b{display:block;font-size:18px}.dias button small{color:var(--muted)}.dias button.hoje{border-color:var(--accent)}
+.dias button[aria-pressed=true]{background:var(--accent);color:#fff}.dias button[aria-pressed=true] small{color:#fff}
+.lin{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--border);flex-wrap:wrap}.lin:first-of-type{border-top:0}
+.lin .h{font-weight:700;width:52px;font-variant-numeric:tabular-nums}.lin .q{flex:1 1 180px;min-width:0}.lin .q div{color:var(--muted);font-size:13.5px}
+.lin.fora b{text-decoration:line-through;color:var(--muted)}
+.tag{font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--surface-2);color:var(--ink-soft);white-space:nowrap}
+.tag.realizado{background:var(--ok-soft);color:var(--ok)}.tag.faltou{background:var(--crit-soft);color:var(--crit)}.tag.site{background:var(--accent-soft);color:#0b5f75}
+.n{background:var(--crit);color:#fff;border-radius:999px;font-size:12px;padding:0 7px;font-weight:700}
+dialog{border:0;border-radius:14px;padding:18px;width:min(480px,calc(100vw - 24px));max-height:calc(100vh - 30px);overflow:auto}dialog::backdrop{background:rgba(15,27,45,.5)}
+.pe{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.entrar{max-width:380px;margin:9vh auto;text-align:center}.entrar form{text-align:left;margin-top:16px}.entrar img{height:46px}
+@media (max-width:560px){.dias{gap:3px}.dias button{border-radius:8px}.duas{grid-template-columns:1fr}.lin .ac{width:100%;display:flex;gap:8px}.lin .ac .btn{flex:1}}
+</style>
+</head>
+<body>
+<div class="wrap" id="carregando"><p class="mut">Carregando…</p></div>
+
+<div class="wrap entrar" id="entrar" hidden>
+  <img src="/img/nervia-logo.png" alt="Nervia Tecnologia"><h2 style="margin-top:14px">Nervia Studio</h2>
+  <form class="painel" id="fEntrar">
+    <div id="eMsg" role="alert"></div>
+    <div class="campo"><label for="eEmail">E-mail</label><input id="eEmail" type="email" autocomplete="username" required></div>
+    <div class="campo"><label for="eSenha">Senha</label><input id="eSenha" type="password" autocomplete="current-password" required></div>
+    <button class="btn" style="width:100%">Entrar</button>
+    <p class="mut" style="text-align:center;margin:12px 0 0"><a href="https://nervia.com.br/cliente/">Esqueci minha senha</a></p>
+  </form>
+</div>
+
+<div class="wrap" id="semAcesso" hidden><div class="painel"><h3>Nenhum studio liberado para este login</h3>
+  <p class="mut">Peça à Nervia para liberar o acesso: atendimento@nervia.com.br.</p><button class="btn sec" data-sair>Sair</button></div></div>
+
+<div class="wrap" id="app" hidden>
+  <div class="topo"><img src="/img/nervia-logo.png" alt="Nervia"><b>Nervia Studio</b><span class="mut" data-versao="studio"></span>
+    <div class="dir"><a href="ajuda/manual.html" target="_blank" rel="noopener">Manual</a><button class="btn sec p" data-sair>Sair</button></div></div>
+  <div class="barra fichario">
+    <div class="orelhas" id="orelhas"></div>
+    <div class="ficha"><b id="nomeStudio"></b><select id="selStudio" aria-label="Studio" style="width:auto" hidden></select></div>
+  </div>
+  <div id="aviso" role="status"></div>
+  <main id="tela"></main>
+</div>
+<dialog id="dlg"><form id="dlgf"></form></dialog>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const CFG = window.NERVIA_CONFIG, sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+if (window.self !== window.top) document.body.classList.add("embutido");
+const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ABAS = [["agenda", "Agenda", '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'], ["pedidos", "Pedidos do site", '<path d="M4 4h16v12H9l-5 4z"/>'],
+  ["alunos", "Alunos", '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>'], ["config", "Configuração", '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>'],
+  ["studios", "Studios", '<path d="M3 21V9l9-6 9 6v12z"/>']];
+const SEM = ["", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"], SIT = { marcado: "Marcado", realizado: "Realizado", faltou: "Faltou", cancelado: "Cancelado" };
+let EU = null, ADMIN = false, STUDIOS = [], ST = null, SERV = [], ALUNOS = [], HOR = [], BLOQ = [], AG = [], PED = [], ABA = "agenda", DIA = null, BUSCA = "", VEZ = 0;
+
+// ------------------------------------------------ datas (sempre Brasília)
+const fD = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }), fH = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const diaDe = t => fD.format(new Date(t)), horaDe = t => fH.format(new Date(t)), hoje = () => fD.format(new Date());
+const mais = (d, n) => { const x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const iso = d => new Date(d + "T12:00:00Z").getUTCDay() || 7, segunda = d => mais(d, 1 - iso(d)), br = d => d.slice(8, 10) + "/" + d.slice(5, 7);
+const quando = t => `${SEM[iso(diaDe(t))].toLowerCase()}, ${br(diaDe(t))} às ${horaDe(t)}`;
+const semAc = s => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const fone = z => z ? z.replace(/^55(\d\d)(\d{4,5})(\d{4})$/, "($1) $2-$3") : "";
+const zap = (z, t) => `https://wa.me/${z}?text=${encodeURIComponent(t)}`;
+const nomeServ = id => (SERV.find(s => s.id === id) || {}).nome || "", aluno = id => ALUNOS.find(a => a.id === id) || { nome: "?", whatsapp: "" };
+const linkPub = () => `${location.origin}/agendar/?s=${ST.slug}`;
+
+// ------------------------------------------------ dados
+const erroTxt = e => /fetch|network/i.test(e.message || "") ? "Sem conexão com o servidor. Confira a internet e tente de novo." : (e.message || "Não foi possível concluir.");
+async function rpc(f, a) { const { data, error } = await sb.rpc(f, a); if (error) throw new Error(erroTxt(error)); return data; }
+async function ler(q) {              // páginas de 1000 (limite do servidor)
+  const tudo = [];
+  for (let i = 0; ; i += 1000) { const { data, error } = await q().range(i, i + 999); if (error) throw new Error(erroTxt(error)); tudo.push(...data); if (data.length < 1000) return tudo; }
+}
+function aviso(t, tipo) { $("aviso").innerHTML = t ? `<div class="msg ${tipo || ""}">${esc(t)}</div>` : ""; clearTimeout(aviso.t); if (t && !tipo) aviso.t = setTimeout(() => aviso(""), 6000); }
+async function carregar() {
+  const vez = ++VEZ, id = ST.id, de = segunda(DIA), t0 = de + "T00:00:00-03:00", t1 = mais(de, 7) + "T00:00:00-03:00";
+  const t = n => sb.from(n).select("*").eq("studio_id", id);
+  const r = await Promise.all([ler(() => t("std_servicos").order("ordem").order("id")), ler(() => t("std_alunos").order("nome").order("id")), ler(() => t("std_horarios").order("dia").order("ini")),
+    ler(() => t("std_bloqueios").gte("fim", hoje() + "T00:00:00-03:00").order("inicio")), ler(() => t("std_agenda").gte("inicio", t0).lt("inicio", t1).order("inicio").order("id")),
+    ler(() => sb.from("std_pedidos").select("id,servico_id,inicio,nome,whatsapp,situacao,criado_em").eq("studio_id", id).order("criado_em", { ascending: false }).order("id"))]);
+  if (vez !== VEZ) return false;      // trocou de semana ou de studio enquanto lia
+  [SERV, ALUNOS, HOR, BLOQ, AG, PED] = r; return true;
+}
+async function atualizar() { try { if (await carregar()) desenhar(); } catch (e) { aviso(e.message, "erro"); } }
+
+// ------------------------------------------------ telas
+function desenhar() {
+  const novos = PED.filter(p => p.situacao === "novo").length;
+  $("orelhas").innerHTML = ABAS.filter(a => a[0] !== "studios" || ADMIN).map(a => `<button class="aba ${a[0] === ABA ? "on" : ""}" data-v="${a[0]}" title="${a[1]}">${ic(a[2])}<span>${a[1]}</span>${a[0] === "pedidos" && novos ? `<i class="n" style="font-style:normal">${novos}</i>` : ""}</button>`).join("");
+  $("nomeStudio").textContent = STUDIOS.length > 1 ? "" : ST.nome; $("selStudio").hidden = STUDIOS.length < 2;
+  $("selStudio").innerHTML = STUDIOS.map(s => `<option value="${s.id}" ${s.id === ST.id ? "selected" : ""}>${esc(s.nome)}${s.ativo ? "" : " (desativado)"}</option>`).join("");
+  $("tela").innerHTML = TELAS[ABA]();
+  if (ABA === "studios") membros();
+}
+const TELAS = {
+  agenda() {
+    const s0 = segunda(DIA), dias = [0, 1, 2, 3, 4, 5, 6].map(i => mais(s0, i)), doDia = AG.filter(a => diaDe(a.inicio) === DIA), bl = BLOQ.filter(b => diaDe(b.inicio) <= DIA && diaDe(b.fim) >= DIA);
+    return `<div class="cab"><h2>${SEM[iso(DIA)]}, ${br(DIA)}</h2><div class="dir"><button class="btn sec p" data-dia="${mais(DIA, -7)}" aria-label="Semana anterior">◀</button><button class="btn sec p" data-dia="${hoje()}">Hoje</button>
+      <button class="btn sec p" data-dia="${mais(DIA, 7)}" aria-label="Próxima semana">▶</button><button class="btn p" data-novo>+ Marcar horário</button></div></div>
+      <div class="dias">${dias.map(d => { const n = AG.filter(a => a.situacao !== "cancelado" && diaDe(a.inicio) === d).length; return `<button data-dia="${d}" aria-pressed="${d === DIA}" class="${d === hoje() ? "hoje" : ""}"><small>${SEM[iso(d)].slice(0, 3)}</small><b>${d.slice(8)}</b><small>${n || "–"}</small></button>`; }).join("")}</div>
+      <div class="painel">${bl.map(b => `<div class="msg av">Fechado ${quando(b.inicio)} até ${quando(b.fim)}${b.motivo ? ": " + esc(b.motivo) : ""}</div>`).join("")}
+      ${doDia.length ? doDia.map(a => { const al = aluno(a.aluno_id), passou = new Date(a.inicio) <= new Date(); return `<div class="lin ${a.situacao === "cancelado" ? "fora" : ""}"><span class="h">${horaDe(a.inicio)}</span><div class="q"><b>${esc(al.nome)}</b><div>${esc(nomeServ(a.servico_id))} · até ${horaDe(a.fim)}</div></div>
+        ${a.origem === "site" ? '<span class="tag site">pelo site</span>' : ""}<span class="tag ${a.situacao}">${SIT[a.situacao]}</span><span class="ac">${a.situacao === "marcado" && passou ? `<button class="btn p" data-sit="${a.id}|realizado">Realizado</button> <button class="btn sec p" data-sit="${a.id}|faltou">Faltou</button> ` : ""}<button class="btn sec p" data-abrir="${a.id}">Abrir</button></span></div>`; }).join("")
+      : '<p class="mut" style="margin:4px 0">Nenhum atendimento neste dia.</p>'}</div>`;
+  },
+  pedidos() {
+    const nv = PED.filter(p => p.situacao === "novo").sort((a, b) => a.inicio < b.inicio ? -1 : 1), ant = PED.filter(p => p.situacao !== "novo").slice(0, 30);
+    return `${ST.agendamento ? "" : '<div class="msg av">O link de agendamento está fechado. Abra em Configuração.</div>'}<div class="painel"><h3>Esperando resposta</h3>${nv.length ? nv.map(p => `<div class="lin"><div class="q"><b>${esc(p.nome)}</b> <span class="mut">${fone(p.whatsapp)}</span><div>${esc(nomeServ(p.servico_id))} · ${quando(p.inicio)}${new Date(p.inicio) < new Date() ? " · <b style='color:var(--crit)'>já passou</b>" : ""}</div><div>pedido em ${quando(p.criado_em)}</div></div>
+      <span class="ac"><button class="btn p" data-conf="${p.id}">Confirmar</button> <button class="btn sec p" data-outro="${p.id}">Outro horário</button> <button class="btn sec p" data-rec="${p.id}">Recusar</button></span></div>`).join("") : '<p class="mut" style="margin:0">Nenhum pedido novo.</p>'}</div>
+      ${ant.length ? `<div class="painel"><h3>Já respondidos</h3>${ant.map(p => `<div class="lin"><div class="q"><b>${esc(p.nome)}</b><div>${esc(nomeServ(p.servico_id))} · pediu ${quando(p.inicio)}</div></div><span class="tag ${p.situacao === "confirmado" ? "realizado" : ""}">${p.situacao === "confirmado" ? "Confirmado" : "Recusado"}</span></div>`).join("")}</div>` : ""}`;
+  },
+  alunos() {
+    return `<div class="cab"><h2>Alunos</h2><div class="dir"><button class="btn p" data-aluno="">+ Novo aluno</button></div></div><div class="painel"><input id="busca" type="search" placeholder="Buscar por nome ou telefone" aria-label="Buscar aluno" value="${esc(BUSCA)}"><div id="listaAl">${listaAlunos()}</div></div>`;
+  },
+  config() {
+    return `<form class="painel" id="fConf"><h3>Dados do studio</h3><div class="duas"><div class="campo"><label for="cNome">Nome</label><input id="cNome" value="${esc(ST.nome)}" required maxlength="80"></div>
+      <div class="campo"><label for="cProf">Profissional</label><input id="cProf" value="${esc(ST.profissional)}" maxlength="80"></div><div class="campo"><label for="cZap">WhatsApp do studio</label><input id="cZap" type="tel" value="${fone(ST.whatsapp)}"></div>
+      <div class="campo"><label for="cEnd">Endereço</label><input id="cEnd" value="${esc(ST.endereco)}" maxlength="200"></div></div>
+      <h3>Horário de atendimento</h3><p class="mut" style="margin-top:-6px">Para uma pausa no meio do dia, use dois períodos: 07:00-12:00, 14:00-20:00. Vazio = fechado.</p>
+      <div class="duas">${[1, 2, 3, 4, 5, 6, 7].map(d => `<div class="campo"><label for="cH${d}">${SEM[d]}</label><input id="cH${d}" placeholder="fechado" value="${HOR.filter(h => h.dia === d).map(h => h.ini.slice(0, 5) + "-" + h.fim.slice(0, 5)).join(", ")}"></div>`).join("")}</div>
+      <h3>Agendamento pelo site</h3><label class="chk"><input type="checkbox" id="cAb" ${ST.agendamento ? "checked" : ""}> Aceitar pedidos pelo link</label>
+      <div class="duas"><div class="campo"><label for="cAnt">Antecedência mínima (horas)</label><input id="cAnt" type="number" min="0" max="168" value="${ST.antecedencia_h}" required></div><div class="campo"><label for="cDias">Mostrar os próximos (dias)</label><input id="cDias" type="number" min="1" max="60" value="${ST.dias_abertos}" required></div></div>
+      <p class="mut">Link para divulgar: <a href="${linkPub()}" target="_blank" rel="noopener" id="linkPub">${linkPub()}</a> <button type="button" class="btn sec p" data-copiar>Copiar</button></p><button class="btn">Salvar</button></form>
+      <div class="painel"><div class="cab"><h3 style="margin:0">Serviços</h3><div class="dir"><button class="btn sec p" data-serv="">+ Novo serviço</button></div></div>${SERV.map(s => `<div class="lin ${s.ativo ? "" : "fora"}"><div class="q"><b>${esc(s.nome)}</b><div>${s.duracao_min} min · ${s.vagas === 1 ? "individual" : "turma de até " + s.vagas}${s.no_site ? "" : " · não aparece no site"}${s.ativo ? "" : " · desativado"}</div></div><button class="btn sec p" data-serv="${s.id}">Editar</button></div>`).join("")}</div>
+      <div class="painel"><div class="cab"><h3 style="margin:0">Dias e horários fechados</h3><div class="dir"><button class="btn sec p" data-bloq>+ Fechar horário</button></div></div>${BLOQ.length ? BLOQ.map(b => `<div class="lin"><div class="q"><b>${quando(b.inicio)} até ${quando(b.fim)}</b><div>${esc(b.motivo)}</div></div><button class="btn sec p" data-desb="${b.id}">Reabrir</button></div>`).join("") : '<p class="mut" style="margin:0">Nenhum (feriados, férias, compromissos).</p>'}</div>`;
+  },
+  studios() {
+    return `<form class="painel" id="fStu"><h3>Novo studio</h3><div class="duas"><div class="campo"><label for="nNome">Nome</label><input id="nNome" required maxlength="80"></div><div class="campo"><label for="nSlug">Endereço do link (letras, números e hífen)</label><input id="nSlug" required maxlength="40" placeholder="nome-do-studio"></div></div><button class="btn">Criar</button></form>
+      <div class="painel"><h3>Quem usa: ${esc(ST.nome)}</h3><p class="mut">O login é criado em Área do Cliente → Administração → Logins. Aqui ele ganha acesso só a este studio.</p><div id="membros"><p class="mut">Carregando…</p></div>
+      <form id="fMem" class="cab" style="margin:12px 0 0"><input id="mEmail" type="email" required placeholder="e-mail do login" aria-label="E-mail do login" style="flex:1 1 220px;width:auto"><button class="btn p">Dar acesso</button></form></div>
+      <div class="painel"><button class="btn sec p" data-ativo>${ST.ativo ? "Desativar este studio" : "Reativar este studio"}</button></div>`;
+  }
+};
+function listaAlunos() {
+  const q = semAc(BUSCA), n = q.replace(/\D/g, ""), l = ALUNOS.filter(a => !q || semAc(a.nome).includes(q) || (n.length > 3 && a.whatsapp.includes(n)));
+  return l.length ? l.map(a => `<div class="lin ${a.ativo ? "" : "fora"}"><div class="q"><b>${esc(a.nome)}</b><div>${[a.plano, fone(a.whatsapp), a.ativo ? "" : "inativo"].filter(Boolean).map(esc).join(" · ") || "sem telefone"}</div></div><button class="btn sec p" data-aluno="${a.id}">Abrir</button></div>`).join("") : `<p class="mut">${q ? "Ninguém encontrado." : "Nenhum aluno ainda."}</p>`;
+}
+async function membros() {
+  const id = ST.id;
+  try { const m = await rpc("std_membros_ler", { p_studio: id }); if (ST.id !== id || !$("membros")) return;
+    $("membros").innerHTML = m.length ? m.map(x => `<div class="lin"><div class="q"><b>${esc(x.nome || x.email)}</b><div>${esc(x.email)}</div></div><button class="btn sec p" data-tirar="${esc(x.email)}">Retirar</button></div>`).join("") : '<p class="mut">Nenhum login ainda (a equipe Nervia sempre vê).</p>'; }
+  catch (e) { aviso(e.message, "erro"); }
+}
+
+// ------------------------------------------------ janelas
+// abre o formulário; aoSalvar pode devolver o texto do aviso; erro aparece dentro da janela, sem perder o que foi digitado
+function janela(html, aoSalvar, botao) {
+  $("dlgf").innerHTML = `${html}<div id="dMsg" role="alert"></div><div class="pe">${aoSalvar ? `<button class="btn" id="dOk">${botao || "Salvar"}</button>` : ""}<button type="button" class="btn sec" data-fechar>Fechar</button></div>`;
+  $("dlgf").onsubmit = async e => { e.preventDefault(); if (aoSalvar) await fazer(aoSalvar, $("dOk")); };
+  if (!$("dlg").open) $("dlg").showModal();
+}
+async function fazer(f, bt) {
+  if (bt) bt.disabled = true;
+  try { const t = await f(); if (t === false) return; $("dlg").close(); await atualizar(); aviso(typeof t === "string" ? t : "Salvo."); }
+  catch (e) { if ($("dlg").open) $("dMsg").innerHTML = `<div class="msg erro">${esc(e.message)}</div>`; else aviso(e.message, "erro"); }
+  finally { if (bt) bt.disabled = false; }
+}
+// horário sem lugar: pergunta se é encaixe (a pessoa decide, o servidor não marca sozinho)
+const PODE_ENCAIXE = /Fora do horário|fechado neste|outro atendimento|já ocupado|Turma cheia/;
+async function comEncaixe(f) { try { return await f(false); } catch (e) { if (!PODE_ENCAIXE.test(e.message)) throw e; if (!confirm(e.message + "\n\nMarcar mesmo assim, como encaixe?")) return false; return await f(true); } }
+function novoHorario(alId) {
+  const at = ALUNOS.filter(a => a.ativo);
+  janela(`<h3>Marcar horário</h3><div class="campo"><label for="hAl">Aluno</label><select id="hAl" required><option value="">Escolha…</option><option value="novo">+ Aluno novo</option>${at.map(a => `<option value="${a.id}" ${a.id === alId ? "selected" : ""}>${esc(a.nome)}</option>`).join("")}</select></div>
+    <div id="hNovo" hidden class="duas"><div class="campo"><label for="hNome">Nome</label><input id="hNome" maxlength="80"></div><div class="campo"><label for="hZap">WhatsApp</label><input id="hZap" type="tel"></div></div>
+    <div class="campo"><label for="hSv">Serviço</label><select id="hSv" required>${SERV.filter(s => s.ativo).map(s => `<option value="${s.id}">${esc(s.nome)} (${s.duracao_min} min)</option>`).join("")}</select></div>
+    <div class="duas"><div class="campo"><label for="hDia">Dia</label><input id="hDia" type="date" value="${DIA}" required></div><div class="campo"><label for="hHora">Hora</label><input id="hHora" type="time" required></div></div>
+    <div class="campo"><label for="hSem">Repetir</label><select id="hSem"><option value="1">Só este dia</option>${[4, 8, 12, 26, 52].map(n => `<option value="${n}">Toda semana, ${n} semanas</option>`).join("")}</select></div>`, async () => {
+    let al = $("hAl").value;
+    if (al === "novo") {
+      al = await rpc("std_aluno_salvar", { p: { studio_id: ST.id, nome: $("hNome").value, whatsapp: $("hZap").value } });
+      // se o horário falhar, a nova tentativa usa o aluno já criado
+      $("hAl").insertAdjacentHTML("beforeend", `<option value="${al}">${esc($("hNome").value)}</option>`); $("hAl").value = al; $("hNovo").hidden = true;
+    }
+    const d = $("hDia").value, r = await comEncaixe(enc => rpc("std_agendar", { p: { studio_id: ST.id, aluno_id: Number(al), servico_id: Number($("hSv").value), dia: d, hora: $("hHora").value, semanas: Number($("hSem").value), encaixe: enc } }));
+    if (r === false) return false;
+    DIA = d;
+    return r.puladas.length ? `Marcado em ${r.marcados} semana(s). Sem lugar em: ${r.puladas.map(p => br(p.dia)).join(", ")}.` : r.marcados > 1 ? `Marcado em ${r.marcados} semanas.` : "Horário marcado.";
+  }, "Marcar");
+  $("hAl").onchange = () => { const n = $("hAl").value === "novo"; $("hNovo").hidden = !n; $("hNome").required = n; };
+}
+function abrirAtendimento(id) {
+  const a = AG.find(x => x.id === id), al = aluno(a.aluno_id), sv = nomeServ(a.servico_id), passou = new Date(a.inicio) <= new Date();
+  const b = (s, t, c) => `<button type="button" class="btn p ${c}" data-sit="${a.id}|${s}">${t}</button>`;
+  janela(`<h3>${esc(al.nome)}</h3><p>${esc(sv)}<br>${quando(a.inicio)} <span class="tag ${a.situacao}">${SIT[a.situacao]}</span></p>
+    ${al.whatsapp ? `<p><a class="btn sec p" target="_blank" rel="noopener" href="${zap(al.whatsapp, `Olá, ${al.nome.split(" ")[0]}! Lembrando do seu horário no ${ST.nome}: ${sv}, ${quando(a.inicio)}. Posso confirmar?`)}">Lembrar pelo WhatsApp</a></p>` : ""}
+    <div class="pe">${passou && a.situacao !== "realizado" && a.situacao !== "cancelado" ? b("realizado", "Realizado", "") : ""}${passou && a.situacao !== "faltou" && a.situacao !== "cancelado" ? b("faltou", "Faltou", "sec") : ""}${a.situacao !== "marcado" ? b("marcado", "Voltar para marcado", "sec") : b("cancelado", "Cancelar", "perigo")}${a.situacao === "marcado" && a.serie ? `<button type="button" class="btn p perigo" data-sit="${a.id}|cancelado|1">Cancelar este e os próximos</button>` : ""}</div>
+    ${a.situacao === "marcado" ? `<h3 style="margin-top:16px">Remarcar</h3><div class="duas"><div class="campo"><label for="rDia">Dia</label><input id="rDia" type="date" value="${diaDe(a.inicio)}" required></div><div class="campo"><label for="rHora">Hora</label><input id="rHora" type="time" value="${horaDe(a.inicio)}" required></div></div>` : ""}`,
+    a.situacao === "marcado" ? async () => { const d = $("rDia").value, r = await comEncaixe(enc => rpc("std_remarcar", { p_id: id, p_dia: d, p_hora: $("rHora").value, p_encaixe: enc })); if (r === false) return false; DIA = d; return "Remarcado."; } : null, "Remarcar");
+}
+function abrirAluno(id) {
+  const a = ALUNOS.find(x => x.id === id) || { nome: "", whatsapp: "", plano: "", obs: "", ativo: true };
+  janela(`<h3>${id ? "Aluno" : "Novo aluno"}</h3><div class="campo"><label for="aNome">Nome</label><input id="aNome" value="${esc(a.nome)}" required maxlength="80"></div><div class="campo"><label for="aZap">WhatsApp</label><input id="aZap" type="tel" value="${fone(a.whatsapp)}"></div>
+    <div class="campo"><label for="aPlano">Plano</label><input id="aPlano" value="${esc(a.plano)}" maxlength="80" placeholder="ex.: Pilates 2x por semana"></div><div class="campo"><label for="aObs">Observação</label><textarea id="aObs" rows="3" maxlength="500">${esc(a.obs)}</textarea><small class="mut">Não anote diagnóstico nem outro dado de saúde: esta versão não tem prontuário.</small></div>
+    ${id ? `<label class="chk"><input type="checkbox" id="aAtivo" ${a.ativo ? "checked" : ""}> Aluno ativo</label><p style="margin:0">${a.ativo ? '<button type="button" class="btn sec p" id="aMarcar">Marcar horário</button>' : ""} ${a.whatsapp ? `<a class="btn sec p" target="_blank" rel="noopener" href="https://wa.me/${a.whatsapp}">WhatsApp</a>` : ""}</p><div id="aHist" class="mut" style="margin-top:10px">Carregando os horários…</div>` : ""}`,
+    async () => { await rpc("std_aluno_salvar", { p: { id: id || null, studio_id: ST.id, nome: $("aNome").value, whatsapp: $("aZap").value, plano: $("aPlano").value, obs: $("aObs").value, ativo: id ? $("aAtivo").checked : true } }); });
+  if (!id) return;
+  if ($("aMarcar")) $("aMarcar").onclick = () => novoHorario(id);
+  const el = $("aHist"), q = () => sb.from("std_agenda").select("inicio,servico_id,situacao").eq("aluno_id", id).neq("situacao", "cancelado"), ag = new Date().toISOString();
+  Promise.all([q().gte("inicio", ag).order("inicio").limit(5), q().lt("inicio", ag).order("inicio", { ascending: false }).limit(8)]).then(r => {
+    const er = r.find(x => x.error); if (er) { el.textContent = erroTxt(er.error); return; }
+    const f = l => l.map(x => `<div>${quando(x.inicio)} · ${esc(nomeServ(x.servico_id))}${x.situacao === "marcado" ? "" : " · " + SIT[x.situacao].toLowerCase()}</div>`).join("") || "<div>nenhum</div>";
+    el.innerHTML = `<b>Próximos</b>${f(r[0].data)}<b>Anteriores</b>${f(r[1].data)}`;
+  });
+}
+function abrirServico(id) {
+  const s = SERV.find(x => x.id === id) || { nome: "", duracao_min: 60, vagas: 1, no_site: true, ativo: true };
+  janela(`<h3>${id ? "Editar serviço" : "Novo serviço"}</h3><div class="campo"><label for="sNome">Nome</label><input id="sNome" value="${esc(s.nome)}" required maxlength="80"></div><div class="duas"><div class="campo"><label for="sMin">Duração (minutos)</label><input id="sMin" type="number" min="10" max="480" value="${s.duracao_min}" required></div>
+    <div class="campo"><label for="sVagas">Pessoas no mesmo horário</label><input id="sVagas" type="number" min="1" max="50" value="${s.vagas}" required></div></div><label class="chk"><input type="checkbox" id="sSite" ${s.no_site ? "checked" : ""}> Aparece no site</label>${id ? `<label class="chk"><input type="checkbox" id="sAt" ${s.ativo ? "checked" : ""}> Ativo</label>` : ""}<p class="mut">A duração nova vale para os próximos horários marcados.</p>`,
+    async () => { await rpc("std_servico_salvar", { p: { id: id || null, studio_id: ST.id, nome: $("sNome").value, duracao_min: Number($("sMin").value), vagas: Number($("sVagas").value), no_site: $("sSite").checked, ativo: id ? $("sAt").checked : true } }); });
+}
+function fecharHorario() {
+  janela(`<h3>Fechar dia ou horário</h3><div class="duas"><div class="campo"><label for="bD1">De</label><input id="bD1" type="date" value="${DIA}" required></div><div class="campo"><label for="bH1">Hora</label><input id="bH1" type="time" value="00:00" required></div><div class="campo"><label for="bD2">Até</label><input id="bD2" type="date" value="${DIA}" required></div><div class="campo"><label for="bH2">Hora</label><input id="bH2" type="time" value="23:59" required></div></div>
+    <div class="campo"><label for="bMot">Motivo (só o studio vê)</label><input id="bMot" maxlength="80"></div><p class="mut">Quem já está marcado continua na agenda: remarque ou cancele um a um.</p>`,
+    async () => { await rpc("std_bloquear", { p_studio: ST.id, p_inicio: $("bD1").value + "T" + $("bH1").value, p_fim: $("bD2").value + "T" + $("bH2").value, p_motivo: $("bMot").value }); return "Horário fechado."; }, "Fechar horário");
+}
+function avisarPessoa(p, titulo, texto) {     // depois de responder: mensagem pronta, enviada por quem atende
+  janela(`<h3>${titulo}</h3><p>Avise ${esc(p.nome)} pelo WhatsApp. A mensagem já vai pronta:</p><p class="painel" id="msgZap">${esc(texto)}</p><a class="btn" target="_blank" rel="noopener" href="${zap(p.whatsapp, texto)}">Abrir o WhatsApp</a>`);
+}
+async function responder(p, conf, dia, hora) {
+  await rpc("std_pedido_responder", { p_id: p.id, p_confirmar: conf, p_dia: dia || null, p_hora: hora || null });
+  await atualizar();
+  const q = dia ? `${SEM[iso(dia)].toLowerCase()}, ${br(dia)} às ${hora}` : quando(p.inicio), n = p.nome.split(" ")[0];
+  avisarPessoa(p, conf ? "Horário confirmado" : "Pedido recusado", conf ? `Olá, ${n}! Seu horário no ${ST.nome} está confirmado: ${nomeServ(p.servico_id)}, ${q}.${ST.endereco ? " Endereço: " + ST.endereco + "." : ""}` : `Olá, ${n}! Não consigo atender no horário que você pediu no ${ST.nome} (${q}). Vamos combinar outro?`);
+  return false;
+}
+
+// ------------------------------------------------ ações
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset, num = x => x ? Number(x) : null;
+  if ("sair" in d) { await sb.auth.signOut(); location.reload(); }
+  else if ("fechar" in d) $("dlg").close();
+  else if (d.v) { ABA = d.v; aviso(""); if (d.v === "agenda" || d.v === "pedidos") desenhar(); atualizar(); }   // telas com campo desenham uma vez só, já com os dados novos: redesenhar apagaria o que foi digitado
+  else if (d.dia) { const mesma = segunda(d.dia) === segunda(DIA); DIA = d.dia; if (mesma) desenhar(); else await atualizar(); }
+  else if ("novo" in d) novoHorario();
+  else if (d.abrir) abrirAtendimento(Number(d.abrir));
+  else if (d.sit) { const [id, s, seg] = d.sit.split("|"); if (s === "cancelado" && !confirm(seg ? "Cancelar este e todos os próximos desta repetição?" : "Cancelar este atendimento?")) return; fazer(async () => { const n = await rpc("std_agenda_situacao", { p_id: Number(id), p_situacao: s, p_seguintes: !!seg }); return n > 1 ? `${n} atendimentos cancelados.` : `Atendimento: ${SIT[s].toLowerCase()}.`; }, b); }
+  else if ("aluno" in d) abrirAluno(num(d.aluno));
+  else if ("serv" in d) abrirServico(num(d.serv));
+  else if ("bloq" in d) fecharHorario();
+  else if (d.desb) fazer(async () => { await rpc("std_desbloquear", { p_id: Number(d.desb) }); return "Horário reaberto."; }, b);
+  else if (d.conf) fazer(() => responder(PED.find(p => p.id === Number(d.conf)), true), b);
+  else if (d.rec) { if (confirm("Recusar este pedido? O horário volta a aparecer no site.")) fazer(() => responder(PED.find(p => p.id === Number(d.rec)), false), b); }
+  else if (d.outro) { const p = PED.find(x => x.id === Number(d.outro));
+    janela(`<h3>Outro horário para ${esc(p.nome)}</h3><p>Pediu ${esc(nomeServ(p.servico_id))}, ${quando(p.inicio)}. Combine antes pelo WhatsApp e marque aqui o horário acertado.</p><p><a class="btn sec p" target="_blank" rel="noopener" href="${zap(p.whatsapp, `Olá, ${p.nome.split(" ")[0]}! Recebi seu pedido no ${ST.nome} (${quando(p.inicio)}). Podemos combinar outro horário?`)}">Combinar pelo WhatsApp</a></p>
+      <div class="duas"><div class="campo"><label for="oDia">Dia</label><input id="oDia" type="date" value="${diaDe(p.inicio)}" required></div><div class="campo"><label for="oHora">Hora</label><input id="oHora" type="time" required></div></div>`, () => responder(p, true, $("oDia").value, $("oHora").value), "Confirmar neste horário"); }
+  else if ("copiar" in d) { try { await navigator.clipboard.writeText(linkPub()); b.textContent = "Copiado"; } catch { aviso("Não deu para copiar: selecione o link e copie.", "erro"); } }
+  else if (d.tirar) { if (confirm("Retirar o acesso de " + d.tirar + "?")) fazer(async () => { await rpc("std_membro_salvar", { p_studio: ST.id, p_email: d.tirar, p_incluir: false }); return "Acesso retirado."; }, b); }
+  else if ("ativo" in d) { if (confirm(ST.ativo ? "Desativar? O studio e o link param de abrir; nada é apagado." : "Reativar o studio?")) fazer(async () => { await rpc("std_studio_salvar", { p: { id: ST.id, ativo: !ST.ativo } }); await studios(ST.id); }, b); }
+});
+document.addEventListener("input", e => { if (e.target.id === "busca") { BUSCA = e.target.value; $("listaAl").innerHTML = listaAlunos(); } });
+$("selStudio").onchange = e => { ST = STUDIOS.find(s => s.id === Number(e.target.value)); localStorage.setItem("studio-atual", ST.id); atualizar(); };
+$("tela").addEventListener("submit", e => {
+  e.preventDefault(); const bt = e.submitter;
+  if (e.target.id === "fConf") fazer(async () => {
+    const hs = [];
+    for (let d = 1; d <= 7; d++) for (const p of $("cH" + d).value.split(/[,;]| e /).map(x => x.trim()).filter(Boolean)) {
+      const m = p.match(/^(\d{1,2})(?:[:h](\d{2})?)?\s*(?:-|–|às|as|a)\s*(\d{1,2})(?:[:h](\d{2})?)?$/i);
+      if (!m || +m[1] > 23 || +m[3] > 23 || +(m[2] || 0) > 59 || +(m[4] || 0) > 59) throw new Error(`${SEM[d]}: não entendi "${p}". Escreva como 07:00-12:00.`);
+      hs.push({ dia: d, ini: `${m[1].padStart(2, "0")}:${m[2] || "00"}`, fim: `${m[3].padStart(2, "0")}:${m[4] || "00"}` });
+    }
+    await rpc("std_config_salvar", { p: { studio_id: ST.id, nome: $("cNome").value, profissional: $("cProf").value, whatsapp: $("cZap").value, endereco: $("cEnd").value, agendamento: $("cAb").checked, antecedencia_h: Number($("cAnt").value), dias_abertos: Number($("cDias").value), horarios: hs } });
+    await studios(ST.id); return "Configuração salva.";
+  }, bt);
+  if (e.target.id === "fStu") fazer(async () => { const id = await rpc("std_studio_salvar", { p: { nome: $("nNome").value, slug: $("nSlug").value } }); await studios(id); return "Studio criado. Agora dê acesso ao login."; }, bt);
+  if (e.target.id === "fMem") fazer(async () => { await rpc("std_membro_salvar", { p_studio: ST.id, p_email: $("mEmail").value, p_incluir: true }); return "Acesso liberado."; }, bt);
+});
+
+// ------------------------------------------------ entrada
+const mostrar = id => ["carregando", "entrar", "semAcesso", "app"].forEach(x => $(x).hidden = x !== id);
+async function studios(id) {
+  STUDIOS = await ler(() => sb.from("std_studios").select("*").order("nome").order("id"));
+  ST = STUDIOS.find(s => s.id === id) || STUDIOS.find(s => s.id === Number(localStorage.getItem("studio-atual"))) || STUDIOS[0] || null;
+}
+async function iniciar() {
+  const { data } = await sb.auth.getSession(); EU = data.session && data.session.user;
+  if (!EU) return mostrar("entrar");
+  try {
+    const { data: p, error } = await sb.from("perfis").select("admin").eq("user_id", EU.id).maybeSingle(); if (error) throw new Error(erroTxt(error));
+    ADMIN = !!(p && p.admin); await studios();
+    if (!ST) return mostrar("semAcesso");
+    DIA = hoje(); await carregar(); desenhar(); mostrar("app");
+  } catch (e) { $("carregando").innerHTML = `<div class="msg erro">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Tentar de novo</button>`; mostrar("carregando"); }
+}
+$("fEntrar").onsubmit = async e => {
+  e.preventDefault(); const b = e.submitter; if (b) b.disabled = true; $("eMsg").innerHTML = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("eEmail").value.trim(), password: $("eSenha").value });
+  if (b) b.disabled = false;
+  if (error) { $("eMsg").innerHTML = `<div class="msg erro">${/Invalid login/i.test(error.message) ? "E-mail ou senha incorretos." : esc(erroTxt(error))}</div>`; return; }
+  mostrar("carregando"); iniciar();
+};
+// pedidos novos aparecem sozinhos (não redesenha com janela aberta nem com a Configuração sendo editada)
+const quieto = () => ST && !$("app").hidden && !document.hidden && !$("dlg").open && (ABA === "agenda" || ABA === "pedidos");
+setInterval(() => { if (quieto()) atualizar(); }, 60000);
+document.addEventListener("visibilitychange", () => { if (quieto()) atualizar(); });
+iniciar();
+</script>
+<script src="/senha-olho.js"></script>
+</body>
+</html>
