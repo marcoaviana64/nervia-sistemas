@@ -251,7 +251,7 @@ const FRASES=[
 'Quem faz falta na sua mesa? Talvez falte só um convite.',
 'Cada um é de um jeito. O carinho pode ser o mesmo.',
 'Dá tempo de recomeçar uma conversa que terminou mal.',
-'Saudade de quem está vivo tem remédio: procure.',
+'Bateu saudade? Procure a pessoa hoje.',
 'Conte à pessoa o que você admira nela. Muita gente nunca ouviu.',
 'Presença é o presente que ninguém troca.',
 'Trate quem mora com você com a paciência que você dá às visitas.',
@@ -281,7 +281,9 @@ const FESTA=['Abrace quem está do seu lado agora.','Diga “eu te amo” hoje. 
 const LEG=$('leg');let legT,legAte=0,proxFrase=3,sacoF=[],sacoT=null;
 const mostra=(s,d,classe)=>{LEG.textContent=s;LEG.className='on '+classe;legAte=performance.now()+d*1000;clearTimeout(legT);legT=setTimeout(()=>LEG.classList.remove('on'),d*1000)};
 /* a graça dos bichos só aparece quando não há frase na tela */
-const narra=(s,d=4.2)=>{if(faseAnt==='nuvem'||performance.now()<legAte+700)return;mostra(s,d,'');proxFrase=Math.max(proxFrase,d+1.5)};
+/* depois da meia-noite, as legendas de quem ainda espera a virada não entram */
+const SO_ANTES=new Set(['Toc, toc. Já é 2027?','A arara já está indo para Copacabana.','Passagem só de ida para o Réveillon.','Ele prometeu não mexer no relógio.','Toc, toc. Falta muito?','O jacaré só queria um minuto. Literalmente.','Faltou um minuto. O jacaré nega tudo.','A onça-pintada faz a última ronda de 2026.','A família chegou cedo para garantir lugar.','A capivara espera o Ano Novo no próprio ritmo.','Ela veio conferir se já é meia-noite. Ainda não.','A preguiça começou a se arrumar em janeiro.','Calma. Ela chega antes de 2028.','A perereca nunca viu um relógio tão grande.','Alguém perguntou se ainda falta muito.']),frase=l=>pick(agora()<VIRADA?l:l.filter(s=>!SO_ANTES.has(s)));
+const narra=(s,d=4.2)=>{if(!s||faseAnt==='nuvem'||performance.now()<legAte+700)return;mostra(s,d,'');proxFrase=Math.max(proxFrase,d+1.5)};
 const cala=()=>{LEG.classList.remove('on');legAte=0;proxFrase=2.5};
 const rodaFrases=(dt,lista)=>{proxFrase-=dt;if(!lista||proxFrase>0||performance.now()<legAte+800)return;if(sacoT!==lista||!sacoF.length){sacoT=lista;sacoF=[...lista].sort(()=>R()-.5);if(lista===FRASES&&!rodaFrases.ja){rodaFrases.ja=1;sacoF=sacoF.filter(f=>f!==FRASES[0]);sacoF.push(FRASES[0])}}const f=sacoF.pop(),d=Math.max(7.5,3.5+f.length*.085);mostra(f,d,'frase');proxFrase=d+R(4,7)};
 
@@ -299,9 +301,9 @@ const poe=(c,n,x,y,alt,o={})=>{const s=foto(n,alt,o.frente);if(!s)return;c.save(
  else c.drawImage(s.k,-px,-py,s.w,s.h);c.restore();return s};
 let CENAS=[],modoCopa=false;
 const alt=(v,larg)=>Math.min(H*v,W*(larg??9)); /* altura limitada pela largura da tela */
-const passa=(n,h,l,vel,olhaDir,txt)=>()=>{const dir=R()<.5?1:-1,a=alt(h,l),w=a*IMG[n].width/IMG[n].height,v=vel*U,d=(W+w*1.1)/v;let f=0;return{d,des(c,t){if(!f&&t>d*.22){f=1;narra(pick(txt))}const x=dir>0?-w*.55+t*v:W+w*.55-t*v,b=t*v/w*7;poe(c,n,x,H*1.02+Math.abs(sin(b))*-a*.012,a,{vira:(dir>0)!==olhaDir,anda:b})}}};
+const passa=(n,h,l,vel,olhaDir,txt)=>()=>{const dir=R()<.5?1:-1,a=alt(h,l),w=a*IMG[n].width/IMG[n].height,v=vel*U,d=(W+w*1.1)/v;let f=0;return{d,des(c,t){if(!f&&t>d*.22){f=1;narra(frase(txt))}const x=dir>0?-w*.55+t*v:W+w*.55-t*v,b=t*v/w*7;poe(c,n,x,H*1.02+Math.abs(sin(b))*-a*.012,a,{vira:(dir>0)!==olhaDir,anda:b})}}};
 /* sobe devagar pela borda de baixo, respira e vai embora */
-const espia=(n,h,l,dur,txt,o={})=>()=>{const a=alt(h,l),x=o.xx?.(a)??W*(o.x??R(em?.4:.22,em?.6:.78)),vira=o.vira??x<W/2;let f=0;return{d:dur,frente:o.frente??1,des(c,t){const k=ease(t/(o.sobe??1.6))*(1-ease((t-dur+1.3)/1.3)),r=sin(t*1.7);if(!f&&t>(o.sobe??1.6)*.8){f=1;narra(pick(txt),Math.min(5,dur-2))}if(o.meio)o.meio(t,x,a);poe(c,n,x+(o.dx?.(t)??0),H+(1-k)*a*1.05+a*(o.afunda??.06),a,{frente:1,vira,rot:(o.rot??0)+r*.008+(o.gira?.(t)??0),sy:1+r*.007,sx:1-r*.004})}}};
+const espia=(n,h,l,dur,txt,o={})=>()=>{const a=alt(h,l),x=o.xx?.(a)??W*(o.x??R(em?.4:.22,em?.6:.78)),vira=o.vira??x<W/2;let f=0;return{d:dur,frente:o.frente??1,des(c,t){const k=ease(t/(o.sobe??1.6))*(1-ease((t-dur+1.3)/1.3)),r=sin(t*1.7);if(!f&&t>(o.sobe??1.6)*.8){f=1;narra(frase(txt),Math.min(5,dur-2))}if(o.meio)o.meio(t,x,a);poe(c,n,x+(o.dx?.(t)??0),H+(1-k)*a*1.05+a*(o.afunda??.06),a,{frente:1,vira,rot:(o.rot??0)+r*.008+(o.gira?.(t)??0),sy:1+r*.007,sx:1-r*.004})}}};
 const cenas={
  onca:passa('onca',.36,.8,105,true,['A onça-pintada faz a última ronda de 2026.','A onça passa fingindo que não viu ninguém.']),
  quati:passa('quati',.33,.72,130,false,['O quati procura onde esconderam a rabanada.','O quati saiu cedo para fugir do trânsito.']),
@@ -311,26 +313,26 @@ const cenas={
  preguica:espia('preguicarosto',.72,1.15,11,['A preguiça começou a se arrumar em janeiro.','Calma. Ela chega antes de 2028.'],{sobe:5,afunda:.05,rot:-.05}),
  olhao:espia('raolho',.5,.9,7,['A perereca nunca viu um relógio tão grande.','Ela não piscou uma vez hoje.'],{sobe:.5,afunda:.12}),
  rugido(){let f=0;return espia('rugido',.8,1.1,6,['Alguém perguntou se ainda falta muito.','Ele só estava bocejando.'],{sobe:1,afunda:.2,vira:false,xx:a=>W-a*.25,dx:t=>t>1.5&&t<3.1&&!calmo?sin(t*70)*2.5*U:0,meio(t,x,a){if(!f&&t>1.4){f=1;som.rugido();treme(14);bate(x,H-a*.55,1.5);embaca(x,H-a*.5,a*.42,3.6)}}})()},
- curioso(){let n=0;return{d:7.5,frente:1,des(c,t){const k=ease(t/1.5)*(1-ease((t-6.3)/1.2)),a=alt(.72,1.1),x=W*.5+sin(t*.8)*W*.04,z=1+.32*ease((t-1.8)/1.4)*(1-ease((t-5)/1));if(t>2.6+n*.9&&n<3){n++;som.toc();treme(3);embaca(x-a*.1,H-a*.62*z,a*.13,2.4)}if(n===1&&t>2.6&&t<2.7)narra(pick(['O guaxinim quer saber quem mora aí dentro.','Toc, toc. Já é 2027?']));poe(c,'guaxinim',x,H+(1-k)*a*1.1+a*.22,a*z,{frente:1,rot:sin(t*2.1)*.035})}}},
+ curioso(){let n=0;return{d:7.5,frente:1,des(c,t){const k=ease(t/1.5)*(1-ease((t-6.3)/1.2)),a=alt(.72,1.1),x=W*.5+sin(t*.8)*W*.04,z=1+.32*ease((t-1.8)/1.4)*(1-ease((t-5)/1));if(t>2.6+n*.9&&n<3){n++;som.toc();treme(3);embaca(x-a*.1,H-a*.62*z,a*.13,2.4)}if(n===1&&t>2.6&&t<2.7)narra(frase(['O guaxinim quer saber quem mora aí dentro.','Toc, toc. Já é 2027?']));poe(c,'guaxinim',x,H+(1-k)*a*1.1+a*.22,a*z,{frente:1,rot:sin(t*2.1)*.035})}}},
  /* ninja: fumaça, golpe no relógio, fumaça */
  ninja(px,py){const n=px===undefined?Math.ceil(R(3)):1,P=2.1,a=alt(.4,.62),pos=[...Array(n)].map(()=>[px??R(.16,.84)*W,py??R(.55,.95)*H]),f={};return{d:n*P,frente:1,des(c,t){const i=Math.min(n-1,Math.floor(t/P)),l=t-i*P,[x,y]=pos[i],um=(k,q,g)=>{if(l>q&&!f[k+i]){f[k+i]=1;g()}};
-   um('a',0,()=>{fumaca(x,y-a*.5,a/210);if(!i)narra(pick(['O guaxinim já nasceu com a máscara de ninja.','Ninguém viu. Ninguém nunca vê.','De onde ele saiu?']),3)});
+   um('a',0,()=>{fumaca(x,y-a*.5,a/210);if(!i)narra(frase(['O guaxinim já nasceu com a máscara de ninja.','Ninguém viu. Ninguém nunca vê.','De onde ele saiu?']),3)});
    um('g',.78,()=>{const o=D.filter(o=>o.d!==':'),q=o.length?pick(o):{x,y:H*.4,t:H*.2};garra(q.x,q.y,q.t/250);treme(6);q.corte=0;bate(q.x,q.y,.45)});um('b',1.62,()=>fumaca(x,y-a*.5,a/210));
    if(l>.14&&l<1.78){const go=ease((l-.62)*7)*(1-ease((l-1)*5));poe(c,'guaxinim',x,y-go*a*.16,a*(1+go*.2),{frente:1,vira:x>W/2,rot:(x>W/2?1:-1)*(.1-go*.3),al:Math.min(1,(l-.14)*7,(1.78-l)*8)})}}}},
- arara(){const dir=R()<.5?1:-1,y=H*R(.2,.5),a=alt(.3,.5)*R(.8,1.2),v=330*U,w=a*1.52,d=(W+w*1.2)/v;let f=0;return{d,des(c,t){if(!f&&t>d*.15){f=1;som.tchi();narra(pick(['A arara já está indo para Copacabana.','Passagem só de ida para o Réveillon.']),3.5)}
+ arara(){const dir=R()<.5?1:-1,y=H*R(.2,.5),a=alt(.3,.5)*R(.8,1.2),v=330*U,w=a*1.52,d=(W+w*1.2)/v;let f=0;return{d,des(c,t){if(!f&&t>d*.15){f=1;som.tchi();narra(frase(['A arara já está indo para Copacabana.','Passagem só de ida para o Réveillon.']),3.5)}
    const s=foto('arara',a,false);if(!s)return;const x=dir>0?-w*.6+t*v:W+w*.6-t*v,fl=sin(t*8.5),k=s.k,q=k.height*.21,yq=a*.21;c.save();c.translate(x,y+sin(t*2)*H*.03-fl*a*.05);c.scale(dir>0?-1:1,1);c.rotate(-.05+sin(t*2+1)*.05);c.translate(-w/2,-a*.3);
    /* a asa bate dobrando em volta do ombro */
    const asa=g=>{c.save();c.translate(0,yq);c.transform(1,0,-.12*(1-g),g,0,0);c.drawImage(k,0,q,k.width*.56,k.height-q,0,0,w*.56,a-yq);c.restore()},g=.28+.72*fl;if(g<0)asa(g);c.drawImage(k,0,0,k.width,q+1,0,0,w,yq+1);c.drawImage(k,k.width*.56,0,k.width*.44,k.height*.4,w*.56,0,w*.44,a*.4);if(g>=0)asa(g);c.restore()}}},
  coruja(){const x=W*R(.35,.65),y=H*R(.34,.5),a=alt(.46,.55),V=1.5;let b=0;return{d:7,frente:1,des(c,t){if(t<V){const k=t/V,z=.04+.96*k*k*k,f=sin(t*15);poe(c,'coruja',W*.5+(x-W*.5)*k,H*.3+(y-H*.3)*k-sin(k*Math.PI)*H*.07,a*z,{frente:1,py:.5,sy:.86+f*.2,sx:1-f*.06,al:t*4,rot:sin(t*5)*.06})}
-   else{if(!b){b=1;som.splat();racha(x,y,Math.max(.75,U*1.35));treme(22);bate(x,y,1.5);penas(x,y,U*1.4);setTimeout(()=>narra(pick(['A coruja não viu o vidro.','Quem pôs um vidro aqui?']),3.6),500)}const q=t-V,am=Math.exp(-q*6)*cos(q*30)*.16,cai=q<1.3?q*H*.01:H*.013+Math.pow((q-1.3)/3,2)*H*1.3;poe(c,'coruja',x+(q>1.3?sin(q*6)*4*U:0),y+cai,a,{frente:1,py:.5,sx:1.05+am,sy:.97-am,rot:q>1.3?(q-1.3)*.13:0})}}}},
+   else{if(!b){b=1;som.splat();racha(x,y,Math.max(.75,U*1.35));treme(22);bate(x,y,1.5);penas(x,y,U*1.4);setTimeout(()=>narra(frase(['A coruja não viu o vidro.','Quem pôs um vidro aqui?']),3.6),500)}const q=t-V,am=Math.exp(-q*6)*cos(q*30)*.16,cai=q<1.3?q*H*.01:H*.013+Math.pow((q-1.3)/3,2)*H*1.3;poe(c,'coruja',x+(q>1.3?sin(q*6)*4*U:0),y+cai,a,{frente:1,py:.5,sx:1.05+am,sy:.97-am,rot:q>1.3?(q-1.3)*.13:0})}}}},
  perereca(){const x=W*R(.25,.75),y=H*R(.32,.55),a=alt(.36,.52),r0=R(-1.9,-1.2);let b=0;return{d:8,frente:1,des(c,t){if(t<.5){const k=t/.5;poe(c,'ra',x+(W/2-x)*(1-k)*.6,H*1.15+(y-H*1.15)*k-sin(k*Math.PI)*H*.14,a*(.3+.7*k),{frente:1,py:.5,rot:r0-.6*(1-k)})}
-   else{if(!b){b=1;som.splat();treme(9);bate(x,y,1);setTimeout(()=>narra(pick(['A perereca viu o vidro. E gostou.','Grudou. Agora é decoração.']),3.8),600)}const q=t-.5,am=Math.exp(-q*7)*cos(q*28)*.2,cai=q<1.4?0:q<5?(q-1.4)*H*.035:H*.126+Math.pow(q-5,2)*H*.4;
+   else{if(!b){b=1;som.splat();treme(9);bate(x,y,1);setTimeout(()=>narra(frase(['A perereca viu o vidro. E gostou.','Grudou. Agora é decoração.']),3.8),600)}const q=t-.5,am=Math.exp(-q*7)*cos(q*28)*.2,cai=q<1.4?0:q<5?(q-1.4)*H*.035:H*.126+Math.pow(q-5,2)*H*.4;
     if(cai>2){const g=c.createLinearGradient(0,y,0,y+cai);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'rgba(255,255,255,.17)');c.fillStyle=g;c.fillRect(x-a*.2,y,a*.4,cai)}
     c.save();c.globalAlpha=.3;c.fillStyle='#000';c.beginPath();c.ellipse(x+a*.03,y+cai+a*.05,a*.3,a*.34,0,0,TAU);c.globalAlpha=.12;c.fill();c.restore();poe(c,'ra',x,y+cai,a,{frente:1,py:.5,sx:1+am,sy:1+am*.6,rot:r0+(q>1.4?sin(q*2)*.03:0)})}}}},
- macaco(){const a=alt(.44,.7),comp=H*.12,cx=W*R(.35,.65),d=8;let b=0,f=0;return{d,frente:1,des(c,t){const ang=.95*cos(t*1.75)*(1-.1*t/d),desce=ease(t/.9)*(1-ease((t-d+.9)/.9)),py=-a*1.35*(1-desce)-H*.05,x=cx+sin(ang)*(comp+H*.05),y=py+cos(ang)*(comp+H*.05);if(!f&&t>1.3){f=1;narra(pick(['O macaco-prego chega atrasado, como sempre.','Ele prometeu não mexer no relógio.']))}
+ macaco(){const a=alt(.44,.7),comp=H*.12,cx=W*R(.35,.65),d=8;let b=0,f=0;return{d,frente:1,des(c,t){const ang=.95*cos(t*1.75)*(1-.1*t/d),desce=ease(t/.9)*(1-ease((t-d+.9)/.9)),py=-a*1.35*(1-desce)-H*.05,x=cx+sin(ang)*(comp+H*.05),y=py+cos(ang)*(comp+H*.05);if(!f&&t>1.3){f=1;narra(frase(['O macaco-prego chega atrasado, como sempre.','Ele prometeu não mexer no relógio.']))}
    L(c,'rgba(20,16,10,.95)',5*U,cx,py-20,(cx+x)/2-sin(ang)*8,(py+y)/2,x,y+a*.05);L(c,'rgba(110,92,58,.8)',1.8*U,cx-1,py-20,(cx+x)/2-sin(ang)*8-1,(py+y)/2,x-1,y+a*.05);const k=Math.floor(t*1.75/Math.PI+.5);if(k>b){b=k;bate(x+sin(ang)*a*.6,y+a*.6,1);som.nota(620,1000,.12,.08,'triangle');som.nota(720,1150,.12,.08,'triangle',.15)}poe(c,'macacoaceno',x,y,a,{frente:1,px:.41,py:.03,rot:-ang*.75})}}},
- tucano(){const a=alt(.46,.62),y=H*R(.5,.72);let n=0;return{d:7,frente:1,des(c,t){const s=foto('tucano',a,true);if(!s)return;const k=ease(t/1)*(1-ease((t-6)/1)),q=t-1.8,g=q>0&&n<4?Math.max(0,sin(q*TAU/.75)):0;if(q>0&&q<2.7&&Math.floor((q+.55)/.75)>n){n++;som.toc();treme(6);bate(W-s.w*.95,y-a*.3,.6);embaca(W-s.w*.97,y-a*.32,a*.07,1.6)}if(n===1&&q<.4)narra(pick(['O tucano bate para saber se tem alguém em casa.','Toc, toc. Falta muito?']));poe(c,'tucano',W+s.w*(1-k)*1.1+s.w*.06-g*a*.05,y+a*.35,a,{frente:1,px:1,py:1,rot:-g*.1+sin(t*1.8)*.01})}}},
- jacare(){const a=alt(.62,.85);let f=0;return{d:6,frente:1,des(c,t){const s=foto('jacare',a,true);if(!s)return;const k=ease(t/1.6)*(1-ease((t-4.8)/1.2)),bo=ease((t-2)*6)*(1-ease((t-2.35)*4));if(!f&&t>2.1){f=1;som.rugido();som.toc();treme(13);bate(W-s.w*.9,H-a*.3,1.4);narra(pick(['O jacaré só queria um minuto. Literalmente.','Faltou um minuto. O jacaré nega tudo.']),3.6)}poe(c,'jacare',W+s.w*(1-k)*1.1+s.w*.22-bo*s.w*.14,H+a*.12-bo*a*.05,a,{frente:1,px:1,rot:-bo*.07+sin(t*1.4)*.006})}}}
+ tucano(){const a=alt(.46,.62),y=H*R(.5,.72);let n=0;return{d:7,frente:1,des(c,t){const s=foto('tucano',a,true);if(!s)return;const k=ease(t/1)*(1-ease((t-6)/1)),q=t-1.8,g=q>0&&n<4?Math.max(0,sin(q*TAU/.75)):0;if(q>0&&q<2.7&&Math.floor((q+.55)/.75)>n){n++;som.toc();treme(6);bate(W-s.w*.95,y-a*.3,.6);embaca(W-s.w*.97,y-a*.32,a*.07,1.6)}if(n===1&&q<.4)narra(frase(['O tucano bate para saber se tem alguém em casa.','Toc, toc. Falta muito?']));poe(c,'tucano',W+s.w*(1-k)*1.1+s.w*.06-g*a*.05,y+a*.35,a,{frente:1,px:1,py:1,rot:-g*.1+sin(t*1.8)*.01})}}},
+ jacare(){const a=alt(.62,.85);let f=0;return{d:6,frente:1,des(c,t){const s=foto('jacare',a,true);if(!s)return;const k=ease(t/1.6)*(1-ease((t-4.8)/1.2)),bo=ease((t-2)*6)*(1-ease((t-2.35)*4));if(!f&&t>2.1){f=1;som.rugido();som.toc();treme(13);bate(W-s.w*.9,H-a*.3,1.4);narra(frase(['O jacaré só queria um minuto. Literalmente.','Faltou um minuto. O jacaré nega tudo.']),3.6)}poe(c,'jacare',W+s.w*(1-k)*1.1+s.w*.22-bo*s.w*.14,H+a*.12-bo*a*.05,a,{frente:1,px:1,rot:-bo*.07+sin(t*1.4)*.006})}}}
 };
 const FALTAIMG={familia:'capfamilia',capivara:'capsenta',capivarona:'capfrente',preguica:'preguicarosto',olhao:'raolho',curioso:'guaxinim',ninja:'guaxinim',perereca:'ra',macaco:'macacoaceno'};
 const pronta=n=>!!IMG[FALTAIMG[n]??n];
@@ -405,7 +407,7 @@ const ATOS=[
  [250,'Chuva de ouro',COR.ouro,['salgueiro','salgueiro','palma'],.85,'solto'],
  [330,'Carnaval',COR.festa,['duplo','estalo','anel','peonia'],.42,'leque'],
  [410,'Noite azul',['#ffffff','#9fd8ff','#5fb4ff'],['anel','salgueiro','peonia'],1,'calmo'],
- [480,'Palmeiras',COR.verde,['palma','palma','estalo'],.62,'solto'],
+ [480,'Folhas de palmeira',COR.verde,['palma','palma','estalo'],.62,'solto'],
  [550,'Constelações',[...COR.festa,'#fff'],['estalo','anel','crisantemo','estalo'],.62,'onda2'],
  [630,'Jardim no céu',COR.jardim,['peonia','duplo','crisantemo'],.5,'leque'],
  [710,'Chuva de prata',COR.prata,['salgueiro','estalo','crisantemo'],.6,'uni2'],
