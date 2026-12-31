@@ -81,6 +81,7 @@ Ao publicar mudança num app: linha nova no topo do app aqui (com a data) e em `
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| 3.38 | 31/12/2026 | Pedido do Marco: na Niimbot D110 o texto cortava. `etqMini` com margem de 12 pontos (era 6), preço 22 pt (era 28), referência até 14 pt, nome de 20 pt para baixo em até 3 linhas (era até 30 pt em 2). Só tela. Teste: etiquetas (46, com nada a menos de 10 pontos das bordas). |
 | 3.37 | 30/12/2026 | Pedido do Marco: abriu a aba Vender, desistiu e ficou "preso" (o Limpar a sacola só aparecia com peça ou cliente). Botão `#vlimpa` "Cancelar esta venda" sempre à vista: com peças/cliente pergunta antes, esvazia a sacola e vai para `#buscar`; pré-venda continua "Fechar a pré-venda". Só tela. Teste: celular (136). |
 | 3.36 | 30/12/2026 | Pedido do Marco: no celular, a aba Clientes não deixava cadastrar quem não existe (só a venda tinha "+ Nova cliente"). Busca com 2 letras/4 dígitos mostra "+ Cadastrar cliente" (`#cnova`), o mesmo formulário da venda (`novaClienteVenda(t, escolher)`, com aviso de nome/telefone repetido) e abre a ficha. Só tela. Teste: celular (130). |
 | 3.35 | 28/12/2026 | Pedido do Marco: no celular, Vendas com as pré-vendas num `<details>` fechado (título com quantidade e total) e as vendas agrupadas por dia em `<details>` (dia + nº de vendas + total; só o dia mais recente aberto; abrir/fechar fica guardado ao voltar, `VD_ABERTOS`/`VD_MEXIDO`). Só tela. Teste: celular (124). |
