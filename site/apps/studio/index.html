@@ -49,6 +49,9 @@ input:not([type=checkbox]),select,textarea{background:#fff;border:1px solid #b9c
 dialog{border:0;border-radius:14px;padding:18px;width:min(480px,calc(100vw - 24px));max-height:calc(100vh - 30px);overflow:auto}dialog::backdrop{background:rgba(15,27,45,.5)}
 .pe{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .entrar{max-width:380px;margin:9vh auto;text-align:center}.entrar form{text-align:left;margin-top:16px}.entrar img{height:46px}
+.toda{grid-column:1/-1}.ptxt{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px}.pcampo{margin:12px 0 0}.pcampo+.ptxt{margin-top:0}.pcomp{border-left:3px solid var(--accent);padding:2px 0 2px 12px;margin-top:14px}
+#folha{display:none}
+@media print{body.pront{background:#fff}body.pront>.wrap,body.pront>dialog{display:none!important}body.pront>#folha{display:block}#folha h1{font-size:20px;margin:0}#folha .painel{border:0;border-top:1px solid #999;border-radius:0;padding:10px 0}#folha h3{break-after:avoid}.passina{margin-top:40px}@page{margin:16mm}}
 @media (max-width:560px){.dias{gap:3px}.dias button{border-radius:8px}.duas{grid-template-columns:1fr}.lin .ac{width:100%;display:flex;gap:8px}.lin .ac .btn{flex:1}}
 </style>
 </head>
@@ -80,7 +83,9 @@ dialog{border:0;border-radius:14px;padding:18px;width:min(480px,calc(100vw - 24p
   <main id="tela"></main>
 </div>
 <dialog id="dlg"><form id="dlgf"></form></dialog>
+<div id="folha"></div>
 
+<script src="prontuario.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -118,9 +123,9 @@ async function carregar() {
   const t = n => sb.from(n).select("*").eq("studio_id", id);
   const r = await Promise.all([ler(() => t("std_servicos").order("ordem").order("id")), ler(() => t("std_alunos").order("nome").order("id")), ler(() => t("std_horarios").order("dia").order("ini")),
     ler(() => t("std_bloqueios").gte("fim", hoje() + "T00:00:00-03:00").order("inicio")), ler(() => t("std_agenda").gte("inicio", t0).lt("inicio", t1).order("inicio").order("id")),
-    ler(() => sb.from("std_pedidos").select("id,servico_id,inicio,nome,whatsapp,situacao,criado_em").eq("studio_id", id).order("criado_em", { ascending: false }).order("id"))]);
+    ler(() => sb.from("std_pedidos").select("id,servico_id,inicio,nome,whatsapp,situacao,criado_em").eq("studio_id", id).order("criado_em", { ascending: false }).order("id")), rpc("std_pront_situacao", { p_studio: id })]);
   if (vez !== VEZ) return false;      // trocou de semana ou de studio enquanto lia
-  [SERV, ALUNOS, HOR, BLOQ, AG, PED] = r; return true;
+  [SERV, ALUNOS, HOR, BLOQ, AG, PED, PR] = r; if (PAC && !PR.pode) prFechar(); return true;
 }
 async function atualizar() { try { if (await carregar()) desenhar(); } catch (e) { aviso(e.message, "erro"); } }
 
@@ -130,7 +135,8 @@ function desenhar() {
   $("orelhas").innerHTML = ABAS.filter(a => a[0] !== "studios" || ADMIN).map(a => `<button class="aba ${a[0] === ABA ? "on" : ""}" data-v="${a[0]}" title="${a[1]}">${ic(a[2])}<span>${a[1]}</span>${a[0] === "pedidos" && novos ? `<i class="n" style="font-style:normal">${novos}</i>` : ""}</button>`).join("");
   $("nomeStudio").textContent = STUDIOS.length > 1 ? "" : ST.nome; $("selStudio").hidden = STUDIOS.length < 2;
   $("selStudio").innerHTML = STUDIOS.map(s => `<option value="${s.id}" ${s.id === ST.id ? "selected" : ""}>${esc(s.nome)}${s.ativo ? "" : " (desativado)"}</option>`).join("");
-  $("tela").innerHTML = TELAS[ABA]();
+  document.body.classList.toggle("pront", !!PAC);
+  $("tela").innerHTML = PAC ? prTela() : TELAS[ABA]();
   if (ABA === "studios") membros();
 }
 const TELAS = {
@@ -163,13 +169,13 @@ const TELAS = {
       <div class="duas"><div class="campo"><label for="cAnt">Antecedência mínima (horas)</label><input id="cAnt" type="number" min="0" max="168" value="${ST.antecedencia_h}" required></div><div class="campo"><label for="cDias">Mostrar os próximos (dias)</label><input id="cDias" type="number" min="1" max="60" value="${ST.dias_abertos}" required></div></div>
       <p class="mut">Link para divulgar: <a href="${linkPub()}" target="_blank" rel="noopener" id="linkPub">${linkPub()}</a> <button type="button" class="btn sec p" data-copiar>Copiar</button></p><button class="btn">Salvar</button></form>
       <div class="painel"><div class="cab"><h3 style="margin:0">Serviços</h3><div class="dir"><button class="btn sec p" data-serv="">+ Novo serviço</button></div></div>${SERV.map(s => `<div class="lin ${s.ativo ? "" : "fora"}"><div class="q"><b>${esc(s.nome)}</b><div>${s.duracao_min} min · ${s.vagas === 1 ? "individual" : "turma de até " + s.vagas}${s.no_site ? "" : " · não aparece no site"}${s.ativo ? "" : " · desativado"}</div></div><button class="btn sec p" data-serv="${s.id}">Editar</button></div>`).join("")}</div>
-      <div class="painel"><div class="cab"><h3 style="margin:0">Dias e horários fechados</h3><div class="dir"><button class="btn sec p" data-bloq>+ Fechar horário</button></div></div>${BLOQ.length ? BLOQ.map(b => `<div class="lin"><div class="q"><b>${quando(b.inicio)} até ${quando(b.fim)}</b><div>${esc(b.motivo)}</div></div><button class="btn sec p" data-desb="${b.id}">Reabrir</button></div>`).join("") : '<p class="mut" style="margin:0">Nenhum (feriados, férias, compromissos).</p>'}</div>`;
+      <div class="painel"><div class="cab"><h3 style="margin:0">Dias e horários fechados</h3><div class="dir"><button class="btn sec p" data-bloq>+ Fechar horário</button></div></div>${BLOQ.length ? BLOQ.map(b => `<div class="lin"><div class="q"><b>${quando(b.inicio)} até ${quando(b.fim)}</b><div>${esc(b.motivo)}</div></div><button class="btn sec p" data-desb="${b.id}">Reabrir</button></div>`).join("") : '<p class="mut" style="margin:0">Nenhum (feriados, férias, compromissos).</p>'}</div>${prConfig()}`;
   },
   studios() {
     return `<form class="painel" id="fStu"><h3>Novo studio</h3><div class="duas"><div class="campo"><label for="nNome">Nome</label><input id="nNome" required maxlength="80"></div><div class="campo"><label for="nSlug">Endereço do link (letras, números e hífen)</label><input id="nSlug" required maxlength="40" placeholder="nome-do-studio"></div></div><button class="btn">Criar</button></form>
       <div class="painel"><h3>Quem usa: ${esc(ST.nome)}</h3><p class="mut">O login é criado em Área do Cliente → Administração → Logins. Aqui ele ganha acesso só a este studio.</p><div id="membros"><p class="mut">Carregando…</p></div>
       <form id="fMem" class="cab" style="margin:12px 0 0"><input id="mEmail" type="email" required placeholder="e-mail do login" aria-label="E-mail do login" style="flex:1 1 220px;width:auto"><button class="btn p">Dar acesso</button></form></div>
-      <div class="painel"><button class="btn sec p" data-ativo>${ST.ativo ? "Desativar este studio" : "Reativar este studio"}</button></div>`;
+      ${prStudios()}<div class="painel"><button class="btn sec p" data-ativo>${ST.ativo ? "Desativar este studio" : "Reativar este studio"}</button></div>`;
   }
 };
 function listaAlunos() {
@@ -179,7 +185,7 @@ function listaAlunos() {
 async function membros() {
   const id = ST.id;
   try { const m = await rpc("std_membros_ler", { p_studio: id }); if (ST.id !== id || !$("membros")) return;
-    $("membros").innerHTML = m.length ? m.map(x => `<div class="lin"><div class="q"><b>${esc(x.nome || x.email)}</b><div>${esc(x.email)}</div></div><button class="btn sec p" data-tirar="${esc(x.email)}">Retirar</button></div>`).join("") : '<p class="mut">Nenhum login ainda (a equipe Nervia sempre vê).</p>'; }
+    $("membros").innerHTML = m.length ? m.map(x => `<div class="lin"><div class="q"><b>${esc(x.nome || x.email)}</b><div>${esc(x.email)}</div></div><button class="btn sec p" data-tirar="${esc(x.email)}">Retirar</button></div>`).join("") : '<p class="mut">Nenhum login ainda (a equipe Nervia sempre vê a agenda).</p>'; }
   catch (e) { aviso(e.message, "erro"); }
 }
 
@@ -223,6 +229,7 @@ function abrirAtendimento(id) {
   const a = AG.find(x => x.id === id), al = aluno(a.aluno_id), sv = nomeServ(a.servico_id), passou = new Date(a.inicio) <= new Date();
   const b = (s, t, c) => `<button type="button" class="btn p ${c}" data-sit="${a.id}|${s}">${t}</button>`;
   janela(`<h3>${esc(al.nome)}</h3><p>${esc(sv)}<br>${quando(a.inicio)} <span class="tag ${a.situacao}">${SIT[a.situacao]}</span></p>
+    ${PR.pode && passou && a.situacao !== "cancelado" ? `<p><button type="button" class="btn p" data-pr="abrir" data-al="${a.aluno_id}" data-em="${a.inicio}" ${PR.nome ? 'data-tipo="evolucao"' : ""}>Escrever a evolução</button></p>` : ""}
     ${al.whatsapp ? `<p><a class="btn sec p" target="_blank" rel="noopener" href="${zap(al.whatsapp, `Olá, ${al.nome.split(" ")[0]}! Lembrando do seu horário no ${ST.nome}: ${sv}, ${quando(a.inicio)}. Posso confirmar?`)}">Lembrar pelo WhatsApp</a></p>` : ""}
     <div class="pe">${passou && a.situacao !== "realizado" && a.situacao !== "cancelado" ? b("realizado", "Realizado", "") : ""}${passou && a.situacao !== "faltou" && a.situacao !== "cancelado" ? b("faltou", "Faltou", "sec") : ""}${a.situacao !== "marcado" ? b("marcado", "Voltar para marcado", "sec") : b("cancelado", "Cancelar", "perigo")}${a.situacao === "marcado" && a.serie ? `<button type="button" class="btn p perigo" data-sit="${a.id}|cancelado|1">Cancelar este e os próximos</button>` : ""}</div>
     ${a.situacao === "marcado" ? `<h3 style="margin-top:16px">Remarcar</h3><div class="duas"><div class="campo"><label for="rDia">Dia</label><input id="rDia" type="date" value="${diaDe(a.inicio)}" required></div><div class="campo"><label for="rHora">Hora</label><input id="rHora" type="time" value="${horaDe(a.inicio)}" required></div></div>` : ""}`,
@@ -231,8 +238,8 @@ function abrirAtendimento(id) {
 function abrirAluno(id) {
   const a = ALUNOS.find(x => x.id === id) || { nome: "", whatsapp: "", plano: "", obs: "", ativo: true };
   janela(`<h3>${id ? "Aluno" : "Novo aluno"}</h3><div class="campo"><label for="aNome">Nome</label><input id="aNome" value="${esc(a.nome)}" required maxlength="80"></div><div class="campo"><label for="aZap">WhatsApp</label><input id="aZap" type="tel" value="${fone(a.whatsapp)}"></div>
-    <div class="campo"><label for="aPlano">Plano</label><input id="aPlano" value="${esc(a.plano)}" maxlength="80" placeholder="ex.: Pilates 2x por semana"></div><div class="campo"><label for="aObs">Observação</label><textarea id="aObs" rows="3" maxlength="500">${esc(a.obs)}</textarea><small class="mut">Não anote diagnóstico nem outro dado de saúde: esta versão não tem prontuário.</small></div>
-    ${id ? `<label class="chk"><input type="checkbox" id="aAtivo" ${a.ativo ? "checked" : ""}> Aluno ativo</label><p style="margin:0">${a.ativo ? '<button type="button" class="btn sec p" id="aMarcar">Marcar horário</button>' : ""} ${a.whatsapp ? `<a class="btn sec p" target="_blank" rel="noopener" href="https://wa.me/${a.whatsapp}">WhatsApp</a>` : ""}</p><div id="aHist" class="mut" style="margin-top:10px">Carregando os horários…</div>` : ""}`,
+    <div class="campo"><label for="aPlano">Plano</label><input id="aPlano" value="${esc(a.plano)}" maxlength="80" placeholder="ex.: Pilates 2x por semana"></div><div class="campo"><label for="aObs">Observação</label><textarea id="aObs" rows="3" maxlength="500">${esc(a.obs)}</textarea><small class="mut">Todos do studio veem este campo: não anote dado de saúde aqui${PR.ligado ? ", use o prontuário" : ""}.</small></div>
+    ${id ? `<label class="chk"><input type="checkbox" id="aAtivo" ${a.ativo ? "checked" : ""}> Aluno ativo</label><p style="margin:0">${PR.pode ? `<button type="button" class="btn p" data-pr="abrir" data-al="${id}">Prontuário</button>` : ""} ${a.ativo ? '<button type="button" class="btn sec p" id="aMarcar">Marcar horário</button>' : ""} ${a.whatsapp ? `<a class="btn sec p" target="_blank" rel="noopener" href="https://wa.me/${a.whatsapp}">WhatsApp</a>` : ""}</p><div id="aHist" class="mut" style="margin-top:10px">Carregando os horários…</div>` : ""}`,
     async () => { await rpc("std_aluno_salvar", { p: { id: id || null, studio_id: ST.id, nome: $("aNome").value, whatsapp: $("aZap").value, plano: $("aPlano").value, obs: $("aObs").value, ativo: id ? $("aAtivo").checked : true } }); });
   if (!id) return;
   if ($("aMarcar")) $("aMarcar").onclick = () => novoHorario(id);
@@ -268,9 +275,10 @@ async function responder(p, conf, dia, hora) {
 // ------------------------------------------------ ações
 document.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return; const d = b.dataset, num = x => x ? Number(x) : null;
-  if ("sair" in d) { await sb.auth.signOut(); location.reload(); }
+  if ((d.v || "sair" in d) && !prPodeSair()) return;
+  if ("sair" in d) { FORM = null; await sb.auth.signOut(); location.reload(); }
   else if ("fechar" in d) $("dlg").close();
-  else if (d.v) { ABA = d.v; aviso(""); if (d.v === "agenda" || d.v === "pedidos") desenhar(); atualizar(); }   // telas com campo desenham uma vez só, já com os dados novos: redesenhar apagaria o que foi digitado
+  else if (d.v) { prFechar(); ABA = d.v; aviso(""); if (d.v === "agenda" || d.v === "pedidos") desenhar(); atualizar(); }   // telas com campo desenham uma vez só, já com os dados novos: redesenhar apagaria o que foi digitado
   else if (d.dia) { const mesma = segunda(d.dia) === segunda(DIA); DIA = d.dia; if (mesma) desenhar(); else await atualizar(); }
   else if ("novo" in d) novoHorario();
   else if (d.abrir) abrirAtendimento(Number(d.abrir));
@@ -289,7 +297,7 @@ document.addEventListener("click", async e => {
   else if ("ativo" in d) { if (confirm(ST.ativo ? "Desativar? O studio e o link param de abrir; nada é apagado." : "Reativar o studio?")) fazer(async () => { await rpc("std_studio_salvar", { p: { id: ST.id, ativo: !ST.ativo } }); await studios(ST.id); }, b); }
 });
 document.addEventListener("input", e => { if (e.target.id === "busca") { BUSCA = e.target.value; $("listaAl").innerHTML = listaAlunos(); } });
-$("selStudio").onchange = e => { ST = STUDIOS.find(s => s.id === Number(e.target.value)); localStorage.setItem("studio-atual", ST.id); atualizar(); };
+$("selStudio").onchange = e => { if (!prPodeSair()) { e.target.value = ST.id; return; } prFechar(); ST = STUDIOS.find(s => s.id === Number(e.target.value)); localStorage.setItem("studio-atual", ST.id); atualizar(); };
 $("tela").addEventListener("submit", e => {
   e.preventDefault(); const bt = e.submitter;
   if (e.target.id === "fConf") fazer(async () => {

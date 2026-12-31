@@ -7,7 +7,7 @@ const { Pool } = require("pg");
 const RAIZ = path.resolve(__dirname, "..", ".."), SITE = path.join(RAIZ, "site");
 const SAIDA = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), "studio-"));
 const PORTA = 8867, DB = "teste_studio";
-const ADMIN = "00000000-0000-0000-0000-0000000000a1", DONA = "00000000-0000-0000-0000-0000000000c1", OUTRA = "00000000-0000-0000-0000-0000000000c2";
+const ADMIN = "00000000-0000-0000-0000-0000000000a1", DONA = "00000000-0000-0000-0000-0000000000c1", OUTRA = "00000000-0000-0000-0000-0000000000c2", REC = "00000000-0000-0000-0000-0000000000c3";
 const PGC = { host: process.env.PGHOST || "127.0.0.1", port: +(process.env.PGPORT || 5432), user: process.env.PGUSER || "postgres", password: process.env.PGPASSWORD };
 const HOJE = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
 const dias = (n, b = HOJE) => { const d = new Date(b + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -26,7 +26,7 @@ async function prepararBanco() {
   execFileSync("psql", ["-h", PGC.host, "-p", String(PGC.port), "-U", PGC.user, "-d", DB, "-v", "ON_ERROR_STOP=1", "-q", "-f", tmp],
     { env: { ...process.env, PGPASSWORD: PGC.password }, stdio: ["ignore", "ignore", "pipe"] }); fs.unlinkSync(tmp);
   const pool = new Pool({ ...PGC, database: DB });
-  await pool.query(`insert into auth.users (id, email) values ($1, 'marco@nervia.com.br'), ($2, 'dona@harmonia.com'), ($3, 'dona@outro.com')`, [ADMIN, DONA, OUTRA]);
+  await pool.query(`insert into auth.users (id, email) values ($1, 'marco@nervia.com.br'), ($2, 'dona@harmonia.com'), ($3, 'dona@outro.com'), ($4, 'recepcao@harmonia.com')`, [ADMIN, DONA, OUTRA, REC]);
   await pool.query(`update perfis set admin = true where user_id = $1`, [ADMIN]);
   return pool;
 }
@@ -122,7 +122,7 @@ const aba = (pg, v) => pg.click(`.orelhas .aba[data-v="${v}"]`);
 (async () => {
   const pool = await prepararBanco(), srv = servidor(pool); await new Promise(r => srv.listen(PORTA, "127.0.0.1", r));
   const browser = await chromium.launch(), U = `http://127.0.0.1:${PORTA}`, APP = U + "/apps/studio/", PUB = U + "/agendar/?s=harmonia-do-corpo";
-  const todos = []; const nova = async (u, l) => { const p = await pagina(browser, u, l); p.pg.on("dialog", d => { p.dlg = d.message(); d.accept(); }); todos.push(p); return p; };
+  const todos = []; const nova = async (u, l) => { const p = await pagina(browser, u, l); p.pg.on("dialog", d => { p.dlg = d.message(); p.nega ? d.dismiss() : d.accept(); }); todos.push(p); return p; };
   try {
     const x = await nova(null, 390); await x.pg.goto(APP);
     ok(await espera(x.pg, "#entrar:not([hidden])", "Esqueci minha senha"), "sem sessão: tela de entrar");
@@ -178,6 +178,47 @@ const aba = (pg, v) => pg.click(`.orelhas .aba[data-v="${v}"]`);
 
     const o = await nova(OUTRA); await o.pg.goto(APP); await o.pg.waitForSelector("#app:not([hidden])"); await aba(o.pg, "alunos");
     ok(await o.pg.textContent("#nomeStudio") === "Outro Studio" && await espera(o.pg, "#listaAl", "Nenhum aluno ainda"), "outro studio não vê os alunos da Harmonia");
+
+    // ---- prontuário (1.1)
+    await pool.query("update std_agenda set inicio = now() - interval '2 hours', fim = now() - interval '1 hour' where aluno_id = (select id from std_alunos where nome = 'Carla Menezes')");
+    await d.pg.setViewportSize({ width: 1300, height: 900 }); await d.pg.reload(); await d.pg.waitForSelector("#app:not([hidden])");
+    await aba(d.pg, "alunos"); await d.pg.click('.lin:has-text("Carla") [data-aluno]');
+    ok(!(await d.pg.$('#dlg [data-pr]')), "prontuário nasce desligado"); await d.pg.click("[data-fechar]");
+    await a.pg.selectOption("#selStudio", { label: "Harmonia do Corpo" }); await espera(a.pg, "#membros", "dona@harmonia.com");
+    await a.pg.fill("#mEmail", "recepcao@harmonia.com"); await a.pg.click("#fMem button"); await espera(a.pg, "#membros", "recepcao@harmonia.com");
+    await a.pg.fill("#prResp", "dona@harmonia.com"); await a.pg.click("#fPrResp button");
+    ok(await espera(a.pg, "#tela", "Responsável: dona@harmonia.com"), "equipe Nervia liga o prontuário indicando a responsável");
+    await aba(a.pg, "alunos"); await a.pg.click('.lin:has-text("Carla") [data-aluno]'); ok(!(await a.pg.$('#dlg [data-pr]')), "equipe Nervia não tem o botão do prontuário");
+    await d.pg.reload(); await d.pg.waitForSelector("#app:not([hidden])"); await aba(d.pg, "alunos"); await d.pg.click('.lin:has-text("Carla") [data-aluno]'); await d.pg.click('#dlg [data-pr="abrir"]');
+    ok(await espera(d.pg, "#tela", "preencha o seu nome e registro") && !(await d.pg.$('[data-pr="evolucao"]')), "pede os dados profissionais antes de escrever");
+    await aba(d.pg, "config"); await d.pg.waitForSelector("#fPrDados"); await d.pg.fill("#prNome", "Deborah Teste"); await d.pg.fill("#prReg", "CREFITO-2 00000-F"); await d.pg.click("#fPrDados button");
+    ok(await espera(d.pg, "#aviso", "Dados profissionais salvos") && await espera(d.pg, "#tela", "recepcao@harmonia.com"), "dados profissionais salvos; a responsável vê a equipe");
+    await aba(d.pg, "alunos"); await d.pg.click('.lin:has-text("Carla") [data-aluno]'); await d.pg.click('#dlg [data-pr="abrir"]'); await d.pg.click('[data-pr="avaliacao"]');
+    ok(await d.pg.inputValue("#p_nome_completo") === "Carla Menezes", "avaliação já vem com o nome");
+    await d.pg.fill("#p_nascimento", "1980-03-07"); await d.pg.fill("#p_queixa", "Dor lombar <i>fictícia"); await d.pg.fill("#p_plano", "Linha 1\nLinha 2"); await d.pg.screenshot({ path: path.join(SAIDA, "avaliacao.png"), fullPage: true });
+    await d.pg.route("**/rpc/std_pront_registrar", async r => { await r.fetch(); await r.abort(); }, { times: 1 });   // grava, mas a resposta se perde
+    await d.pg.click("#fPron .btn:not(.sec)"); ok(await espera(d.pg, "#prMsg", "O texto continua na tela") && await d.pg.inputValue("#p_queixa") === "Dor lombar <i>fictícia", "falha de rede avisa junto do botão e mantém o texto");
+    await d.pg.click("#fPron .btn:not(.sec)");
+    ok(await espera(d.pg, "#aviso", "Registro salvo") && await espera(d.pg, ".preg", "Dor lombar <i>fictícia") && await espera(d.pg, ".preg", "07/03/1980") && (await pool.query("select count(*)::int n from std_prontuario")).rows[0].n === 1, "salvar de novo não duplica; sinais aparecem como texto");
+    await d.pg.click(".preg [data-pr=complemento]"); await d.pg.fill("#p_texto", "Correção fictícia"); d.dlg = "";
+    await d.pg.click("#fPron .btn:not(.sec)"); ok(await espera(d.pg, ".pcomp", "Correção fictícia") && await d.pg.$$eval(".preg", l => l.length) === 1, "complemento aparece dentro do registro");
+    await aba(d.pg, "agenda"); await d.pg.click(`.dias [data-dia="${HOJE}"]`).catch(() => {}); if (await d.pg.$('[aria-label="Semana anterior"]')) { await d.pg.click("text=Hoje"); }
+    const diaCarla = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(Date.now() - 72e5));
+    if (diaCarla !== HOJE) { if (!(await d.pg.$(`.dias [data-dia="${diaCarla}"]`))) await d.pg.click('[aria-label="Semana anterior"]'); await d.pg.click(`.dias [data-dia="${diaCarla}"]`); }
+    await espera(d.pg, "#tela", "Carla Menezes"); await d.pg.click('.lin:has-text("Carla") [data-abrir]'); await d.pg.click('#dlg [data-pr="abrir"]'); await d.pg.waitForSelector("#p_texto");
+    ok(await d.pg.inputValue("#pDia") === diaCarla, "evolução pela agenda já vem com o dia do atendimento");
+    await d.pg.fill("#p_texto", "Evolução fictícia"); d.dlg = ""; d.nega = true; await aba(d.pg, "agenda");
+    ok(/ainda não foi salvo/.test(d.dlg) && await d.pg.inputValue("#p_texto") === "Evolução fictícia", "sair com texto não salvo pergunta antes"); d.nega = false;
+    await d.pg.click("#fPron .btn:not(.sec)"); ok(await espera(d.pg, ".preg:last-of-type", "Evolução fictícia") && /Dor lombar/.test(await d.pg.textContent(".preg")), "evolução salva; o atendimento mais novo vem primeiro");
+    await d.pg.screenshot({ path: path.join(SAIDA, "prontuario.png"), fullPage: true });
+    await d.pg.evaluate(() => { window.print = () => { window.__imp = true; }; }); await d.pg.click('[data-pr="imprimir"]'); await d.pg.waitForFunction(() => window.__imp);
+    fs.writeFileSync(path.join(SAIDA, "prontuario.pdf"), await d.pg.pdf({ format: "A4", printBackground: true }));
+    await d.pg.emulateMedia({ media: "print" }); ok(await d.pg.isHidden("#app") && /Evolução fictícia[\s\S]*Dor lombar[\s\S]*Correção fictícia[\s\S]*Assinatura/.test(await d.pg.innerText("#folha")), "folha impressa só com o prontuário, em ordem de data"); await d.pg.emulateMedia({ media: null });
+    await d.pg.setViewportSize({ width: 390, height: 800 }); ok(await d.pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "prontuário: celular sem rolagem lateral");
+    await d.pg.click('[data-pr="avaliacao"]'); await d.pg.screenshot({ path: path.join(SAIDA, "avaliacao-celular.png"), fullPage: true }); await d.pg.click('[data-pr="cancelar"]'); await d.pg.click('[data-pr="voltar"]'); ok(!(await d.pg.textContent("#folha")) && await d.pg.$("#busca"), "voltar limpa a folha de impressão");
+    const c = await nova(REC); await c.pg.goto(APP); await c.pg.waitForSelector("#app:not([hidden])"); await aba(c.pg, "alunos"); await c.pg.click('.lin:has-text("Carla") [data-aluno]');
+    ok(!(await c.pg.$('#dlg [data-pr]')), "recepção não vê o prontuário"); await aba(d.pg, "config"); await d.pg.click('[data-pracesso="recepcao@harmonia.com"]'); ok(await espera(d.pg, "#aviso", "Acesso ao prontuário liberado"), "a responsável autoriza outra pessoa");
+    await c.pg.reload(); await c.pg.waitForSelector("#app:not([hidden])"); await aba(c.pg, "alunos"); await c.pg.click('.lin:has-text("Carla") [data-aluno]'); await c.pg.click('#dlg [data-pr="abrir"]'); ok(await espera(c.pg, "#tela", "Evolução fictícia"), "autorizada, passa a ler");
     for (const h of ["cartao", "manual"]) { const r = await o.pg.goto(`${APP}ajuda/${h}.html`); ok(r.ok(), "ajuda: " + h); }
     const er = todos.flatMap(p => p.erros); ok(!er.length, "sem erro de JavaScript " + er.join(" | "));
   } catch (e) { falhas++; console.log("FALHOU  " + e.stack); for (const [i, p] of todos.entries()) await p.pg.screenshot({ path: path.join(SAIDA, `erro-${i}.png`) }).catch(() => {}); }

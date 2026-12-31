@@ -6,6 +6,7 @@
 // e o que mudou em linguagem do cliente; a mesma linha, com a data, no VERSOES.md. A chave é o id do app (tabela apps).
 window.NERVIA_VERSOES = {
   "studio": [
+    ["1.1", "Prontuário: avaliação e evolução de cada aluno, com data, nome e registro de quem escreveu. Depois de salvo o registro não muda; correção entra como complemento. Só lê quem a pessoa responsável do studio autorizar. Imprime ou gera PDF."],
     ["1.0", "Lançamento (piloto): agenda por dia com repetição semanal, turmas, encaixe, remarcação e falta; alunos; pedidos de horário feitos pelo link público, com a mensagem de confirmação pronta no WhatsApp; serviços, horários de atendimento e dias fechados."]
   ],
   "notas": [

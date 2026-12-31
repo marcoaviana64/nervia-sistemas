@@ -326,6 +326,7 @@ Ao publicar mudança num app: linha nova no topo do app aqui (com a data) e em `
 
 | Versão | Data | O que mudou |
 |---|---|---|
+| 1.1 | 31/12/2026 | Prontuário: avaliação e evolução de cada aluno, com data, nome e registro de quem escreveu. Depois de salvo o registro não muda; correção entra como complemento. Só lê quem a pessoa responsável do studio autorizar. Imprime ou gera PDF. Migração `20261231000200_studio_prontuario.sql`. |
 | 1.0 | 31/12/2026 | Lançamento (piloto): agenda por dia com repetição semanal, turmas, encaixe, remarcação e falta; alunos; pedidos de horário feitos pelo link público, com a mensagem de confirmação pronta no WhatsApp; serviços, horários de atendimento e dias fechados. Migração `20261231000100_studio.sql`. |
 
 ## NVPlayer — uso (`nvplayer`)
