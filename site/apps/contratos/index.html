@@ -655,7 +655,7 @@ function pontuar(e, x) {
   return p;
 }
 function vExtrato(c) {
-  const arq = el("input", { type: "file", accept: ".ofx,.OFX" }), m = el("span", { class: "msg" });
+  const arq = el("input", { type: "file" }), m = el("span", { class: "msg" });
   // nome da conta: separa extratos de bancos diferentes; começa com o da última importação (a Nervia usava "nubank")
   const contas = [...new Set(S.imps.map(i => i.conta))], conta = el("input", { type: "text", value: (S.imps[0] || {}).conta || "banco", list: "ctr-contas", style: "max-width:160px", "aria-label": "Conta" });
   if (gestor()) c.append(el("div", { class: "painel" }, el("h2", {}, "Importar extrato do banco em OFX"),
