@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-title" content="Meu cartão">
+<title>Cartão fidelidade</title>
+<link rel="icon" href="data:,">
+<script src="/config.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+/* NVFidelidade, página do CLIENTE da loja (sem login). ?e=<empresa> = cadastro (QR code da loja); #<codigo> = o cartão dele.
+   O codigo é o segredo do link e fica depois do "#" (não vai ao servidor do site). O aparelho guarda o cartão em
+   localStorage "nvfid-<empresa>": ler o QR da loja de novo abre o cartão em vez do cadastro. */
+[hidden]{display:none!important}*{box-sizing:border-box}
+:root{--cor:#107d9a;--sobre:#fff;--ink:#16202c;--soft:#566273;--linha:#e2e7ec;--bg:#f5f6f8}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:480px;margin:0 auto;padding:18px 16px 30px}
+h1{font-size:25px;line-height:1.2;margin:0 0 6px}h2{font-size:17px;margin:0 0 10px}p{margin:0 0 10px}
+.mut{color:var(--soft);font-size:14.5px}
+.topo{text-align:center;padding:10px 0 18px}.topo img{max-height:64px;max-width:220px}.topo .nm{font-size:22px;font-weight:800;letter-spacing:.04em}
+.cx{background:#fff;border:1px solid var(--linha);border-radius:18px;padding:18px;margin-bottom:14px}
+.cartao{background:var(--cor);color:var(--sobre);border-radius:22px;padding:20px;margin-bottom:14px;box-shadow:0 10px 26px rgba(20,30,45,.18)}
+.cartao .l1{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:40px}.cartao .l1 img{max-height:40px;max-width:140px;background:#fff;border-radius:8px;padding:4px}.cartao .l1 b{font-size:18px}.cartao .l1 span{font-size:13.5px;text-align:right}
+.cartao .pts{font-size:58px;font-weight:800;line-height:1;margin-top:22px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.cartao .pts small{font-size:18px;font-weight:600;letter-spacing:0;margin-left:8px}
+.cartao .quem{margin-top:14px;font-weight:600}
+.barra{height:10px;border-radius:99px;background:#e6eaee;overflow:hidden;margin:10px 0 6px}.barra i{display:block;height:100%;background:var(--cor);border-radius:99px}
+.qr{display:flex;flex-direction:column;align-items:center;text-align:center}.qr svg{width:210px;height:210px;display:block}.qr .num{font:700 20px/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.14em;margin:10px 0 4px}
+.fx{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--linha)}.fx:first-of-type{border-top:0}.fx div{min-width:0}.fx small{display:block;color:var(--soft)}
+.tag{font-size:13px;font-weight:700;border-radius:99px;padding:4px 11px;background:#eef1f4;color:var(--soft);white-space:nowrap}.tag.sim{background:#e0f3e7;color:#1b6e3f}
+.ganha{display:flex;gap:14px;align-items:center;background:var(--cor);color:var(--sobre);border-radius:18px;padding:16px 18px;margin-bottom:14px}.ganha b{font-size:42px;line-height:1;font-weight:800}.ganha span{font-weight:600;line-height:1.3}
+label{display:block;font-weight:600;font-size:14.5px;margin-bottom:12px}input:not([type=checkbox]),select{display:block;width:100%;font:inherit;color:inherit;background:#fff;border:1px solid #b9c3cd;border-radius:11px;padding:10px 12px;min-height:48px;margin-top:4px}
+.duas{display:grid;grid-template-columns:1fr 1.6fr;gap:10px}fieldset{border:0;padding:0;margin:0 0 4px}legend{font-weight:600;font-size:14.5px;padding:0}
+.chk{display:flex;gap:10px;font-weight:400;align-items:flex-start}.chk input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--cor)}
+.btn{display:flex;width:100%;align-items:center;justify-content:center;font:inherit;font-weight:700;background:var(--cor);color:var(--sobre);border:1px solid transparent;border-radius:12px;padding:12px;min-height:50px;cursor:pointer;text-decoration:none}.btn:disabled{opacity:.5}
+.btn.sec{background:#fff;color:var(--ink);border-color:#b9c3cd}.btn+.btn{margin-top:10px}.lk{background:none;border:0;font:inherit;color:var(--soft);text-decoration:underline;cursor:pointer;padding:10px;display:block;margin:0 auto;font-size:14.5px}
+.erro{background:#f9e0de;color:#a3211a;border-radius:11px;padding:11px 13px;margin-bottom:12px;font-weight:600}.aviso{background:#fbefd6;color:#7a4700;border-radius:11px;padding:10px 13px;margin-top:10px;font-size:14.5px}
+.mv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--linha)}.mv:first-of-type{border-top:0}.mv small{display:block;color:var(--soft)}.mv b{font-variant-numeric:tabular-nums;white-space:nowrap}.mv b.mais{color:#1b6e3f}
+.regras p{white-space:pre-wrap;overflow-wrap:anywhere}.regras ul{margin:0 0 10px;padding-left:20px}summary{cursor:pointer;font-weight:700}
+.rob{position:absolute!important;left:-9999px}:focus-visible{outline:3px solid #6fb7cb;outline-offset:2px}
+footer{text-align:center;font-size:13px;color:var(--soft);padding:0 16px 30px}footer a{color:inherit}
+</style>
+</head>
+<body>
+<main id="tela" aria-live="polite"><p class="mut" style="text-align:center;padding-top:60px">Carregando…</p></main>
+<footer>NVFidelidade, por <a href="https://nervia.com.br">Nervia Tecnologia</a> · <a href="https://nervia.com.br/privacidade.html">Privacidade</a></footer>
+<script>
+(function () {
+  const $ = id => document.getElementById(id), C = window.NERVIA_CONFIG, tela = $("tela");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const slug = (new URLSearchParams(location.search).get("e") || "").toLowerCase(), num = n => Number(n).toLocaleString("pt-BR");
+  const MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const dBr = d => d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4), fDia = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
+  const guarda = { ler: k => { try { return localStorage.getItem("nvfid-" + k); } catch { return null; } }, por: (k, v) => { try { v ? localStorage.setItem("nvfid-" + k, v) : localStorage.removeItem("nvfid-" + k); } catch { /* navegação privada */ } } };
+  let COD = "", NOVO = false;
+  async function rpc(f, a) {
+    let r; try { r = await fetch(C.SUPABASE_URL + "/rest/v1/rpc/" + f, { method: "POST", headers: { apikey: C.SUPABASE_ANON_KEY, "content-type": "application/json" }, body: JSON.stringify(a) }); }
+    catch { throw new Error("Sem conexão. Confira a internet e tente de novo."); }
+    const j = await r.json().catch(() => null); if (!r.ok) throw new Error((j && j.message) || "Não foi possível concluir. Tente de novo."); return j;
+  }
+  function vestir(e) {          // cor da empresa; texto claro ou escuro conforme o contraste
+    const l = [1, 3, 5].map(i => parseInt(e.cor.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4), lum = .2126 * l[0] + .7152 * l[1] + .0722 * l[2];
+    document.documentElement.style.setProperty("--cor", e.cor); document.documentElement.style.setProperty("--sobre", lum > .32 ? "#16202c" : "#fff"); document.title = e.programa;
+  }
+  const marca = e => `<div class="topo">${e.logo ? `<img src="${esc(e.logo)}" alt="${esc(e.nome)}">` : `<div class="nm">${esc(e.nome)}</div>`}</div>`;
+  const falar = e => e.whatsapp ? `<a class="btn sec" target="_blank" rel="noopener" href="https://wa.me/${e.whatsapp}">Falar com ${esc(e.nome)}</a>` : "";
+  const ppr = e => Number(e.pontos_por_real) === 1 ? "Cada R$ 1,00 em compras vale 1 ponto." : `Cada R$ 1,00 em compras vale ${num(e.pontos_por_real)} pontos${Number(e.pontos_por_real) % 1 ? " (sem contar a fração no total da compra)" : ""}.`;
+  const minimo = f => Number(f.compra_minima) > 0 ? ` em compras a partir de ${Number(f.compra_minima).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}` : "";
+  const regras = (e, aberta) => `<details class="cx regras" ${aberta ? "open" : ""}><summary>Como funciona</summary><ul style="margin-top:10px"><li>${ppr(e)}</li>${e.faixas.map(f => `<li>${num(f.pontos)} pontos: ${esc(f.texto)}${minimo(f)}.</li>`).join("")}
+    <li>${e.gasta_pontos ? "Ao usar um desconto, os pontos dele saem do seu saldo." : "O desconto vale em cada compra enquanto você tiver a pontuação. Ele não gasta os seus pontos."}</li><li>Quando há desconto, os pontos contam sobre o valor que você pagou.</li>
+    <li>${e.validade_meses ? `Os pontos valem por ${e.validade_meses} ${e.validade_meses === 1 ? "mês" : "meses"}.` : "Os pontos não vencem."}</li><li>Se uma compra for cancelada ou devolvida, os pontos dela saem do saldo.</li><li>O cartão é pessoal. Os pontos não valem dinheiro.</li></ul>${e.regras ? `<p>${esc(e.regras)}</p>` : ""}</details>`;
+
+  // ------------------------------------------------ cadastro
+  function cadastro(e) {
+    vestir(e);
+    if (!e.aberto) { tela.innerHTML = `${marca(e)}<div class="cx"><h1>${esc(e.programa)}</h1><p>O cadastro ainda não está aberto. Pergunte à equipe da loja.</p></div>`; return; }
+    tela.innerHTML = `${marca(e)}${e.boas_vindas ? `<div class="ganha"><b>${num(e.boas_vindas)}</b><span>pontos para você começar, assim que se cadastrar</span></div>` : ""}
+      <form class="cx" id="f"><h1>${esc(e.programa)}</h1><p class="mut">Junte pontos nas compras e ganhe descontos.</p>
+      <label>Nome<input id="n" autocomplete="name" required maxlength="80"></label><label>WhatsApp com DDD<input id="z" type="tel" autocomplete="tel-national" required placeholder="(21) 90000-0000"></label>
+      <fieldset><legend>Aniversário (se quiser)</legend><div class="duas"><label><select id="d" aria-label="Dia do aniversário"><option value="">Dia</option>${Array.from({ length: 31 }, (_, i) => `<option>${i + 1}</option>`).join("")}</select></label><label><select id="m" aria-label="Mês do aniversário"><option value="">Mês</option>${MES.map((x, i) => `<option value="${i + 1}">${x}</option>`).join("")}</select></label></div></fieldset>
+      <input class="rob" id="site" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <label class="chk"><input type="checkbox" id="ac" required><span>Quero participar e li como funciona. ${esc(e.nome)} pode usar meus dados para manter o cartão.</span></label>
+      <label class="chk"><input type="checkbox" id="nv"><span>Aceito receber novidades e ofertas pelo WhatsApp (opcional).</span></label>
+      <div id="er" role="alert"></div><button class="btn" id="ok">Criar meu cartão</button></form>${regras(e, true)}`;
+    $("f").onsubmit = async ev => {
+      ev.preventDefault(); $("er").innerHTML = ""; $("ok").disabled = true;
+      try {
+        const r = await rpc("fid_cadastrar", { p: { empresa: e.slug, nome: $("n").value, whatsapp: $("z").value, dia: $("d").value, mes: $("m").value, aceite: $("ac").checked, novidades: $("nv").checked, site: $("site").value } });
+        if (r.ja) { tela.innerHTML = `${marca(e)}<div class="cx"><h1>Você já tem um cartão</h1><p>Este WhatsApp já está cadastrado. Seus pontos continuam lá.</p><p>Para abrir o cartão neste aparelho, peça à equipe da loja: ela envia o link para o seu WhatsApp.</p>${falar(e)}<button class="btn sec" id="volta">Usar outro número</button></div>`; $("volta").onclick = () => cadastro(e); scrollTo(0, 0); return; }
+        if (r.codigo) { NOVO = true; guarda.por(e.slug, r.codigo); history.replaceState(null, "", `?e=${e.slug}#${r.codigo}`); await abrir(r.codigo); scrollTo(0, 0); }
+      } catch (x) { if ($("er")) $("er").innerHTML = `<div class="erro">${esc(x.message)}</div>`; }
+      finally { if ($("ok")) $("ok").disabled = false; }
+    };
+  }
+
+  // ------------------------------------------------ cartão
+  const TIPO = { boas_vindas: "Boas-vindas", compra: "Compra", resgate: "Desconto usado", ajuste: "Ajuste", vencimento: "Pontos vencidos", cancelamento: "Cancelamento" };
+  async function abrir(codigo) {
+    const c = await rpc("fid_cartao", { p_codigo: codigo }); if (!c) return false;
+    COD = codigo; const e = c.empresa; vestir(e); guarda.por(e.slug, codigo);
+    const prox = e.faixas.find(f => f.pontos > c.saldo), tem = e.faixas.filter(f => f.pontos <= c.saldo), melhor = tem[tem.length - 1];
+    tela.innerHTML = `${NOVO ? `<div class="cx" style="text-align:center"><h1>Cartão criado</h1><p class="mut" style="margin:0">Guarde esta página: ela é o seu cartão. Na próxima compra, é só mostrar.</p></div>` : ""}
+      <section class="cartao" aria-label="Meu cartão"><div class="l1">${e.logo ? `<img src="${esc(e.logo)}" alt="${esc(e.nome)}">` : `<b>${esc(e.nome)}</b>`}<span>${esc(e.programa)}</span></div>
+        <div class="pts" id="pts">${num(c.saldo)}<small>${Math.abs(c.saldo) === 1 ? "ponto" : "pontos"}</small></div><div class="quem">${esc(c.nome)}</div></section>
+      ${melhor || prox || c.vence ? `<div class="cx">${melhor ? `<h2>Você já tem ${esc(melhor.texto)}</h2><p class="mut">Avise a equipe antes de pagar${minimo(melhor) ? ". Vale" + minimo(melhor) : ""}.</p>` : ""}
+        ${prox ? `<div>Faltam <b>${num(prox.pontos - c.saldo)} pontos</b> para ${esc(prox.texto)}</div><div class="barra" role="progressbar" aria-valuemin="0" aria-valuemax="${prox.pontos}" aria-valuenow="${Math.max(0, c.saldo)}" aria-label="Pontos para o próximo desconto"><i style="width:${Math.max(3, Math.min(100, c.saldo / prox.pontos * 100))}%"></i></div>` : ""}
+        ${c.vence ? `<div class="${new Date(c.vence.em) - Date.now() < 30 * 864e5 ? "aviso" : "mut"}">${num(c.vence.pontos)} ${c.vence.pontos === 1 ? "ponto vale" : "pontos valem"} até ${dBr(c.vence.em)}.</div>` : ""}</div>` : ""}
+      <div class="cx qr"><h2>Mostre na hora de pagar</h2><div id="qr"></div><div class="num">${esc(c.cartao.slice(0, 4) + " " + c.cartao.slice(4))}</div><div class="mut">número do cartão</div></div>
+      <div class="cx"><h2>Descontos</h2>${e.faixas.map(f => `<div class="fx"><div><b>${esc(f.texto)}</b><small>${num(f.pontos)} pontos${minimo(f) ? " ·" + minimo(f).replace(" em", "") : ""}</small></div>${f.pontos <= c.saldo ? '<span class="tag sim">disponível</span>' : `<span class="tag">faltam ${num(f.pontos - c.saldo)}</span>`}</div>`).join("") || '<p class="mut">A loja ainda está definindo os descontos.</p>'}</div>
+      <div class="cx"><h2>Extrato</h2>${c.extrato.map(m => `<div class="mv"><div>${esc(TIPO[m.tipo])}<small>${fDia.format(new Date(m.em))}${["resgate", "cancelamento"].includes(m.tipo) && m.texto ? " · " + esc(m.texto) : ""}</small></div><b class="${m.pontos > 0 ? "mais" : ""}">${m.pontos > 0 ? "+" : "−"}${num(Math.abs(m.pontos))}</b></div>`).join("") || '<p class="mut">Nenhum lançamento ainda.</p>'}</div>
+      ${regras(e, false)}
+      <div class="cx"><label class="chk" style="margin:0"><input type="checkbox" id="nv" ${c.novidades ? "checked" : ""}><span>Receber novidades e ofertas de ${esc(e.nome)} pelo WhatsApp</span></label><div id="er" role="alert"></div></div>
+      <button class="btn" id="guardar">Guardar o link do cartão</button>${falar(e)}<button class="lk" id="outro">Cadastrar outra pessoa neste aparelho</button>`;
+    desenharQr(c.cartao);
+    $("nv").onchange = async () => { const q = $("nv").checked; $("nv").disabled = true; try { await rpc("fid_novidades", { p_codigo: COD, p_quer: q }); $("er").innerHTML = ""; } catch (x) { $("nv").checked = !q; $("er").innerHTML = `<div class="erro" style="margin:10px 0 0">${esc(x.message)}</div>`; } $("nv").disabled = false; };
+    $("guardar").onclick = async () => {
+      const url = `${location.origin}/fidelidade/?e=${e.slug}#${COD}`;
+      if (navigator.share) { try { await navigator.share({ title: e.programa, text: "Meu cartão " + e.nome, url }); } catch { /* fechou a janela */ } return; }
+      try { await navigator.clipboard.writeText(url); $("guardar").textContent = "Link copiado"; } catch { prompt("Copie o link do seu cartão:", url); }
+    };
+    $("outro").onclick = () => { if (!confirm("Este cartão sai deste aparelho. Você já guardou o link dele?")) return; guarda.por(e.slug, ""); NOVO = false; location.href = "/fidelidade/?e=" + e.slug; };
+    return true;
+  }
+  function desenharQr(n, vez = 0) {       // a biblioteca pode chegar depois; sem ela fica só o número
+    if (!$("qr")) return;
+    if (!window.qrcode) { if (vez < 40) setTimeout(() => desenharQr(n, vez + 1), 150); return; }
+    const q = qrcode(0, "M"); q.addData(`${location.origin}/apps/fidelidade/#cartao/${n}`); q.make(); $("qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+  }
+
+  async function iniciar() {
+    try {
+      const h = location.hash.slice(1), cod = /^[0-9a-f]{32}$/.test(h) ? h : (slug && guarda.ler(slug)) || "";
+      if (cod) { if (await abrir(cod)) return; if (slug && guarda.ler(slug) === cod) guarda.por(slug, ""); if (h === cod) history.replaceState(null, "", location.pathname + location.search); }
+      const e = slug ? await rpc("fid_publico", { p_slug: slug }) : null;
+      if (e) { cadastro(e); if (h === cod && cod) tela.insertAdjacentHTML("afterbegin", '<div class="aviso" style="margin:0 0 12px">Este link não abre mais. Se você já tinha cartão, peça o link novo à equipe da loja.</div>'); return; }
+      tela.innerHTML = `<div class="cx" style="margin-top:40px"><h1>Cartão não encontrado</h1><p>Leia de novo o QR code da loja ou peça o link do seu cartão à equipe.</p></div>`;
+    } catch (x) { tela.innerHTML = `<div class="cx" style="margin-top:40px"><p>${esc(x.message)}</p><button class="btn" id="re">Tentar de novo</button></div>`; $("re").onclick = iniciar; }
+  }
+  // voltar à página (depois de pagar) mostra os pontos novos
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && COD) { NOVO = false; abrir(COD).catch(() => {}); } });
+  addEventListener("hashchange", () => { if (location.hash.slice(1) !== COD) iniciar(); });
+  iniciar();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>NVFidelidade</title>
+<link rel="icon" href="/img/nervia-logo.png">
+<script src="/config.js"></script>
+<script src="/versoes.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="/fichario.css">
+<style>
+/* NVFidelidade (app "fidelidade", tabelas fid_): a equipe da empresa abre o cartão do cliente, lança a compra e dá o
+   desconto; o gestor define as regras. Nenhuma tabela é lida direto: tudo por função fid_*. Página do cliente: /fidelidade/. */
+[hidden]{display:none!important}
+:root{--bg:#f4f7f9;--surface:#fff;--surface-2:#eaf1f4;--border:#dde6ec;--ink:#0f1b2d;--ink-soft:#4f5f73;--muted:#5f6f82;--accent:#107d9a;--accent-soft:#e1f1f5;
+  --ok:#1d7a46;--ok-soft:#e2f4e9;--warn:#8a5000;--warn-soft:#fbebd2;--crit:#b3261e;--crit-soft:#f9e0de}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:1060px;margin:0 auto;padding:14px 16px 60px}
+.topo{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.topo img{height:30px}.topo b{font-size:16px}.topo .dir{margin-left:auto;display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13px}
+.embutido .topo{display:none}
+h2{font-size:18px;margin:0}h3{font-size:15px;margin:0 0 10px}
+.painel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px;margin-bottom:12px}
+.cab{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}.cab .dir{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.campo{display:flex;flex-direction:column;gap:4px;min-width:0;margin-bottom:10px}.campo>label,.campo>span{font-size:13px;color:var(--ink-soft);font-weight:600}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+input,select,textarea,button{font:inherit;color:inherit}
+input:not([type=checkbox]),select,textarea{background:#fff;border:1px solid #b9c8d2;border-radius:8px;padding:9px 10px;min-height:42px;width:100%}
+.chk{display:flex;gap:8px;align-items:center;margin:4px 0 10px}.chk input{width:18px;height:18px;flex:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;padding:8px 14px;border:1px solid transparent;font-weight:600;cursor:pointer;min-height:42px;background:var(--accent);color:#fff;text-decoration:none}
+.btn.sec{background:#fff;border-color:#b9c8d2;color:var(--ink-soft)}.btn.perigo{background:var(--crit-soft);color:var(--crit)}.btn:disabled{opacity:.5}
+.btn.p{min-height:36px;padding:5px 11px;font-size:14px}
+:focus-visible{outline:3px solid #7cc4d8;outline-offset:1px}
+.msg{padding:10px 12px;border-radius:8px;background:var(--ok-soft);color:var(--ok);margin-bottom:10px;font-weight:600}.msg.erro{background:var(--crit-soft);color:var(--crit)}.msg.av{background:var(--warn-soft);color:var(--warn)}
+.mut{color:var(--muted);font-size:13.5px}
+.lin{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--border);flex-wrap:wrap}.lin:first-of-type{border-top:0}.lin .q{flex:1 1 170px;min-width:0}.lin .q div{color:var(--muted);font-size:13.5px}
+button.lin{width:100%;background:none;border:0;border-top:1px solid var(--border);text-align:left;cursor:pointer;flex-wrap:nowrap}button.lin:hover{background:var(--surface-2)}
+.lin.fora b{text-decoration:line-through;color:var(--muted)}
+.tag{font-size:12.5px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--surface-2);color:var(--ink-soft);white-space:nowrap}.tag.ok{background:var(--ok-soft);color:var(--ok)}.tag.nao{background:var(--crit-soft);color:var(--crit)}
+.pt{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+dialog{border:0;border-radius:14px;padding:18px;width:min(480px,calc(100vw - 24px));max-height:calc(100vh - 30px);overflow:auto}dialog::backdrop{background:rgba(15,27,45,.5)}
+.pe{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.entrar{max-width:380px;margin:9vh auto;text-align:center}.entrar form{text-align:left;margin-top:16px}.entrar img{height:46px}
+.at{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:start}
+.saldo{font-size:38px;font-weight:800;line-height:1.1;color:var(--accent);font-variant-numeric:tabular-nums}.saldo small{font-size:15px;font-weight:600;color:var(--ink-soft)}
+#aVal{font-size:24px;font-weight:700;min-height:54px}
+.op{display:flex;gap:10px;align-items:center;border:1px solid #b9c8d2;border-radius:10px;padding:9px 12px;margin-bottom:8px;cursor:pointer;min-height:48px}.op input{width:19px;height:19px;flex:none;accent-color:var(--accent)}.op div{flex:1;min-width:0}.op small{display:block;color:var(--muted)}.op:has(:checked){border-color:var(--accent);background:var(--accent-soft)}.op.nao{background:var(--surface-2);border-color:var(--border);color:var(--muted);cursor:default}
+.conta{width:100%;border-collapse:collapse;margin:4px 0 12px}.conta td{padding:5px 0}.conta td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.conta .tt td{border-top:1px solid var(--border);padding-top:9px;font-size:20px;font-weight:800}
+.feito{text-align:center;padding:26px 16px}.feito .v{font-size:40px;font-weight:800;line-height:1.1;margin:4px 0 10px;font-variant-numeric:tabular-nums}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:12px}.kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px}.kpi b{display:block;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}.kpi span{font-size:13.5px;color:var(--muted)}
+.pil{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}.pil button{border:1px solid #b9c8d2;background:#fff;border-radius:99px;padding:6px 13px;min-height:38px;cursor:pointer}.pil button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.cartaz{text-align:center;padding:26px 18px}.cartaz img.lg{max-height:70px;max-width:240px}.cartaz h1{font-size:28px;line-height:1.2;margin:10px 0 4px}.cartaz .qq svg{width:min(290px,76vw);height:auto;display:block;margin:12px auto}.cartaz .gg{font-size:20px;font-weight:700}
+.tbl{width:100%;border-collapse:collapse}.tbl th,.tbl td{text-align:right;padding:8px 6px;border-top:1px solid var(--border);font-variant-numeric:tabular-nums}.tbl th{font-size:13px;color:var(--muted);border-top:0}.tbl th:first-child,.tbl td:first-child{text-align:left}
+#scan{position:fixed;inset:0;background:#000;z-index:20;display:flex;flex-direction:column}#scan video{flex:1;min-height:0;width:100%;object-fit:cover}#scan div{color:#fff;padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+#folha{display:none}
+@media (max-width:760px){.at{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.duas{grid-template-columns:1fr}.duas.fica{grid-template-columns:1fr 1fr}}
+@media print{body{background:#fff}body>.wrap,body>dialog{display:none!important}#folha{display:block}#folha .cartaz{border:0;padding-top:12mm}#folha .cartaz img.lg{max-height:34mm;max-width:110mm}#folha .cartaz h1{font-size:40px}#folha .cartaz .qq svg{width:110mm}#folha .cartaz .gg{font-size:30px}#folha .kpis{grid-template-columns:repeat(3,1fr)}.rod{margin-top:12mm;font-size:12px;color:#555;text-align:center}@page{size:A4;margin:14mm}}
+</style>
+</head>
+<body>
+<div class="wrap" id="carregando"><p class="mut">Carregando…</p></div>
+
+<div class="wrap entrar" id="entrar" hidden>
+  <img src="/img/nervia-logo.png" alt="Nervia Tecnologia"><h2 style="margin-top:14px">NVFidelidade</h2>
+  <form class="painel" id="fEntrar">
+    <div id="eMsg" role="alert"></div>
+    <div class="campo"><label for="eEmail">E-mail</label><input id="eEmail" type="email" autocomplete="username" required></div>
+    <div class="campo"><label for="eSenha">Senha</label><input id="eSenha" type="password" autocomplete="current-password" required></div>
+    <button class="btn" style="width:100%">Entrar</button>
+    <p class="mut" style="text-align:center;margin:12px 0 0"><a href="https://nervia.com.br/cliente/">Esqueci minha senha</a></p>
+  </form>
+  <p class="mut">Entrada da equipe da loja. Se você é cliente, abra o link do seu cartão.</p>
+</div>
+
+<div class="wrap" id="semAcesso" hidden><div class="painel"><h3>Nenhuma empresa liberada para este login</h3>
+  <p class="mut">Peça à Nervia para liberar o acesso: atendimento@nervia.com.br.</p><button class="btn sec" data-sair>Sair</button></div></div>
+
+<div class="wrap" id="app" hidden>
+  <div class="topo"><img src="/img/nervia-logo.png" alt="Nervia"><b>NVFidelidade</b><span class="mut" data-versao="fidelidade"></span>
+    <div class="dir"><a href="ajuda/manual.html" target="_blank" rel="noopener">Manual</a><button class="btn sec p" data-sair>Sair</button></div></div>
+  <div class="barra fichario"><div class="orelhas" id="orelhas"></div>
+    <div class="ficha"><b id="nomeEmp"></b><select id="selEmp" aria-label="Empresa" style="width:auto;max-width:100%" hidden></select></div></div>
+  <div id="aviso" role="status"></div>
+  <main id="tela"></main>
+</div>
+<dialog id="dlg"><form id="dlgf"></form></dialog>
+<div id="scan" hidden><video id="scanV" playsinline muted></video><div><span id="scanTxt"></span><button class="btn sec" id="scanX">Fechar</button></div></div>
+<div id="folha"></div>
+
+<script src="/moeda.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const CFG = window.NERVIA_CONFIG, sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+if (window.self !== window.top) document.body.classList.add("embutido");
+const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ABAS = [["atender", "Atender", '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>'], ["qr", "QR code", '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3M21 14v7h-7"/>'],
+  ["clientes", "Clientes", '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 15-5 16 0"/>', "gestor"], ["resumo", "Resumo", '<path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/>', "gestor"],
+  ["config", "Configuração", '<path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>', "gestor"], ["empresas", "Empresas", '<path d="M3 21V9l9-6 9 6v12z"/>', "admin"]];
+const MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const TIPO = { boas_vindas: "Boas-vindas", compra: "Compra", resgate: "Desconto usado", ajuste: "Ajuste", vencimento: "Pontos vencidos", cancelamento: "Cancelamento" };
+let EU = null, EMPS = [], E = null, ABA = "atender", CL = null, CHAVE = "", FAIXA = "", REC = [], VEZ = 0, LISTA = { total: 0, clientes: [] }, FILTRO = "todos", BUSCA = "", MESR = "", RES = null, LOGO = null, MEXEU = false;
+
+// ------------------------------------------------ apoio
+const num = n => Number(n).toLocaleString("pt-BR"), brl = v => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }), dec = v => String(Number(v)).replace(".", ",");
+const fD = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }), fQ = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" });
+const hoje = () => fD.format(new Date()), quando = t => fQ.format(new Date(t)).replace(",", ""), dBr = d => d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4);
+const fone = z => z ? z.replace(/^55(\d\d)(\d{4,5})(\d{4})$/, "($1) $2-$3") : "";
+const zap = (z, t) => `https://wa.me/${z}?text=${encodeURIComponent(t)}`, numCartao = c => c.slice(0, 4) + " " + c.slice(4);
+const linkLoja = () => `${location.origin}/fidelidade/?e=${E.slug}`, linkCliente = c => `${linkLoja()}#${c.codigo}`, gestor = () => E.papel !== "atendente", admin = () => E.papel === "admin";
+const erroTxt = e => /fetch|network/i.test(e.message || "") ? "Sem conexão com o servidor. Confira a internet e tente de novo." : (e.message || "Não foi possível concluir.");
+const pontos = n => `${num(n)} ${Math.abs(n) === 1 ? "ponto" : "pontos"}`, uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
+async function rpc(f, a) { const { data, error } = await sb.rpc(f, a); if (error) throw new Error(erroTxt(error)); return data; }
+function aviso(t, tipo) { $("aviso").innerHTML = t ? `<div class="msg ${tipo || ""}">${esc(t)}</div>` : ""; clearTimeout(aviso.t); if (t) scrollTo({ top: 0 }); if (t && !tipo) aviso.t = setTimeout(() => aviso(""), 6000); }
+async function fazer(f, bt) {         // mostra o erro sem perder o que foi digitado; f devolve o texto do aviso (false = nada)
+  if (bt) bt.disabled = true;
+  try { const t = await f(); if (t !== false) { if ($("dlg").open) $("dlg").close(); aviso(typeof t === "string" ? t : ""); } }
+  catch (e) { if ($("dlg").open && $("dMsg")) $("dMsg").innerHTML = `<div class="msg erro">${esc(e.message)}</div>`; else aviso(e.message, "erro"); }
+  finally { if (bt) bt.disabled = false; }
+}
+function janela(html, aoSalvar, botao) {
+  $("dlgf").innerHTML = `${html}<div id="dMsg" role="alert"></div><div class="pe">${aoSalvar ? `<button class="btn" id="dOk">${botao || "Salvar"}</button>` : ""}<button type="button" class="btn sec" data-fechar>Fechar</button></div>`;
+  $("dlgf").onsubmit = e => { e.preventDefault(); if (aoSalvar) fazer(aoSalvar, $("dOk")); };
+  if (!$("dlg").open) $("dlg").showModal();
+}
+function qrSvg(txt) { if (!window.qrcode) return '<p class="mut">O desenho do QR code não carregou. Atualize a página.</p>'; const q = qrcode(0, "M"); q.addData(txt); q.make(); return q.createSvgTag({ cellSize: 4, margin: 8, scalable: true }); }
+function decimal(t, nome) { const v = String(t).trim().replace(",", "."); if (!/^\d+(\.\d{1,2})?$/.test(v)) throw new Error(`${nome}: escreva um número com até 2 casas, por exemplo 1,5.`); return Number(v); }
+
+// conta igual à do servidor, em centavos inteiros (o servidor recusa se der diferente)
+function conta(valor, f) {
+  const c = Math.round(valor * 100), d = !f ? 0 : f.tipo === "percentual" ? Math.floor((c * Math.round(f.desconto * 100) + 5000) / 10000) : Math.min(c, Math.round(f.desconto * 100));
+  return { valor: c / 100, desconto: d / 100, pago: (c - d) / 100, ganhos: Math.floor((c - d) * Math.round(E.pontos_por_real * 100) / 10000), usados: f && E.gasta_pontos ? f.pontos : 0 };
+}
+const faixas = () => E.faixas.filter(f => f.ativo), lerValor = () => { const v = NERVIA_MOEDA.ler($("aVal") ? $("aVal").value : ""); return v > 0 ? v : 0; };
+const podeFaixa = (f, v) => CL.saldo >= f.pontos && (!v || v >= Number(f.compra_minima));
+
+// ------------------------------------------------ telas
+function desenhar() {
+  $("orelhas").innerHTML = ABAS.filter(a => !a[3] || (a[3] === "admin" ? admin() : gestor())).map(a => `<button class="aba ${a[0] === ABA ? "on" : ""}" data-v="${a[0]}" title="${a[1]}">${ic(a[2])}<span>${a[1]}</span></button>`).join("");
+  $("nomeEmp").textContent = EMPS.length > 1 ? "" : E.nome; $("selEmp").hidden = EMPS.length < 2;
+  $("selEmp").innerHTML = EMPS.map(s => `<option value="${s.id}" ${s.id === E.id ? "selected" : ""}>${esc(s.nome)}${s.ativo ? "" : " (desativada)"}</option>`).join("");
+  MEXEU = false; $("tela").innerHTML = ABA === "atender" && CL ? telaCartao() : TELAS[ABA]();
+  if (ABA === "atender" && CL) recalcular();
+  if (ABA === "config") exemplo();
+  if (ABA === "empresas") membros();
+}
+const itemCliente = c => `<button type="button" class="lin" data-cli="${c.id}"><div class="q"><b>${esc(c.nome)}</b><div>${fone(c.whatsapp)}</div></div><span class="pt">${pontos(c.saldo)}</span></button>`;
+const recentes = () => REC.length ? `<div class="painel"><h3>Acabaram de se cadastrar</h3>${REC.map(itemCliente).join("")}</div>` : "";
+const TELAS = {
+  atender() {
+    return `<div class="painel"><h3>Achar o cartão do cliente</h3><input id="busca" type="search" autocomplete="off" placeholder="Nome, WhatsApp ou número do cartão" aria-label="Buscar cliente"><div id="achados"></div>
+      <div class="pe"><button class="btn" data-scan>Ler o QR code do cartão</button><button class="btn sec" data-v="qr">Cadastrar cliente novo</button></div></div><div id="recentes">${recentes()}</div>`;
+  },
+  qr() {
+    return `${E.aberto ? "" : `<div class="msg av">O cadastro pelo QR code está fechado. ${gestor() ? "Abra em Configuração." : "Peça ao gestor para abrir."}</div>`}<div class="painel cartaz">${cartaz()}</div>
+      <div class="pe" style="margin:0 0 12px;justify-content:center"><button class="btn" data-imp="cartaz">Imprimir cartaz</button><button class="btn sec" data-baixar>Baixar o QR code</button><button class="btn sec" data-copiar>Copiar o link</button><button class="btn sec" data-novo>Cadastrar por aqui</button></div><div id="recentes">${recentes()}</div>`;
+  },
+  clientes() {
+    return `<div class="cab"><h2>Clientes</h2><div class="dir"><button class="btn sec p" data-csv>Baixar CSV</button><button class="btn p" data-novo>+ Cadastrar</button></div></div><div class="painel"><input id="busca" type="search" placeholder="Nome, WhatsApp ou número do cartão" aria-label="Buscar cliente" value="${esc(BUSCA)}">
+      <div class="pil">${[["todos", "Todos"], ["desconto", "Com desconto disponível"], ["aniversario", "Aniversário em " + MES[+hoje().slice(5, 7) - 1]], ["sumidos", "90 dias sem comprar"]].map(f => `<button data-filtro="${f[0]}" aria-pressed="${f[0] === FILTRO}">${f[1]}</button>`).join("")}</div><div id="lista">${listaClientes()}</div></div>`;
+  },
+  resumo() {
+    return `<div class="cab"><h2>Resumo</h2><div class="dir"><input id="rMes" type="month" value="${MESR}" max="${hoje().slice(0, 7)}" aria-label="Mês" style="width:auto"><button class="btn sec p" data-imp="resumo">Imprimir</button></div></div>${RES ? resumoHtml() : '<p class="mut">Carregando…</p>'}`;
+  },
+  config() {
+    LOGO = null;
+    return `<form class="painel" id="fConf"><h3>Regras dos pontos</h3><div class="duas"><div class="campo"><label for="cPpr">Pontos por real comprado</label><input id="cPpr" inputmode="decimal" value="${dec(E.pontos_por_real)}" required><small class="mut" id="cPprEx"></small></div>
+      <div class="campo"><label for="cBv">Pontos ao se cadastrar</label><input id="cBv" type="number" min="0" max="100000" value="${E.boas_vindas}" required></div><div class="campo"><label for="cVal">Validade dos pontos (meses)</label><input id="cVal" type="number" min="1" max="120" value="${E.validade_meses ?? ""}" placeholder="não vencem"><small class="mut">Mudança só vale para os pontos ganhos daqui em diante.</small></div>
+      <div class="campo"><label for="cGas">Quando o cliente usa o desconto</label><select id="cGas"><option value="1" ${E.gasta_pontos ? "selected" : ""}>Os pontos são gastos (troca)</option><option value="0" ${E.gasta_pontos ? "" : "selected"}>Os pontos ficam (desconto por nível)</option></select></div></div>
+      <label class="chk"><input type="checkbox" id="cAb" ${E.aberto ? "checked" : ""}> Cadastro aberto pelo QR code</label>
+      <h3>Aparência do cartão</h3><div class="duas"><div class="campo"><label for="cNome">Nome da empresa</label><input id="cNome" value="${esc(E.nome)}" required maxlength="80"></div><div class="campo"><label for="cProg">Nome do cartão</label><input id="cProg" value="${esc(E.programa)}" required maxlength="60"></div>
+      <div class="campo"><label for="cCor">Cor</label><input id="cCor" type="color" value="${E.cor}" style="padding:4px"></div><div class="campo"><label for="cZap">WhatsApp da loja (aparece no cartão)</label><input id="cZap" type="tel" value="${fone(E.whatsapp)}"></div>
+      <div class="campo"><label for="cLogo">Logo (imagem)</label><input id="cLogo" type="file" accept="image/*"></div><div class="campo"><span>Logo atual</span><div id="cLogoV">${logoAtual(E.logo)}</div></div></div>
+      <div class="campo"><label for="cReg">Outras regras (aparecem no cadastro e no cartão)</label><textarea id="cReg" rows="3" maxlength="2000" placeholder="ex.: não vale para peças em promoção">${esc(E.regras)}</textarea></div>
+      <button class="btn">Salvar</button> <a class="btn sec" href="${linkLoja()}" target="_blank" rel="noopener">Ver como o cliente</a></form>
+      <div class="painel"><div class="cab"><h3 style="margin:0">Descontos por pontuação</h3><div class="dir"><button class="btn sec p" data-faixa="">+ Novo desconto</button></div></div>${E.faixas.map(f => `<div class="lin ${f.ativo ? "" : "fora"}"><div class="q"><b>${num(f.pontos)} pontos: ${esc(f.texto)}</b><div>${f.ativo ? equivale(f) : "desativado"}</div></div><button class="btn sec p" data-faixa="${f.id}">Editar</button></div>`).join("") || '<p class="mut" style="margin:0">Nenhum ainda. Cadastre pelo menos um para abrir o cadastro.</p>'}</div>`;
+  },
+  empresas() {
+    return `<form class="painel" id="fEmp"><h3>Nova empresa</h3><div class="duas"><div class="campo"><label for="nNome">Nome</label><input id="nNome" required maxlength="80"></div><div class="campo"><label for="nSlug">Endereço do link (letras, números e hífen)</label><input id="nSlug" required maxlength="40" placeholder="nome-da-loja"></div></div><button class="btn">Criar</button></form>
+      <div class="painel"><h3>Quem usa: ${esc(E.nome)}</h3><p class="mut">O login é criado em Área do Cliente → Administração → Logins. Aqui ele ganha acesso só a esta empresa. Gestor define as regras e vê a lista de clientes; atendente lança as compras.</p><div id="membros"><p class="mut">Carregando…</p></div>
+      <form id="fMem" class="cab" style="margin:12px 0 0"><input id="mEmail" type="email" required placeholder="e-mail do login" aria-label="E-mail do login" style="flex:1 1 200px;width:auto"><select id="mPapel" aria-label="Papel" style="width:auto"><option value="atendente">Atendente</option><option value="gestor">Gestor</option></select><button class="btn p">Dar acesso</button></form></div>
+      <div class="painel"><button class="btn sec p" data-ativo>${E.ativo ? "Desativar esta empresa" : "Reativar esta empresa"}</button></div>`;
+  }
+};
+const logoAtual = l => l ? `<img src="${esc(l)}" alt="Logo" style="max-height:44px;max-width:150px;vertical-align:middle"> <button type="button" class="btn sec p" data-semlogo>Tirar</button>` : '<span class="mut">sem logo (aparece o nome)</span>';
+const equivale = f => `Alcança com ${brl(Math.ceil(f.pontos / Number(E.pontos_por_real) * 100) / 100)} em compras${Number(f.compra_minima) > 0 ? ` · vale a partir de ${brl(f.compra_minima)}` : ""}`;
+const cartaz = () => `${E.logo ? `<img class="lg" src="${esc(E.logo)}" alt="${esc(E.nome)}">` : `<div class="gg">${esc(E.nome)}</div>`}<h1>${esc(E.programa)}</h1><div class="gg">${E.boas_vindas ? `Cadastre-se e ganhe ${pontos(E.boas_vindas)}` : "Junte pontos e ganhe descontos"}</div><div class="qq">${qrSvg(linkLoja())}</div><p class="mut" style="margin:0">Aponte a câmera do celular para o QR code</p>`;
+function listaClientes() {
+  const l = LISTA.clientes;
+  return `<p class="mut" style="margin:10px 0 0">${num(LISTA.total)} ${LISTA.total === 1 ? "cliente" : "clientes"}</p>${l.map(c => `<button type="button" class="lin" data-cli="${c.id}"><div class="q"><b>${esc(c.nome)}</b><div>${[fone(c.whatsapp), c.dia ? `aniversário ${c.dia}/${c.mes}` : "", c.compras ? `${num(c.compras)} ${c.compras === 1 ? "compra" : "compras"}, ${brl(c.gasto)}, última em ${dBr(fD.format(new Date(c.ultima)))}` : "sem compras"].filter(Boolean).join(" · ")}${c.novidades ? "" : " · não autorizou novidades"}</div></div><span class="pt">${pontos(c.saldo)}</span></button>`).join("")}${l.length < LISTA.total ? '<button class="btn sec" data-mais style="margin-top:10px">Mostrar mais</button>' : ""}`;
+}
+function resumoHtml() {
+  const r = RES, k = (v, t) => `<div class="kpi"><b>${v}</b><span>${t}</span></div>`;
+  return `<div class="kpis">${k(num(r.clientes), "clientes com cartão")}${k(num(r.novos), "cadastros no mês")}${k(num(r.compras), "compras no mês")}${k(brl(r.valor), "recebido nessas compras")}${k(brl(r.desconto), `em descontos (${num(r.com_desconto)} ${r.com_desconto === 1 ? "compra" : "compras"})`)}${k(num(r.voltaram), "clientes que voltaram a comprar")}${k(num(r.ganhos), "pontos dados em compras")}${k(num(r.usados), "pontos usados")}${k(num(r.pontos_abertos), "pontos em aberto hoje")}</div>
+    <div class="painel"><h3>Por quem atendeu</h3>${r.equipe.length ? `<div style="overflow-x:auto"><table class="tbl"><tr><th>Nome</th><th>Compras</th><th>Recebido</th><th>Descontos</th></tr>${r.equipe.map(x => `<tr><td>${esc(x.nome)}</td><td>${num(x.compras)}</td><td>${brl(x.valor)}</td><td>${brl(x.desconto)}</td></tr>`).join("")}</table></div>` : '<p class="mut" style="margin:0">Nenhuma compra lançada neste mês.</p>'}</div>`;
+}
+function telaCartao() {
+  const c = CL;
+  return `<div class="cab"><button class="btn sec p" data-voltar>◀ Outro cliente</button></div>${!faixas().length ? '<div class="msg av">Esta empresa ainda não cadastrou descontos.</div>' : ""}
+    <div class="at"><form class="painel" id="fCompra"><h2>${esc(c.nome)}</h2><div class="mut">${fone(c.whatsapp)} · cartão ${numCartao(c.cartao)}</div><div class="saldo">${num(c.saldo)} <small>${Math.abs(c.saldo) === 1 ? "ponto" : "pontos"}</small></div>${c.vence ? `<div class="mut">${pontos(c.vence.pontos)} até ${dBr(c.vence.em)}</div>` : ""}
+      <div class="campo" style="margin-top:14px"><label for="aVal">Valor da compra (R$)</label><input id="aVal" data-moeda inputmode="decimal" autocomplete="off" placeholder="0,00" required></div>
+      ${faixas().length ? `<fieldset style="border:0;padding:0;margin:0 0 8px"><legend style="font-size:13px;font-weight:600;color:var(--ink-soft);padding:0 0 6px">Desconto</legend><label class="op"><input type="radio" name="fx" value="" checked><div>Sem desconto</div></label>${faixas().map(f => podeFaixa(f) ? `<label class="op" data-fx="${f.id}"><input type="radio" name="fx" value="${f.id}"><div><b>${esc(f.texto)}</b><small>${E.gasta_pontos ? "gasta" : "nível de"} ${pontos(f.pontos)}${Number(f.compra_minima) > 0 ? ` · compras a partir de ${brl(f.compra_minima)}` : ""}</small></div></label>` : `<div class="op nao"><div>${esc(f.texto)}<small>faltam ${pontos(f.pontos - c.saldo)}</small></div></div>`).join("")}</fieldset>` : ""}
+      <div class="campo"><label for="aDoc">Número da venda (se quiser)</label><input id="aDoc" maxlength="40" autocomplete="off"></div><div id="conta"></div><div id="cMsg" role="alert"></div><button class="btn" id="bLancar" style="width:100%;min-height:50px" disabled>Lançar compra</button></form>
+    <div><div class="painel"><div class="pe" style="margin:0"><a class="btn sec p" target="_blank" rel="noopener" href="${zap(c.whatsapp, textoCartao(c))}">Enviar o cartão por WhatsApp</a><button class="btn sec p" data-editar>Editar cadastro</button>${gestor() ? '<button class="btn sec p" data-ajustar>Ajustar pontos</button><button class="btn sec p" data-mais-op>Mais opções</button>' : ""}</div></div>
+      <div class="painel"><h3>Compras</h3>${c.compras.map(k => `<div class="lin ${k.cancelada ? "fora" : ""}"><div class="q"><b>${brl(k.valor - k.desconto)}</b><div>${quando(k.em)}${k.documento ? " · venda " + esc(k.documento) : ""}${k.desconto > 0 ? ` · ${esc(k.desconto_texto)}` : ""} · ${esc(k.por)}${k.cancelada ? ` · cancelada: ${esc(k.motivo)}` : ""}</div></div>${k.cancelada ? "" : `<span class="tag ok">+${num(k.ganhos)}</span>${k.usados ? `<span class="tag">−${num(k.usados)}</span>` : ""}`}${k.pode_cancelar ? `<button class="btn sec p" data-cancelar="${k.id}">Cancelar</button>` : ""}</div>`).join("") || '<p class="mut" style="margin:0">Nenhuma ainda.</p>'}</div>
+      <details class="painel"><summary style="cursor:pointer;font-weight:600">Extrato de pontos</summary>${c.extrato.map(m => `<div class="lin"><div class="q">${TIPO[m.tipo]}<div>${quando(m.em)}${m.texto && m.texto !== TIPO[m.tipo] ? " · " + esc(m.texto) : ""}${m.por ? " · " + esc(m.por) : ""}</div></div><span class="pt">${m.pontos > 0 ? "+" : "−"}${num(Math.abs(m.pontos))}</span></div>`).join("")}</details></div></div>`;
+}
+const textoCartao = c => `Olá, ${c.nome.split(" ")[0]}! Este é o seu ${E.programa}. Você tem ${pontos(c.saldo)}. Abra e guarde o link, ele é pessoal: ${linkCliente(c)}`;
+function recalcular(auto) {
+  const v = lerValor(), fs = faixas();
+  for (const f of fs) { const l = document.querySelector(`[data-fx="${f.id}"]`); if (!l) continue; const pode = podeFaixa(f, v), i = l.querySelector("input"); i.disabled = !pode; l.classList.toggle("nao", !pode); if (!pode && i.checked) document.querySelector('[name=fx][value=""]').checked = true; }
+  // por nível o desconto não custa nada ao cliente: já vem marcado o maior que ele alcançou
+  if (auto && !E.gasta_pontos && FAIXA !== "manual") { const o = fs.filter(f => podeFaixa(f, v)).sort((a, b) => conta(v, b).desconto - conta(v, a).desconto)[0], r = document.querySelector(`[name=fx][value="${o && v ? o.id : ""}"]`); if (r) r.checked = true; }
+  const m = document.querySelector("[name=fx]:checked"), f = m && m.value ? fs.find(x => x.id === Number(m.value)) : null, r = conta(v, f);
+  $("bLancar").disabled = !v;
+  $("conta").innerHTML = v ? `<table class="conta">${f ? `<tr><td>Valor da compra</td><td>${brl(r.valor)}</td></tr><tr><td>${esc(f.texto)}</td><td>−${brl(r.desconto)}</td></tr>` : ""}<tr class="tt"><td>Cobrar</td><td>${brl(r.pago)}</td></tr><tr><td>Ganha</td><td>+${pontos(r.ganhos)}</td></tr><tr><td>Fica com</td><td>${pontos(CL.saldo - r.usados + r.ganhos)}</td></tr></table>` : "";
+  return { f, r };
+}
+function feito(r, c) {
+  $("tela").innerHTML = `<div class="painel feito"><h2>Compra lançada</h2><p class="mut" style="margin:10px 0 0">Cobrar</p><div class="v">${brl(r.pago)}</div>${r.desconto > 0 ? `<p>Desconto de ${brl(r.desconto)} já aplicado.</p>` : ""}<p><b>${esc(c.nome)}</b> ganhou ${pontos(r.ganhos)}${r.usados ? `, usou ${num(r.usados)}` : ""} e ficou com <b>${pontos(r.saldo)}</b>.</p>
+    <div class="pe" style="justify-content:center"><button class="btn" data-voltar>Próximo cliente</button><button class="btn sec" data-cli="${c.id}">Abrir o cartão de novo</button><a class="btn sec" target="_blank" rel="noopener" href="${zap(c.whatsapp, `Obrigado pela compra, ${c.nome.split(" ")[0]}! Você ganhou ${pontos(r.ganhos)} e agora tem ${pontos(r.saldo)} no ${E.programa}. Seu cartão: ${linkCliente(c)}`)}">Avisar pelo WhatsApp</a></div></div>`;
+}
+
+// ------------------------------------------------ ações
+async function abrirCliente(id, cartao) { CL = await rpc("fid_cliente", { p_empresa: E.id, p_id: id || null, p_cartao: cartao || null }); CHAVE = uuid(); FAIXA = ""; ABA = "atender"; aviso(""); desenhar(); scrollTo(0, 0); if (matchMedia("(pointer:fine)").matches) $("aVal").focus(); return false; }
+async function abrirCartao(n) {       // QR lido pela câmera do celular: pode ser de outra empresa do mesmo login
+  for (const e of [E, ...EMPS.filter(x => x.id !== E.id && x.ativo)]) { const antes = E; E = e; try { await abrirCliente(null, n); return; } catch (x) { E = antes; if (!/não encontrado/.test(x.message)) throw x; } }
+  throw new Error("Este cartão não é das suas empresas.");
+}
+async function recarregarRecentes() { const id = E.id; try { const r = await rpc("fid_recentes", { p_empresa: id }); if (E.id !== id) return; REC = r; if ($("recentes")) $("recentes").innerHTML = recentes(); } catch { /* tenta de novo no próximo ciclo */ } }
+async function lerClientes(mais) {
+  const vez = ++VEZ, r = await rpc("fid_clientes_ler", { p_empresa: E.id, p_filtro: FILTRO, p_busca: BUSCA, p_pular: mais ? LISTA.clientes.length : 0, p_limite: 50 });
+  if (vez !== VEZ) return; LISTA = mais ? { total: r.total, clientes: LISTA.clientes.concat(r.clientes) } : r; if ($("lista")) $("lista").innerHTML = listaClientes();
+}
+async function lerResumo() {
+  const vez = ++VEZ, [a, m] = MESR.split("-").map(Number), r = await rpc("fid_resumo", { p_empresa: E.id, p_de: MESR + "-01", p_ate: new Date(Date.UTC(a, m, 0)).toISOString().slice(0, 10) });
+  if (vez !== VEZ) return; RES = r; if (ABA === "resumo") desenhar();
+}
+async function ir(v) {
+  ABA = v; CL = null; aviso("");
+  if (v === "clientes") { LISTA = { total: 0, clientes: [] }; BUSCA = ""; } if (v === "resumo") { RES = null; MESR = MESR || hoje().slice(0, 7); }
+  if (v === "config" || v === "empresas" || v === "qr") await empresas(E.id);
+  desenhar();
+  if (v === "atender" || v === "qr") await recarregarRecentes(); else if (v === "clientes") await lerClientes(); else if (v === "resumo") await lerResumo();
+}
+async function membros() {
+  const id = E.id;
+  try { const m = await rpc("fid_membros_ler", { p_empresa: id }); if (E.id !== id || !$("membros")) return;
+    $("membros").innerHTML = m.map(x => `<div class="lin"><div class="q"><b>${esc(x.nome || x.email)}</b><div>${esc(x.email)}</div></div><span class="tag">${x.papel === "gestor" ? "Gestor" : "Atendente"}</span><button class="btn sec p" data-tirar="${esc(x.email)}">Retirar</button></div>`).join("") || '<p class="mut">Nenhum login ainda (a equipe Nervia sempre vê).</p>'; }
+  catch (e) { aviso(e.message, "erro"); }
+}
+function formCliente(c) {
+  janela(`<h3>${c ? "Editar cadastro" : "Cadastrar cliente"}</h3><div class="campo"><label for="kNome">Nome</label><input id="kNome" value="${esc(c ? c.nome : "")}" required maxlength="80"></div><div class="campo"><label for="kZap">WhatsApp com DDD</label><input id="kZap" type="tel" value="${c ? fone(c.whatsapp) : ""}" required></div>
+    <div class="duas fica"><div class="campo"><label for="kDia">Aniversário, dia</label><input id="kDia" type="number" min="1" max="31" value="${c && c.dia || ""}"></div><div class="campo"><label for="kMes">Mês</label><select id="kMes"><option value=""></option>${MES.map((m, i) => `<option value="${i + 1}" ${c && c.mes === i + 1 ? "selected" : ""}>${m}</option>`).join("")}</select></div></div>
+    ${c ? "" : `<label class="chk"><input type="checkbox" id="kAc" required> O cliente quer participar e foi avisado das regras</label><label class="chk"><input type="checkbox" id="kNv"> O cliente aceita receber novidades pelo WhatsApp</label>`}`, async () => {
+    const id = await rpc("fid_cliente_salvar", { p: { id: c ? c.id : null, empresa_id: E.id, nome: $("kNome").value, whatsapp: $("kZap").value, dia: $("kDia").value, mes: $("kMes").value, aceite: c ? null : $("kAc").checked, novidades: c ? null : $("kNv").checked } });
+    await abrirCliente(id); return c ? "Cadastro salvo." : `Cartão criado${E.boas_vindas ? " com " + pontos(E.boas_vindas) : ""}. Envie o link por WhatsApp.`;
+  }, c ? "Salvar" : "Criar cartão");
+}
+function formFaixa(id) {
+  const f = E.faixas.find(x => x.id === id) || { pontos: "", tipo: "percentual", desconto: "", compra_minima: 0, ativo: true };
+  janela(`<h3>${id ? "Editar desconto" : "Novo desconto"}</h3><div class="campo"><label for="xP">Pontos necessários</label><input id="xP" type="number" min="1" max="10000000" value="${f.pontos}" required></div><div class="duas fica"><div class="campo"><label for="xT">Tipo</label><select id="xT"><option value="percentual">Em %</option><option value="valor" ${f.tipo === "valor" ? "selected" : ""}>Em R$</option></select></div>
+    <div class="campo"><label for="xD">Desconto</label><input id="xD" inputmode="decimal" value="${f.desconto === "" ? "" : dec(f.desconto)}" required></div></div><div class="campo"><label for="xM">Compra mínima em R$ (se quiser)</label><input id="xM" data-moeda inputmode="decimal" value="${Number(f.compra_minima) ? NERVIA_MOEDA.fmt(f.compra_minima) : ""}"></div>${id ? `<label class="chk"><input type="checkbox" id="xA" ${f.ativo ? "checked" : ""}> Ativo</label>` : ""}`, async () => {
+    await rpc("fid_faixa_salvar", { p: { id: id || null, empresa_id: E.id, pontos: Number($("xP").value), tipo: $("xT").value, desconto: $("xT").value === "valor" ? NERVIA_MOEDA.valor($("xD").value, "Desconto") : decimal($("xD").value, "Desconto"), compra_minima: NERVIA_MOEDA.valor($("xM").value, "Compra mínima") || 0, ativo: id ? $("xA").checked : true } });
+    await empresas(E.id); if (MEXEU) { await guardarRascunho(); } else desenhar(); return "Desconto salvo.";
+  });
+}
+// mudou as regras e, antes de salvar, mexeu num desconto: redesenha sem perder o que estava digitado
+async function guardarRascunho() { const ids = ["cPpr", "cBv", "cVal", "cGas", "cNome", "cProg", "cCor", "cZap", "cReg"], v = ids.map(i => $(i).value), ab = $("cAb").checked, lg = LOGO; desenhar(); ids.forEach((i, n) => { $(i).value = v[n]; }); $("cAb").checked = ab; LOGO = lg; if (lg !== null) $("cLogoV").innerHTML = logoAtual(lg); MEXEU = true; }
+async function reduzirLogo(arq) {
+  const url = URL.createObjectURL(arq), img = new Image();
+  try { await new Promise((ok, er) => { img.onload = ok; img.onerror = () => er(new Error("Não consegui abrir esta imagem. Use PNG ou JPG.")); img.src = url; }); } finally { URL.revokeObjectURL(url); }
+  for (let lado = 480; lado >= 90; lado = Math.round(lado * .75)) {
+    const k = Math.min(1, lado / Math.max(img.naturalWidth || lado, img.naturalHeight || lado)), c = document.createElement("canvas"); c.width = Math.max(1, Math.round((img.naturalWidth || lado) * k)); c.height = Math.max(1, Math.round((img.naturalHeight || lado) * k));
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); const d = c.toDataURL("image/png"); if (d.length <= 150000) return d;
+  }
+  throw new Error("A imagem ficou grande demais. Use um logo mais simples.");
+}
+function imprimir(q) {
+  const rod = `<div class="rod">${q === "resumo" ? "Relatório gerado pela Nervia Tecnologia" : "NVFidelidade"} · nervia.com.br</div>`;
+  $("folha").innerHTML = q === "resumo" ? `<h1 style="font-size:22px;margin:0 0 4mm">${esc(E.nome)}: cartão fidelidade, ${MES[+MESR.slice(5) - 1]} de ${MESR.slice(0, 4)}</h1>${resumoHtml()}${rod}` : `<div class="cartaz">${cartaz()}${E.faixas.some(f => f.ativo) ? `<p style="font-size:19px;margin-top:8mm">${faixas().map(f => `${num(f.pontos)} pontos: ${esc(f.texto)}`).join("<br>")}</p>` : ""}</div>${rod}`;
+  setTimeout(() => window.print(), 60);
+}
+function baixar(nome, blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+function baixarQr() {
+  const q = qrcode(0, "M"); q.addData(linkLoja()); q.make(); const n = q.getModuleCount(), t = Math.floor(1200 / (n + 8)), c = document.createElement("canvas"); c.width = c.height = t * (n + 8); const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.fillStyle = "#000";
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (q.isDark(i, j)) x.fillRect((j + 4) * t, (i + 4) * t, t, t);
+  c.toBlob(b => baixar(`qr-fidelidade-${E.slug}.png`, b));
+}
+async function csv() {
+  const tudo = []; for (;;) { const r = await rpc("fid_clientes_ler", { p_empresa: E.id, p_filtro: FILTRO, p_busca: BUSCA, p_pular: tudo.length, p_limite: 1000 }); tudo.push(...r.clientes); if (!r.clientes.length || tudo.length >= r.total) break; }
+  const cel = v => { let s = String(v ?? ""); if (/^[=+\-@]/.test(s)) s = "'" + s; return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };     // nome digitado por fora não vira fórmula na planilha
+  const l = [["Nome", "WhatsApp", "Aniversário", "Pontos", "Compras", "Total pago", "Última compra", "Cadastro", "Aceita novidades"], ...tudo.map(c => [c.nome, fone(c.whatsapp), c.dia ? `${c.dia}/${c.mes}` : "", c.saldo, c.compras, String(c.gasto).replace(".", ","), c.ultima ? dBr(fD.format(new Date(c.ultima))) : "", dBr(fD.format(new Date(c.criado_em))), c.novidades ? "sim" : "não"]), [], ["Relatório gerado pela Nervia Tecnologia"]];
+  baixar(`clientes-fidelidade-${E.slug}-${hoje()}.csv`, new Blob(["\ufeff" + l.map(r => r.map(cel).join(";")).join("\r\n")], { type: "text/csv;charset=utf-8" })); return `${num(tudo.length)} clientes no arquivo.`;
+}
+
+// câmera: leitor do navegador (Android/Chrome); no iPhone, a biblioteca ZXing, carregada só quando precisa
+let SCAN = null;
+function scanFechar() { if (SCAN) { SCAN.parar = true; if (SCAN.zx) try { SCAN.zx.reset(); } catch { /* já parado */ } if (SCAN.stream) SCAN.stream.getTracks().forEach(t => t.stop()); } SCAN = null; $("scan").hidden = true; $("scanV").srcObject = null; }
+function scanAchou(t) { const m = String(t).match(/#cartao\/([A-Z2-9]{8})$/); if (!m) { $("scanTxt").textContent = "Este não é o QR code de um cartão. Peça para o cliente abrir o cartão dele."; return false; } scanFechar(); if (navigator.vibrate) navigator.vibrate(60); fazer(async () => { await abrirCartao(m[1]); return false; }); return true; }
+async function scanAbrir() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return aviso("Este navegador não deixa usar a câmera. Busque pelo nome ou WhatsApp.", "erro");
+  $("scan").hidden = false; $("scanTxt").textContent = "Abrindo a câmera…"; const S = SCAN = { parar: false }, dica = "Aponte para o QR code no celular do cliente.";
+  try {
+    if ("BarcodeDetector" in window && (await BarcodeDetector.getSupportedFormats().catch(() => [])).includes("qr_code")) {
+      S.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }); if (S.parar) return S.stream.getTracks().forEach(t => t.stop());
+      const v = $("scanV"); v.srcObject = S.stream; await v.play(); const det = new BarcodeDetector({ formats: ["qr_code"] }); $("scanTxt").textContent = dica;
+      const ler = async () => { if (S.parar) return; try { const r = await det.detect(v); if (!S.parar && r.length && r[0].rawValue && scanAchou(r[0].rawValue)) return; } catch { /* quadro ainda sem imagem */ } setTimeout(ler, 180); }; ler();
+    } else {
+      if (!window.ZXing) await new Promise((ok, er) => { const s = document.createElement("script"); s.src = "https://cdn.jsdelivr.net/npm/@zxing/library@0.23.0/umd/index.min.js"; s.onload = ok; s.onerror = () => er(new Error("o leitor não carregou.")); document.head.appendChild(s); });
+      if (S.parar) return; S.zx = new ZXing.BrowserQRCodeReader(); $("scanTxt").textContent = dica;
+      await S.zx.decodeFromConstraints({ video: { facingMode: "environment" } }, "scanV", r => { if (r && !S.parar) scanAchou(r.getText()); });
+    }
+  } catch (e) { if (S.parar) return; scanFechar(); aviso(/Permission|NotAllowed/i.test(e.name + e.message) ? "A câmera não foi liberada. Libere nas configurações do navegador ou busque pelo nome." : "Não foi possível ler pela câmera: " + e.message, "erro"); }
+}
+$("scanX").onclick = scanFechar;
+const sairDaConfig = () => !MEXEU || ABA !== "config" || confirm("As mudanças da configuração ainda não foram salvas. Sair mesmo assim?");
+
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if ("fechar" in d) return $("dlg").close();
+  if ((d.v || "sair" in d) && !sairDaConfig()) return;
+  if ("sair" in d) { MEXEU = false; sb.auth.signOut().then(() => location.reload()); }
+  else if (d.v) fazer(async () => { await ir(d.v); return false; });
+  else if ("voltar" in d) fazer(async () => { await ir("atender"); return false; });
+  else if (d.cli) fazer(() => abrirCliente(Number(d.cli)), b);
+  else if ("scan" in d) scanAbrir();
+  else if ("novo" in d) formCliente(null);
+  else if ("editar" in d) formCliente(CL);
+  else if (d.cancelar) janela(`<h3>Cancelar a compra</h3><p>Os pontos ganhos nela saem do cartão e os pontos usados voltam.</p><div class="campo"><label for="kMot">Motivo</label><input id="kMot" required minlength="5" maxlength="200"></div>`, async () => { const s = await rpc("fid_compra_cancelar", { p_id: Number(d.cancelar), p_motivo: $("kMot").value }); await abrirCliente(CL.id); return `Compra cancelada. Saldo: ${pontos(s)}.${s < 0 ? " Ficou negativo porque os pontos já tinham sido usados; as próximas compras compensam." : ""}`; }, "Cancelar a compra");
+  else if ("ajustar" in d) janela(`<h3>Ajustar pontos</h3><p class="mut">Saldo de ${pontos(CL.saldo)}. Fica registrado com o seu nome.</p><div class="duas fica"><div class="campo"><label for="jS">O que fazer</label><select id="jS"><option value="1">Acrescentar</option><option value="-1">Retirar</option></select></div><div class="campo"><label for="jP">Pontos</label><input id="jP" type="number" min="1" max="1000000" required></div></div><div class="campo"><label for="jM">Motivo</label><input id="jM" required minlength="5" maxlength="200"></div>`, async () => { const s = await rpc("fid_ajustar", { p_cliente: CL.id, p_pontos: Number($("jS").value) * Number($("jP").value), p_motivo: $("jM").value }); await abrirCliente(CL.id); return `Pontos ajustados. Saldo: ${pontos(s)}.`; }, "Ajustar");
+  else if ("maisOp" in d) janela(`<h3>Mais opções</h3><p>O cliente perdeu o celular ou mandou o link para outra pessoa? Troque o link: o antigo para de abrir e os pontos continuam.</p><button type="button" class="btn sec" data-link>Trocar o link do cartão</button><p style="margin-top:18px">O cliente pediu para sair? Nome, WhatsApp e aniversário são apagados e os pontos se perdem. Não dá para desfazer.</p><button type="button" class="btn perigo" data-excluir>Excluir os dados do cliente</button>`);
+  else if ("link" in d) fazer(async () => { await rpc("fid_cliente_link_novo", { p_cliente: CL.id }); await abrirCliente(CL.id); return "Link trocado. Envie o novo por WhatsApp."; }, b);
+  else if ("excluir" in d) { if (confirm(`Excluir os dados de ${CL.nome}? Não dá para desfazer.`)) fazer(async () => { await rpc("fid_cliente_excluir", { p_cliente: CL.id }); await ir("atender"); return "Dados do cliente excluídos."; }, b); }
+  else if (d.filtro) { FILTRO = d.filtro; document.querySelectorAll("[data-filtro]").forEach(x => x.setAttribute("aria-pressed", x === b)); fazer(async () => { await lerClientes(); return false; }); }
+  else if ("mais" in d) fazer(async () => { await lerClientes(true); return false; }, b);
+  else if ("csv" in d) fazer(csv, b);
+  else if (d.imp) { if (d.imp !== "resumo" || RES) imprimir(d.imp); }
+  else if ("baixar" in d) fazer(async () => { if (!window.qrcode) throw new Error("O desenho do QR code não carregou. Atualize a página."); baixarQr(); return false; });
+  else if ("copiar" in d) navigator.clipboard.writeText(linkLoja()).then(() => { b.textContent = "Link copiado"; }, () => prompt("Copie o link:", linkLoja()));
+  else if ("faixa" in d) formFaixa(d.faixa ? Number(d.faixa) : null);
+  else if ("semlogo" in d) { LOGO = ""; MEXEU = true; $("cLogoV").innerHTML = '<span class="mut">sem logo depois de salvar</span>'; }
+  else if (d.tirar) { if (confirm("Retirar o acesso de " + d.tirar + "?")) fazer(async () => { await rpc("fid_membro_salvar", { p_empresa: E.id, p_email: d.tirar, p_papel: "" }); desenhar(); return "Acesso retirado."; }, b); }
+  else if ("ativo" in d) { if (confirm(E.ativo ? "Desativar? O cadastro e os cartões param de abrir; nada é apagado." : "Reativar a empresa?")) fazer(async () => { await rpc("fid_empresa_salvar", { p: { id: E.id, ativo: !E.ativo } }); await empresas(E.id); desenhar(); return "Salvo."; }, b); }
+});
+let tBusca = 0;
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "aVal") recalcular(true); else if (t.name === "fx") { FAIXA = "manual"; recalcular(); }
+  else if (t.closest("#fConf")) { MEXEU = true; if (t.id === "cPpr") exemplo(); }
+  else if (t.id === "busca") { clearTimeout(tBusca); tBusca = setTimeout(async () => {
+    try {
+      if (ABA === "clientes") { BUSCA = t.value; return await lerClientes(); }
+      const q = t.value.trim(), vez = ++VEZ; if (q.length < 3) { $("achados").innerHTML = ""; return; }
+      const r = await rpc("fid_buscar", { p_empresa: E.id, p_q: q.replace(/^([A-Za-z2-9]{4}) ([A-Za-z2-9]{4})$/, (m, a, c) => /\d/.test(m) ? a + c : m) }); if (vez !== VEZ || !$("achados")) return;
+      $("achados").innerHTML = r.map(itemCliente).join("") || '<p class="mut" style="margin:10px 0 0">Ninguém encontrado. Confira o número ou cadastre.</p>';
+    } catch (x) { aviso(x.message, "erro"); } }, 250); }
+});
+function exemplo() { const v = String($("cPpr").value).trim().replace(",", "."); $("cPprEx").textContent = /^\d+(\.\d{1,2})?$/.test(v) && +v > 0 ? `Compra de R$ 100,00 dá ${num(Math.round(+v * 100))} pontos.` : "Escreva um número, por exemplo 1 ou 0,5."; }
+document.addEventListener("change", async e => {
+  if (e.target.id === "rMes" && e.target.value) { MESR = e.target.value; fazer(async () => { await lerResumo(); return false; }); }
+  if (e.target.id === "cLogo" && e.target.files[0]) { try { LOGO = await reduzirLogo(e.target.files[0]); MEXEU = true; $("cLogoV").innerHTML = logoAtual(LOGO); } catch (x) { e.target.value = ""; aviso(x.message, "erro"); } }
+});
+$("selEmp").onchange = e => { if (!sairDaConfig()) { e.target.value = E.id; return; } E = EMPS.find(s => s.id === Number(e.target.value)); localStorage.setItem("fidelidade-empresa", E.id); REC = []; if (!ABAS.find(a => a[0] === ABA)[3] || gestor()) fazer(async () => { await ir(ABA); return false; }); else fazer(async () => { await ir("atender"); return false; }); };
+$("tela").addEventListener("submit", e => {
+  e.preventDefault(); const bt = e.submitter;
+  if (e.target.id === "fCompra") {
+    const { f, r } = recalcular(); if (!r.valor) return; const c = CL;
+    bt.disabled = true; $("cMsg").innerHTML = "";
+    rpc("fid_compra", { p: { empresa_id: E.id, cliente_id: c.id, chave: CHAVE, valor: r.valor, faixa_id: f ? f.id : null, pago: r.pago, ganhos: r.ganhos, documento: $("aDoc").value } })
+      .then(x => { feito(x, c); CL = null; scrollTo(0, 0); }, async x => { if (/mudaram agora|não existe mais/.test(x.message)) { await empresas(E.id).catch(() => {}); } if ($("cMsg")) { $("cMsg").innerHTML = `<div class="msg erro">${esc(x.message)}${/Sem conexão/.test(x.message) ? " Pode tocar em Lançar compra outra vez: não duplica." : ""}</div>`; bt.disabled = false; } });
+  }
+  if (e.target.id === "fConf") fazer(async () => {
+    const p = { empresa_id: E.id, pontos_por_real: decimal($("cPpr").value, "Pontos por real"), boas_vindas: Number($("cBv").value), validade_meses: $("cVal").value ? Number($("cVal").value) : null, gasta_pontos: $("cGas").value === "1", aberto: $("cAb").checked, nome: $("cNome").value, programa: $("cProg").value, cor: $("cCor").value, whatsapp: $("cZap").value, regras: $("cReg").value };
+    if (LOGO !== null) p.logo = LOGO; await rpc("fid_config_salvar", { p }); await empresas(E.id); desenhar(); return "Configuração salva.";
+  }, bt);
+  if (e.target.id === "fEmp") fazer(async () => { const id = await rpc("fid_empresa_salvar", { p: { nome: $("nNome").value, slug: $("nSlug").value } }); await empresas(id); desenhar(); return "Empresa criada. Agora dê acesso ao login do gestor."; }, bt);
+  if (e.target.id === "fMem") fazer(async () => { await rpc("fid_membro_salvar", { p_empresa: E.id, p_email: $("mEmail").value, p_papel: $("mPapel").value }); desenhar(); return "Acesso liberado."; }, bt);
+});
+
+// ------------------------------------------------ entrada
+const mostrar = id => ["carregando", "entrar", "semAcesso", "app"].forEach(x => { $(x).hidden = x !== id; });
+async function empresas(id) { EMPS = await rpc("fid_empresas_ler"); E = EMPS.find(s => s.id === id) || EMPS.find(s => s.id === Number(localStorage.getItem("fidelidade-empresa"))) || EMPS[0] || null; }
+const doLink = () => (location.hash.match(/^#cartao\/([A-Z2-9]{8})$/) || [])[1];
+async function pelaCamera() { const n = doLink(); if (!n) return false; history.replaceState(null, "", location.pathname + location.search); await abrirCartao(n); return true; }
+async function iniciar() {
+  const { data } = await sb.auth.getSession(); EU = data.session && data.session.user;
+  if (!EU) return mostrar("entrar");
+  try {
+    await empresas(); if (!E) return mostrar("semAcesso");
+    desenhar(); mostrar("app"); await recarregarRecentes();
+    try { await pelaCamera(); } catch (e) { aviso(e.message, "erro"); }
+  } catch (e) { $("carregando").innerHTML = `<div class="msg erro">${esc(e.message)}</div><button class="btn" onclick="location.reload()">Tentar de novo</button>`; mostrar("carregando"); }
+}
+$("fEntrar").onsubmit = async e => {
+  e.preventDefault(); const b = e.submitter; if (b) b.disabled = true; $("eMsg").innerHTML = "";
+  const { error } = await sb.auth.signInWithPassword({ email: $("eEmail").value.trim(), password: $("eSenha").value }); if (b) b.disabled = false;
+  if (error) { $("eMsg").innerHTML = `<div class="msg erro">${/Invalid login/i.test(error.message) ? "E-mail ou senha incorretos." : esc(erroTxt(error))}</div>`; return; }
+  mostrar("carregando"); iniciar();
+};
+addEventListener("hashchange", () => { if (E && doLink()) fazer(async () => { await pelaCamera(); return false; }); });
+addEventListener("beforeunload", e => { if (MEXEU && ABA === "config") e.preventDefault(); });
+// quem acabou de ler o QR da loja aparece sozinho na tela da vendedora
+setInterval(() => { if (E && !$("app").hidden && !document.hidden && !CL && $("recentes")) recarregarRecentes(); }, 10000);
+iniciar();
+</script>
+<script src="/senha-olho.js"></script>
+</body>
+</html>
