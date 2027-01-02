@@ -69,6 +69,11 @@
 /aura/sw.js
   Cache-Control: no-cache
 
+# NVFidelidade (site/fidelidade/, cartão do cliente da loja): fora dos buscadores e sem Referer (o código do cartão fica depois do #)
+/fidelidade/*
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+
 # Virada 2027 (site/virada/, contagem do Ano Novo, sem link no site): fora dos buscadores
 /virada/*
   X-Robots-Tag: noindex, nofollow

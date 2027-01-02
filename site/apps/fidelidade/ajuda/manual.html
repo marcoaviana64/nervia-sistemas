@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual de utilização · NVFidelidade | Nervia</title>
+<link rel="stylesheet" href="/ajuda/ajuda.css">
+</head>
+<body>
+<div class="pagina">
+  <div class="cab">
+    <img src="/img/nervia-logo.png" alt="Nervia">
+    <div><div class="t">NVFidelidade · Manual de utilização</div><div class="s">Cadastro, pontos e descontos</div></div>
+    <div class="acoes"><a href="cartao.html">Cartão rápido</a><button onclick="print()">Imprimir</button></div>
+  </div>
+
+  <h1>Como usar o NVFidelidade</h1>
+  <p class="lead">O cliente se cadastra pelo QR code, ganha pontos a cada compra e recebe descontos conforme a pontuação. O cartão fica no celular dele, sem instalar nada.</p>
+
+  <h2>1. Preparar (gestor)</h2>
+  <ol><li>Em <b>Configuração</b>, defina quantos pontos vale cada real e quantos pontos o cliente ganha ao se cadastrar.</li><li>Escolha se os pontos têm validade.</li><li>Escolha o que acontece quando o cliente usa o desconto:<br><b>Os pontos são gastos</b>: funciona como troca. Com 200 pontos ele usa o desconto e os 200 saem do saldo.<br><b>Os pontos ficam</b>: funciona como nível. Quem chegou a 200 pontos tem o desconto em toda compra.</li><li>Em <b>+ Novo desconto</b>, cadastre cada pontuação e o desconto dela.</li><li>Ponha o logo, a cor e as outras regras da loja.</li><li>Marque <b>Cadastro aberto pelo QR code</b> e salve.</li></ol>
+  <p>Embaixo de cada desconto o app mostra quanto o cliente precisa comprar para chegar lá. Use esse número para conferir se o desconto cabe na sua margem.</p>
+
+  <h2>2. Cadastrar um cliente</h2>
+  <ol><li>Abra <b>QR code</b> e mostre a tela, ou deixe o cartaz impresso no balcão.</li><li>O cliente aponta a câmera do celular, preenche nome e WhatsApp e cria o cartão.</li><li>O nome dele aparece em <b>Acabaram de se cadastrar</b>. Toque nele para lançar a compra.</li></ol>
+  <p>Sem celular na hora? Use <b>Cadastrar por aqui</b> e depois envie o link por WhatsApp.</p>
+
+  <h2>3. Lançar uma compra</h2>
+  <ol><li>Em <b>Atender</b>, ache o cliente pelo nome, pelo WhatsApp ou lendo o QR code do cartão dele.</li><li>Digite o valor da compra.</li><li>Se ele quiser usar um desconto, marque qual. O app mostra quanto cobrar.</li><li>Toque em <b>Lançar compra</b> e cobre o valor mostrado.</li></ol>
+  <p>Os pontos contam sobre o valor pago, já com o desconto, e sem os centavos. Faça o lançamento antes de fechar a venda no seu sistema, para usar lá o mesmo desconto.</p>
+
+  <h2>4. Devolução ou erro</h2>
+  <p>Abra o cartão, ache a compra e toque em <b>Cancelar</b>. Os pontos ganhos saem e os usados voltam. Se o cliente já gastou os pontos dessa compra, o saldo fica negativo e as próximas compras compensam. Para lançar de novo com o valor certo, basta fazer outra compra.</p>
+
+  <h2>5. O cliente perdeu o cartão</h2>
+  <p>Ache o cliente e toque em <b>Enviar o cartão por WhatsApp</b>. Os pontos não se perdem. Se o link foi parar com outra pessoa, o gestor usa <b>Mais opções → Trocar o link do cartão</b>.</p>
+
+  <h2>6. Acompanhar (gestor)</h2>
+  <p>O <b>Resumo</b> mostra os números do mês e quem atendeu. Em <b>Clientes</b>, os filtros ajudam a chamar de volta quem sumiu ou faz aniversário. Mande ofertas só a quem autorizou: quem não autorizou aparece marcado.</p>
+
+  <h2>7. Mensagens e o que fazer</h2>
+  <table>
+    <tr><td>O cadastro pelo QR code está fechado</td><td>O gestor abre em Configuração.</td></tr>
+    <tr><td>Cadastre pelo menos um desconto antes de abrir</td><td>Crie o primeiro em + Novo desconto.</td></tr>
+    <tr><td>Você já tem um cartão (tela do cliente)</td><td>O WhatsApp já está cadastrado. Busque o cliente e envie o link.</td></tr>
+    <tr><td>Já existe um cartão com este WhatsApp</td><td>Busque pelo número em vez de cadastrar outro.</td></tr>
+    <tr><td>As regras do cartão mudaram agora</td><td>O gestor alterou a configuração durante o atendimento. Abra o cartão de novo e confira o valor.</td></tr>
+    <tr><td>Você cancela só as compras que lançou hoje</td><td>Peça ao gestor.</td></tr>
+    <tr><td>Os pontos desta compra já venceram</td><td>Ela não pode mais ser cancelada. O gestor pode ajustar os pontos.</td></tr>
+    <tr><td>Muitos cadastros nesta rede agora</td><td>Limite de segurança. Cadastre o cliente em Cadastrar por aqui.</td></tr>
+    <tr><td>Este cartão não é das suas empresas</td><td>O QR code é de outra loja. Peça para o cliente abrir o cartão certo.</td></tr>
+    <tr><td>Nenhuma empresa liberada para este login</td><td>Peça à Nervia: atendimento@nervia.com.br.</td></tr>
+  </table>
+
+  <h2>8. Dados dos clientes</h2>
+  <p>O app pede só nome, WhatsApp e, se o cliente quiser, o aniversário. Quem pedir para sair tem os dados apagados em <b>Mais opções → Excluir os dados do cliente</b>. As compras ficam no total, sem identificação. Compras, descontos, ajustes e mudanças de regra ficam registrados com o nome de quem fez.</p>
+
+  <h2>9. Equipe Nervia</h2>
+  <ol><li>Crie o login em Área do Cliente → Administração → Logins.</li><li>No app, em <b>Empresas</b>, crie a empresa ou escolha uma no alto da tela.</li><li>Em <b>Quem usa</b>, digite o e-mail e escolha Gestor ou Atendente. O app já fica liberado para o login.</li></ol>
+</div>
+<script src="/marca-dagua.js" data-tipo="doc"></script>
+</body>
+</html>
